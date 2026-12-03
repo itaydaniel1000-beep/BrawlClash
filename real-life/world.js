@@ -151,7 +151,7 @@ export class World {
     M.solarPanel = new THREE.MeshStandardMaterial({ color: 0x14202e, roughness: 0.15, metalness: 0.7 });
     M.tank = new THREE.MeshStandardMaterial({ color: 0xe6e6e2, roughness: 0.35, metalness: 0.3 });
     M.lampHead = new THREE.MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.3 });
-    this.nightMats.push({ mat: M.lampHead, base: 8 });
+    this.nightMats.push({ mat: M.lampHead, base: 3.5 });
     M.kerbRW = this.stripeMat('#c4302b', '#eeeeea');
     M.kerbBW = this.stripeMat('#1f4fa0', '#eeeeea');
     M.kerb = this.stripeMat('#b9b6ad', '#a9a69e');
@@ -291,7 +291,7 @@ export class World {
     const grp = new THREE.Group(); grp.position.set(cx, 0, cz); grp.rotation.y = ry; this.scene.add(grp);
     const add = (geo, m, o) => this.mesh(geo, m, { parent: grp, ...o });
     if (!opt.skipBody) add(at(boxM(w, H, d), 0, base + H / 2, 0), mat);
-    if (!pil) add(at(boxM(w + 0.06, 0.6, d + 0.06), 0, G + 0.3, 0), M.plinth);
+    if (!pil && !opt.skipBody) add(at(boxM(w + 0.06, 0.6, d + 0.06), 0, G + 0.3, 0), M.plinth);
     // roof parapet
     const par = [];
     par.push(at(boxM(w, 0.9, 0.2), 0, base + H + 0.45, d / 2 - 0.1));
@@ -630,7 +630,7 @@ export class World {
     const S = Q.grass > 20000 ? 36 : 26;
     const rects = this.grassPatches.map(([x, z, hw, hd]) => new THREE.Vector4(x - hw, z - hd, x + hw, z + hd));
     for (const [x, z, hw, hd] of this.grassPatches) {
-      const g = this.mesh(planeM(hw * 2, hd * 2), this.grassGroundMat ||= (() => { const m = this.M.ground.clone(); m.color.set(0x8f9a5a); return m; })(), { cast: false });
+      const g = this.mesh(planeM(hw * 2, hd * 2), this.grassGroundMat ||= (() => { const m = this.M.ground.clone(); m.color.set(0x6f8a3e); return m; })(), { cast: false });
       g.position.set(x, G + 0.006, z);
     }
     const blades = [];
@@ -666,7 +666,7 @@ export class World {
         float fade = smoothstep(uSize * 0.5, uSize * 0.5 - 6.0, d);
         float rnd = gh(floor(wp * 7.0));
         float pch = sin(wp.x * 0.31 + sin(wp.y * 0.23) * 2.0) * sin(wp.y * 0.27 + sin(wp.x * 0.19) * 2.0) + sin(wp.x * 1.3 + wp.y * 0.9) * 0.3;
-        float sc = on * fade * (0.6 + rnd * 0.7) * smoothstep(-0.55, -0.2, pch);
+        float sc = on * fade * (0.75 + rnd * 0.5) * smoothstep(-0.9, -0.7, pch);
         float a = rnd * 6.2831;
         transformed = vec3(cos(a) * transformed.x - sin(a) * transformed.z, transformed.y, sin(a) * transformed.x + cos(a) * transformed.z) * sc;
         float wv = sin(uTime * 1.6 + wp.x * 0.35 + wp.y * 0.2) * 0.6 + sin(uTime * 3.3 + wp.x * 1.7 + wp.y) * 0.25;
@@ -686,7 +686,7 @@ export class World {
       m.makeTranslation(R() * S, G, R() * S);
       im.setMatrixAt(i, m);
       const dry = R() * R();
-      im.setColorAt(i, c.setRGB(0.2 + dry * 0.38, 0.31 + dry * 0.16, 0.08 + dry * 0.06));
+      im.setColorAt(i, c.setRGB(0.22 + dry * 0.2, 0.34 + dry * 0.1, 0.1 + dry * 0.04));
     }
     im.receiveShadow = true; im.castShadow = false; im.frustumCulled = false;
     this.scene.add(im); this.noAO.push(im);
@@ -1314,6 +1314,16 @@ export class World {
     for (const [x, y, z, ry] of [[-1.14, 0.3, 2.0, Math.PI / 2], [-11.83, 0.3, 4.6, Math.PI / 2], [-7.08, 1.1, -3.5, Math.PI / 2], [-1.14, 0.3, -2.0, Math.PI / 2], [-3.9, 1.1, -5.83, 0], [-2.6, 1.1, 5.83, 0]]) sockets.push(at(boxM(0.08, 0.08, 0.012), x, y, z, ry));
     add(merge(sockets), M.whiteGloss, { cast: false });
     add(merge([at(rb(0.9, 0.29, 0.22, 0.05), -6.5, 2.35, 5.72), at(boxM(0.8, 0.02, 0.01), -6.5, 2.24, 5.6)]), M.whiteGloss);
+    // light switches by the doors, a shoe rack by the entrance, a wall shelf with things on it
+    const sw = [];
+    for (const [x, y, z] of [[-3.45, 1.1, 5.83], [-6.45, 1.1, 0.07], [-3.55, 1.1, 0.07], [-11.65, 1.1, 0.07]]) sw.push(at(boxM(0.08, 0.12, 0.012), x, y, z));
+    add(merge(sw), M.whiteGloss, { cast: false });
+    add(at(boxM(0.8, 0.5, 0.3), -1.65, 0.25, 5.65), M.woodDark);
+    const shoes = []; for (let k = 0; k < 4; k++) shoes.push(at(rb(0.1, 0.07, 0.25, 0.03), -1.95 + k * 0.2, 0.535, 5.62));
+    add(merge(shoes), mm(0x2b2622, 0.7));
+    add(at(boxM(1.2, 0.03, 0.22), -1.24, 1.9, 1.2, Math.PI / 2), M.woodDark);
+    const deco = []; for (let k = 0; k < 5; k++) deco.push(at(boxM(0.12, 0.12 + PRM() * 0.15, 0.12), -1.24, 1.98, 0.75 + k * 0.22));
+    add(merge(deco), mm(0xb8a58c, 0.6));
     // ceiling lights (fixtures + real lights)
     const fixtures = [[-6.5, 3.0], [-9.5, -3.0], [-2.9, -3.0], [-5.9, -3.0]];
     this.ceilLampMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1dd, emissiveIntensity: 0, roughness: 0.4 });

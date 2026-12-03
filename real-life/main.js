@@ -416,7 +416,7 @@ function loop(now) {
   moon.target.position.copy(dummy);
   clouds.rotation.y += dt * 0.0012;
   // simple eye adaptation: brighter indoors and at night
-  const target = (ctx.indoor ? 1.35 : 1.0) * (1 + nightF * 0.9);
+  const target = (ctx.indoor ? 1.35 : 1.0) * (1 + nightF * 0.45);
   exposure += (target - exposure) * Math.min(1, dt * 1.2);
   renderer.toneMappingExposure = exposure;
   grade.uniforms.uTime.value = t;
