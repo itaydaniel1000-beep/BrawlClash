@@ -74,6 +74,8 @@ export class World {
   constructor(scene, T, Q) {
     this.scene = scene; this.T = T; this.Q = Q;
     this.colliders = [];      // {x0,z0,x1,z1,on}
+    this.propDefs = [];       // loose objects for physics.js {obj, name, mass, shape, mat, use, breakable}
+    this.CENTERS = CENTERS; this.BLOCK_HALF = BLOCK_HALF; this.G = G;
     this.interact = [];       // meshes with userData.action
     this.updaters = [];       // fn(dt, t)
     this.interiorMats = [];
@@ -94,6 +96,7 @@ export class World {
     }
     this.buildGrocery();
     this.buildGasStation();
+    this.buildLitter();
     this.buildPark();
     this.makeTrees();
     this.streetProps();
@@ -294,6 +297,7 @@ export class World {
   mesh(geo, mat, { cast = true, recv = true, parent = this.scene } = {}) {
     const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = recv; parent.add(m); return m;
   }
+  prop(obj, name, mass, o = {}) { const d = { obj, name, mass, ...o }; this.propDefs.push(d); return d; }
   box(x0, z0, x1, z1) { const c = { x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), on: true }; this.colliders.push(c); return c; }
   addInst(key, matrix, extra) { (this.inst[key] ||= []).push(extra ? { matrix, ...extra } : { matrix }); }
 
@@ -1614,14 +1618,14 @@ export class World {
     sm(at(rb(0.25, 0.75, 2.3, 0.08), -0.38, 0.6, 0));
     sm(at(rb(0.95, 0.6, 0.22, 0.08), 0, 0.42, 1.2)); sm(at(rb(0.95, 0.6, 0.22, 0.08), 0, 0.42, -1.2));
     sm(at(rb(0.7, 0.16, 1.05, 0.07), 0.08, 0.52, 0.53)); sm(at(rb(0.7, 0.16, 1.05, 0.07), 0.08, 0.52, -0.53));
-    sm(at(rb(0.2, 0.42, 0.42, 0.08), -0.15, 0.8, 0.6), M.fabricBlue);
+    this.prop(sm(at(rb(0.2, 0.42, 0.42, 0.08), -0.15, 0.8, 0.6), M.fabricBlue), 'כרית', 0.5, { mat: 'soft' });
     for (const z of [-1.0, 1.0]) for (const x of [-0.35, 0.35]) sm(at(new THREE.CylinderGeometry(0.02, 0.02, 0.06, 6), x, 0.03, z), M.darkMetal);
     C(-6.3, 1.75, -5.3, 4.25);
     act(sofa.children[0], () => 'לשבת ולנוח', () => L.do('rest'));
     // coffee table
     add(at(rb(0.6, 0.04, 1.1, 0.01), -4.3, 0.42, 3.0), M.wood);
     for (const [x, z] of [[-4.55, 2.5], [-4.05, 2.5], [-4.55, 3.5], [-4.05, 3.5]]) add(at(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 6), x, 0.2, z), M.darkMetal);
-    add(at(new THREE.CylinderGeometry(0.05, 0.04, 0.1, 12), -4.3, 0.49, 2.8), M.ceramic);
+    this.prop(add(at(new THREE.CylinderGeometry(0.05, 0.04, 0.1, 12), -4.3, 0.49, 2.8), M.ceramic), 'כוס', 0.25, { shape: 'cyl', mat: 'ceramic', breakable: true });
     C(-4.6, 2.45, -4.0, 3.55);
     // rug
     add(at(new THREE.BoxGeometry(2.6, 0.01, 2.0), -4.6, 0.017, 3.0), M.rug, { cast: false });
@@ -1641,8 +1645,10 @@ export class World {
       this.mesh(at(rb(0.44, 0.04, 0.42, 0.01), 0, 0.45, 0), M.wood, { parent: ch });
       this.mesh(at(rb(0.44, 0.45, 0.03, 0.01), 0, 0.7, -0.2), M.wood, { parent: ch });
       for (const [a, b] of [[-0.19, -0.18], [0.19, -0.18], [-0.19, 0.18], [0.19, 0.18]]) this.mesh(at(new THREE.CylinderGeometry(0.015, 0.015, 0.45, 6), a, 0.225, b), M.darkMetal, { parent: ch });
+      this.prop(ch, 'כיסא', 4.5, { mat: 'wood' });
     }
     C(-10.4, 1.3, -8.6, 2.3);
+    this.looseThings(grp, add);
     // plant by the window
     add(at(cylM(0.22, 0.17, 0.45, 14), -11.4, 0.23, 5.4), M.ceramic);
     const plant = merge(Array.from({ length: 9 }, (_, i) => { const p = new THREE.PlaneGeometry(0.5, 0.9); p.translate(0, 0.45, 0); p.rotateX(-0.3); p.rotateY(i * 0.7); p.translate(-11.4, 0.45, 5.4); return p; }));
@@ -1772,8 +1778,8 @@ export class World {
       const ch = merge([at(boxM(0.4, 0.035, 0.4), 0, 0.45, 0), at(boxM(0.4, 0.42, 0.03), 0, 0.68, -0.19), ...[[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]].map(([x, zz]) => at(cylM(0.014, 0.014, 0.45, 6), x, 0.225, zz))]);
       ch.rotateY(r); ch.translate(-7.45, 0, z); add(ch, M.wood);
     }
-    add(at(cylM(0.09, 0.07, 0.06, 14), -7.3, 0.785, -3.9), M.ceramic); // mug
-    add(at(cylM(0.035, 0.035, 0.09, 10), -7.25, 0.8, -3.55), mm(0x7a1d12, 0.3)); // sauce bottle
+    this.prop(add(at(cylM(0.09, 0.07, 0.06, 14), -7.3, 0.785, -3.9), M.ceramic), 'קערה', 0.3, { shape: 'cyl', mat: 'ceramic', breakable: true }); // bowl
+    this.prop(add(at(cylM(0.035, 0.035, 0.09, 10), -7.25, 0.8, -3.55), mm(0x7a1d12, 0.3)), 'בקבוק רוטב', 0.3, { shape: 'cyl', mat: 'glass', breakable: true }); // sauce bottle
     C(-7.9, -4.75, -7.0, -2.8);
     const clockFace = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.fillStyle = '#f7f5ef'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill(); g.strokeStyle = '#222'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#222'; for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; g.fillRect(64 + Math.cos(a) * 50 - 2, 64 + Math.sin(a) * 50 - 2, 4, 4); } g.lineWidth = 4; g.beginPath(); g.moveTo(64, 64); g.lineTo(64 + 28, 64 - 14); g.stroke(); g.lineWidth = 2.5; g.beginPath(); g.moveTo(64, 64); g.lineTo(64 - 8, 64 - 44); g.stroke(); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
     const clk = new THREE.CircleGeometry(0.15, 28); clk.rotateY(-Math.PI / 2); clk.translate(-7.095, 1.95, -3.75); add(clk, new THREE.MeshStandardMaterial({ map: clockFace, roughness: 0.5 }), { cast: false });
@@ -1964,6 +1970,61 @@ export class World {
     this.apartment(bx + 12, bz - 16, 18, 12, 5, Math.PI / 2);
     this.apartment(bx + 12, bz + 18, 18, 12, 4, Math.PI / 2);
     this.grassPatches.push([bx + 2, bz + 2, 4, 10]);
+  }
+
+  // ---------- loose objects you can pick up (physics props) ----------
+  looseThings(grp, add) {
+    const M = this.M, L = () => this.life;
+    const mat = (c, r = 0.5, m = 0, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o });
+    // dining table: plates, apples, a bottle of water, a book
+    for (const [x, z] of [[-10.0, 1.6], [-9.0, 2.0]]) this.prop(add(at(cylM(0.13, 0.1, 0.02, 24), x, 0.785, z), M.ceramic), 'צלחת', 0.35, { shape: 'cyl', mat: 'ceramic', breakable: true });
+    const apple = mat(0xa8231b, 0.35);
+    for (const [x, z] of [[-9.45, 1.7], [-9.36, 1.78], [-9.5, 1.82]]) {
+      const a = add(new THREE.SphereGeometry(0.04, 14, 10), apple); a.position.set(x, 0.81, z); a.scale.set(1, 0.92, 1);
+      this.prop(a, 'תפוח', 0.18, { shape: 'ball', mat: 'food', use: { label: 'לאכול', run: () => { const s = L().s; s.hunger = Math.min(100, s.hunger + 12); L().ui.sound('cook'); L().ui.toast('אכלת תפוח. טעים!'); return false; } } });
+    }
+    const bottle = add(at(cylM(0.035, 0.035, 0.24, 14), -9.75, 0.89, 2.05), mat(0x9fd3ff, 0.05, 0, { transparent: true, opacity: 0.55 }));
+    bottle.userData.full = 1;
+    this.prop(bottle, 'בקבוק מים', 0.6, { shape: 'cyl', mat: 'plastic', use: { label: 'לשתות', run: () => { const s = L().s; if (bottle.userData.full <= 0) { L().ui.toast('הבקבוק ריק. אפשר למלא בברז במטבח.'); return; } bottle.userData.full -= 0.5; s.thirst = Math.min(100, s.thirst + 35); L().ui.sound('water'); L().ui.toast('שתית מים.'); } } });
+    const book = add(at(boxM(0.16, 0.035, 0.23), -8.95, 0.79, 1.55), mat(0x2d4f7c, 0.7));
+    this.prop(book, 'ספר', 0.5, { mat: 'wood', use: { label: 'לקרוא', run: () => { L().readBook(); } } });
+    // a remote on the coffee table, a football on the living-room floor
+    this.prop(add(at(boxM(0.05, 0.02, 0.17), -4.35, 0.45, 3.3), mat(0x151515, 0.4)), 'שלט', 0.15, { mat: 'plastic', use: { label: 'להדליק/לכבות טלוויזיה', run: () => { this.tvOn = !this.tvOn; this.tvMat.emissive.setHex(this.tvOn ? 0x6688aa : 0); this.onSound?.('tap'); } } });
+    const ball = add(new THREE.SphereGeometry(0.11, 24, 16), new THREE.MeshStandardMaterial({ map: this.ballTex(), roughness: 0.45 })); ball.position.set(-3.2, 0.12, 4.6);
+    this.prop(ball, 'כדורגל', 0.43, { shape: 'ball', mat: 'ball' });
+    // a cardboard box in the bedroom
+    const box = add(at(boxM(0.5, 0.35, 0.4), -1.5, 0.18, -3.2), mat(0xb08a5a, 0.9));
+    this.prop(box, 'קרטון', 1.5, { mat: 'wood' });
+  }
+  ballTex() {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const g = cv.getContext('2d');
+    g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#16181b';
+    for (let i = 0; i < 12; i++) { const x = (i % 6) * 43 + (i > 5 ? 21 : 0), y = i > 5 ? 90 : 38; g.beginPath(); for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 - Math.PI / 2; g.lineTo(x + Math.cos(a) * 11, y + Math.sin(a) * 11); } g.fill(); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  // street litter + a plastic-bottle recycling cage by the home's front path
+  buildLitter() {
+    const R = rnd(77), cans = [0xc8102e, 0x1d4f9c, 0x2e7d32, 0xd9a400, 0xb0b4b8];
+    const cage = { x: -5.6, z: 34.6 };
+    this.cage = cage;
+    const wire = new THREE.MeshStandardMaterial({ color: 0x8a9096, metalness: 0.7, roughness: 0.4, wireframe: true });
+    const cg = this.mesh(new THREE.BoxGeometry(1.0, 1.6, 1.0, 4, 6, 4).translate(cage.x, G + 0.8, cage.z), wire, { cast: false });
+    cg.userData.noPhys = true;
+    this.mesh(at(boxM(1.04, 0.06, 1.04), cage.x, G + 1.62, cage.z), new THREE.MeshStandardMaterial({ color: 0x2f7d3b, roughness: 0.5 }));
+    const sign = this.mesh(new THREE.PlaneGeometry(0.8, 0.3), new THREE.MeshStandardMaterial({ map: textTexture('מיחזור בקבוקים', { w: 512, h: 192, bg: '#2f7d3b', fg: '#fff', font: 'bold 72px Arial' }) }), { cast: false });
+    sign.position.set(cage.x, G + 1.3, cage.z + 0.52);
+    this.box(cage.x - 0.5, cage.z - 0.5, cage.x + 0.5, cage.z + 0.5);
+    for (let i = 0; i < 16; i++) {
+      // along the sidewalks of the home block and the park
+      const side = Math.floor(R() * 4), t = -30 + R() * 60, bx = 0, bz = R() < 0.65 ? 0 : 80, off = 35.3 + R() * 0.8;
+      const [x, z] = side === 0 ? [bx + t, bz + off] : side === 1 ? [bx + t, bz - off] : side === 2 ? [bx + off, bz + t] : [bx - off, bz + t];
+      const isBottle = R() < 0.45;
+      const m = isBottle
+        ? this.mesh(at(cylM(0.04, 0.04, 0.26, 12), 0, 0, 0), new THREE.MeshStandardMaterial({ color: 0xbfe3f5, roughness: 0.08, transparent: true, opacity: 0.6 }))
+        : this.mesh(at(cylM(0.033, 0.033, 0.12, 12), 0, 0, 0), new THREE.MeshStandardMaterial({ color: cans[Math.floor(R() * cans.length)], roughness: 0.3, metalness: 0.8 }));
+      m.position.set(x, G + 0.05, z); m.rotation.set(Math.PI / 2, R() * 6, 0);
+      this.prop(m, isBottle ? 'בקבוק ריק' : 'פחית ריקה', isBottle ? 0.03 : 0.015, { mat: isBottle ? 'plastic' : 'metal', litter: true });
+    }
   }
 
   // ---------- fuel station ----------
