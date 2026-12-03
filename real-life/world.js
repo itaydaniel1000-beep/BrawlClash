@@ -1082,37 +1082,73 @@ export class World {
 
   // ---------- people ----------
   makePerson(R) {
-    const skin = [0xe8c4a8, 0xd6a988, 0xb58060, 0x8a5a3c, 0xf1d2bc][Math.floor(R() * 5)];
-    const shirt = [0xffffff, 0x2a3d5c, 0x222222, 0x8d2b2b, 0x6b7f5a, 0xc9b59a, 0x5a6b7a][Math.floor(R() * 7)];
-    const pants = [0x1f2a3a, 0x2b2b2b, 0x6a5a48, 0x3b4b63, 0xbdb5a5][Math.floor(R() * 5)];
-    const hair = [0x1a1410, 0x2e2018, 0x5a4030, 0x888076][Math.floor(R() * 4)];
+    const pick = (a) => a[Math.floor(R() * a.length)];
+    const female = R() < 0.5;
+    const skin = pick([0xe8c4a8, 0xd6a988, 0xb58060, 0x8a5a3c, 0xf1d2bc, 0xc89878]);
+    const shirt = pick([0xffffff, 0xf2f0ea, 0x2a3d5c, 0x222222, 0x8d2b2b, 0x6b7f5a, 0xc9b59a, 0x5a6b7a, 0xd8a24a, 0x9fb7c9, 0x7a4a6a]);
+    const pants = pick([0x1f2a3a, 0x2b2b2b, 0x6a5a48, 0x3b4b63, 0xbdb5a5, 0x4f6b8a, 0x2f3b2c]);
+    const hair = pick([0x1a1410, 0x2e2018, 0x5a4030, 0x888076, 0x9a6a3a, 0x0e0c0a]);
+    const shortSleeve = R() < 0.65, shorts = R() < (female ? 0.2 : 0.4), skirt = female && !shorts && R() < 0.35;
     const m = (c, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
-    const mSkin = m(skin, 0.6), mShirt = m(shirt, 0.95), mPants = m(pants, 0.95), mHair = m(hair, 0.7), mShoe = m(0x1b1b1b, 0.5);
+    const mSkin = m(skin, 0.55), mShirt = m(shirt, 0.95), mPants = m(pants, 0.95), mHair = m(hair, 0.65), mShoe = m(pick([0x1b1b1b, 0xf0f0f0, 0x5a4030, 0x2a3d5c]), 0.5);
     const g = new THREE.Group();
     const part = (geo, mat, x, y, z, parent = g) => { const p = new THREE.Mesh(geo, mat); p.position.set(x, y, z); p.castShadow = true; p.receiveShadow = true; parent.add(p); return p; };
-    const sc = 0.92 + R() * 0.16;
+    const sc = (female ? 0.9 : 0.97) + R() * 0.12;
     g.scale.setScalar(sc);
-    part(new THREE.CapsuleGeometry(0.17, 0.42, 4, 12), mShirt, 0, 1.25, 0).scale.set(1.15, 1, 0.72);
-    part(new THREE.CapsuleGeometry(0.15, 0.15, 4, 12), mPants, 0, 0.95, 0).scale.set(1.15, 1, 0.75);
-    part(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 8), mSkin, 0, 1.58, 0);
-    const head = part(new THREE.SphereGeometry(0.105, 16, 12), mSkin, 0, 1.71, 0.0); head.scale.set(0.9, 1.12, 1);
-    const mEye = m(0x1a1410, 0.3);
-    for (const ex of [-0.035, 0.035]) part(new THREE.SphereGeometry(0.013, 8, 6), mEye, ex, 1.725, 0.092);
-    part(new THREE.ConeGeometry(0.016, 0.04, 6), mSkin, 0, 1.70, 0.1).rotation.x = Math.PI / 2;
-    part(new THREE.BoxGeometry(0.035, 0.006, 0.01), m(0x8a4a40, 0.5), 0, 1.665, 0.095);
-    for (const ex of [-0.105, 0.105]) part(new THREE.SphereGeometry(0.022, 8, 6), mSkin, ex, 1.71, 0);
-    if (R() < 0.45) { const lh = part(new THREE.CapsuleGeometry(0.1, 0.18, 4, 10), mHair, 0, 1.6, -0.045); lh.scale.set(1.05, 1, 0.6); }
-    for (const sx of [-0.2, 0.2]) part(new THREE.SphereGeometry(0.075, 10, 8), mShirt, sx, 1.45, 0).scale.set(1, 0.8, 0.85);
-    const hairM = part(new THREE.SphereGeometry(0.112, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), mHair, 0, 1.73, -0.01); hairM.scale.set(0.92, 1.1, 1.02);
-    const limb = (len, r, mat) => { const p = new THREE.Group(); const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 8), mat); c.position.y = -len / 2 - r * 0.5; c.castShadow = true; p.add(c); return p; };
-    const armL = limb(0.5, 0.05, mShirt), armR = limb(0.5, 0.05, mShirt);
-    armL.position.set(-0.24, 1.47, 0); armR.position.set(0.24, 1.47, 0); g.add(armL, armR);
-    for (const a of [armL, armR]) { const h = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), mSkin); h.position.y = -0.62; a.add(h); }
-    const legL = limb(0.72, 0.075, mPants), legR = limb(0.72, 0.075, mPants);
-    legL.position.set(-0.1, 0.92, 0); legR.position.set(0.1, 0.92, 0); g.add(legL, legR);
-    for (const l of [legL, legR]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.26), mShoe); s.position.set(0, -0.88, 0.05); s.castShadow = true; l.add(s); }
+    // torso: a lathed silhouette (shoulders → chest → waist → hips), flattened front-to-back
+    const torso = new THREE.Group(); torso.position.y = 0; g.add(torso);
+    const sw = female ? 0.17 : 0.2, ww = female ? 0.12 : 0.15, hw = female ? 0.17 : 0.155;
+    const prof = [[0.001, 1.53], [0.07, 1.525], [sw * 0.9, 1.49], [sw, 1.43], [sw * 0.92, 1.3], [ww, 1.13], [ww * 1.02, 1.05]].map(([r, y]) => new THREE.Vector2(r, y));
+    part(new THREE.LatheGeometry(prof, 20), mShirt, 0, 0, 0, torso).scale.set(1, 1, 0.62);
+    const hipG = new THREE.LatheGeometry([[0.001, 1.06], [ww * 1.02, 1.06], [hw, 0.96], [hw * 0.95, 0.88], [0.001, 0.86]].map(([r, y]) => new THREE.Vector2(r, y)), 20);
+    part(hipG, skirt ? mShirt : mPants, 0, 0, 0, torso).scale.set(1, 1, 0.68);
+    if (skirt) part(new THREE.CylinderGeometry(hw * 0.95, hw * 1.35, 0.42, 18, 1, true), m(pick([0x2b2b2b, 0x6a3b5a, 0x3b4b63, 0xc9a46a]), 0.9), 0, 0.68, 0, torso).scale.set(1, 1, 0.75);
+    part(new THREE.CylinderGeometry(0.048, 0.056, 0.1, 10), mSkin, 0, 1.57, 0);
+    const head = part(new THREE.SphereGeometry(0.1, 18, 14), mSkin, 0, 1.7, 0); head.scale.set(0.88, 1.12, 1);
+    part(new THREE.SphereGeometry(0.06, 12, 8), mSkin, 0, 1.635, 0.03).scale.set(1.1, 0.7, 1); // jaw
+    const mEye = m(0x1a1410, 0.3), mWhite = m(0xf2efe8, 0.4);
+    for (const ex of [-0.034, 0.034]) { part(new THREE.SphereGeometry(0.014, 8, 6), mWhite, ex, 1.718, 0.085); part(new THREE.SphereGeometry(0.008, 8, 6), mEye, ex, 1.718, 0.096); part(new THREE.BoxGeometry(0.03, 0.006, 0.01), mHair, ex, 1.742, 0.092); }
+    part(new THREE.ConeGeometry(0.015, 0.04, 6), mSkin, 0, 1.69, 0.098).rotation.x = Math.PI / 2;
+    part(new THREE.BoxGeometry(0.034, 0.006, 0.01), m(female ? 0xa0505a : 0x8a5a50, 0.5), 0, 1.652, 0.092);
+    for (const ex of [-0.093, 0.093]) part(new THREE.SphereGeometry(0.02, 8, 6), mSkin, ex, 1.7, 0).scale.set(0.5, 1, 1);
+    // hair: cap of hair, plus long hair / ponytail / bald variants
+    const style = female ? pick(['long', 'long', 'pony', 'bob']) : pick(['short', 'short', 'short', 'bald', 'curly']);
+    if (style !== 'bald') { const cap = part(new THREE.SphereGeometry(style === 'curly' ? 0.115 : 0.107, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), mHair, 0, 1.72, -0.008); cap.scale.set(0.93, 1.1, 1.04); }
+    if (style === 'long') part(new THREE.CapsuleGeometry(0.095, 0.2, 4, 10), mHair, 0, 1.58, -0.05).scale.set(1.1, 1, 0.55);
+    if (style === 'bob') part(new THREE.CylinderGeometry(0.105, 0.115, 0.12, 14, 1, true), mHair, 0, 1.67, -0.01).scale.set(0.95, 1, 1);
+    if (style === 'pony') part(new THREE.CapsuleGeometry(0.035, 0.16, 4, 8), mHair, 0, 1.64, -0.11).rotation.x = 0.35;
+    if (!female && R() < 0.3) part(new THREE.SphereGeometry(0.075, 12, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), mHair, 0, 1.665, 0.03).scale.set(1.05, 0.75, 1); // beard
+    // accessories
+    if (R() < 0.18) { const cap = part(new THREE.SphereGeometry(0.11, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), m(pick([0x1f2a3a, 0xc0392b, 0xf2f0ea, 0x2f3b2c]), 0.8), 0, 1.74, 0); part(new THREE.CylinderGeometry(0.08, 0.08, 0.01, 12, 1, false, -Math.PI / 2, Math.PI), cap.material, 0, 1.745, 0.07); }
+    if (R() < 0.2) part(new THREE.BoxGeometry(0.11, 0.025, 0.01), m(0x0c0c0c, 0.1), 0, 1.718, 0.1);
+    if (R() < 0.3) { part(new THREE.BoxGeometry(0.26, 0.3, 0.1), m(pick([0x2b2b2b, 0x3b4b63, 0x8a5a3c, 0x6b7f5a]), 0.8), 0, 1.22, -0.17, torso); } // backpack
+    // limbs: upper + lower segments with elbow and knee joints
+    const seg = (len, r0, r1, mat) => { const p = new THREE.Group(); const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, len, 10), mat); c.position.y = -len / 2; c.castShadow = true; p.add(c); const j = new THREE.Mesh(new THREE.SphereGeometry(r0, 10, 8), mat); p.add(j); return p; };
+    const armMat = shortSleeve ? mSkin : mShirt;
+    const mk = (sx) => {
+      const up = new THREE.Group(); up.position.set(sx * (sw + 0.035), 1.45, 0); g.add(up);
+      const sleeve = seg(0.29, 0.058, 0.048, mShirt); up.add(sleeve);
+      if (shortSleeve) { const bare = seg(0.16, 0.042, 0.04, mSkin); bare.position.y = -0.13; up.add(bare); }
+      const fore = new THREE.Group(); fore.position.y = -0.29; up.add(fore);
+      fore.add(seg(0.26, 0.042, 0.034, armMat));
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), mSkin); hand.position.y = -0.3; hand.scale.set(0.8, 1.2, 0.55); hand.castShadow = true; fore.add(hand);
+      up.rotation.z = sx * 0.06;
+      return { up, fore, hand };
+    };
+    const L = mk(-1), Rt = mk(1);
+    if (R() < 0.2) { const ph = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.01), m(0x0e0e10, 0.2)); ph.position.set(0, -0.06, 0.04); Rt.hand.add(ph); Rt.fore.userData.phone = true; }
+    const legMat = shorts || skirt ? mSkin : mPants;
+    const leg = (sx) => {
+      const th = new THREE.Group(); th.position.set(sx * hw * 0.55, 0.92, 0); g.add(th);
+      th.add(seg(0.43, 0.085, 0.062, skirt ? mSkin : mPants));
+      const shin = new THREE.Group(); shin.position.y = -0.43; th.add(shin);
+      shin.add(seg(0.42, 0.06, 0.045, legMat));
+      const shoe = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.075, 0.25, 2, 0.03), mShoe); shoe.position.set(0, -0.45, 0.045); shoe.castShadow = true; shin.add(shoe);
+      return { th, shin };
+    };
+    const LL = leg(-1), LR = leg(1);
     this.scene.add(g);
-    return { g, armL, armR, legL, legR };
+    return { g, torso, armL: L.up, armR: Rt.up, foreL: L.fore, foreR: Rt.fore, legL: LL.th, legR: LR.th, shinL: LL.shin, shinR: LR.shin };
   }
   buildPeople() {
     const R = rnd(31);
@@ -1144,8 +1180,12 @@ export class World {
       p.g.rotation.y = Math.atan2(fx, fz);
       p.phase += dt * v * 3.6;
       const s = Math.sin(p.phase) * (v > 0 ? 0.45 : 0);
-      p.legL.rotation.x = s; p.legR.rotation.x = -s; p.armL.rotation.x = -s * 0.8; p.armR.rotation.x = s * 0.8;
-      p.g.children[0].position.y = 1.25 + Math.abs(Math.cos(p.phase)) * 0.025 * (v > 0 ? 1 : 0);
+      p.legL.rotation.x = s; p.legR.rotation.x = -s; p.armL.rotation.x = -s * 0.7; p.armR.rotation.x = p.foreR.userData.phone ? -0.2 : s * 0.7;
+      // knees bend on the swing-through, elbows stay softly bent
+      const mv = v > 0 ? 1 : 0;
+      p.shinL.rotation.x = mv * Math.max(0, -Math.sin(p.phase + 0.6)) * 0.9; p.shinR.rotation.x = mv * Math.max(0, Math.sin(p.phase + 0.6)) * 0.9;
+      p.foreL.rotation.x = -0.25 - mv * Math.max(0, s) * 0.3; p.foreR.rotation.x = p.foreR.userData.phone ? -1.35 : -0.25 - mv * Math.max(0, -s) * 0.3;
+      p.torso.position.y = Math.abs(Math.cos(p.phase)) * 0.02 * mv; p.torso.rotation.y = s * 0.12;
     }
   }
 
