@@ -178,7 +178,7 @@ export function makeTextures(Q) {
     c *= mix(0.6, 1, grout);
     o[0] = c; o[1] = c * 0.96; o[2] = c * 0.9;
     o[3] = grout;
-    o[4] = mix(0.9, 0.12 + marble * 0.1, grout);
+    o[4] = mix(0.9, 0.3 + marble * 0.12, grout); // glazed but not a mirror
   }, { normalStrength: 3 });
 
   // Wood planks (oak) for furniture/doors
