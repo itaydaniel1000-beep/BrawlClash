@@ -11,6 +11,7 @@ const CENTERS = [-160, -80, 0, 80, 160];
 const BLOCK_HALF = 36.5;              // slab half size incl. sidewalk
 const INNER_HALF = 33;                // inside the sidewalk
 export const HOME = { x: 0, z: -14 }; // centre of the home building
+export const MYCAR = { x: -7.5, z: 37.55, ry: 0 }; // the player's parking spot on the street south of home
 
 // ---------- geometry helpers ----------
 export function boxM(w, h, d) { // box with UVs in metres
@@ -39,6 +40,8 @@ const CAR_TYPES = {
   hatch: { L: 2.0, W: 0.84, roof: 1.5, wf0: 0.98, wf1: 0.12, wb0: -1.45, wb1: -1.97, hood: 0.66, beltR: 0.94, bot: 0.27, wx: 1.27, wr: 0.325, sideF: 0.8, sideB: -1.66, pillar: -0.42 },
   suv: { L: 2.33, W: 0.93, roof: 1.76, wf0: 1.28, wf1: 0.45, wb0: -2.02, wb1: -2.36, hood: 0.88, beltR: 1.12, bot: 0.42, wx: 1.47, wr: 0.39, sideF: 1.06, sideB: -2.02, pillar: -0.44 },
 };
+const NAMES_M = ['יוסי', 'אבי', 'משה', 'דוד', 'רוני', 'עמית', 'איתי', 'אורי', 'שלומי', 'יעקב', 'נועם', 'אלון', 'גיל', 'מאיר', 'רפי', 'אריאל', 'עידו', 'חיים', 'דני', 'שמעון'];
+const NAMES_F = ['מירב', 'רחל', 'שירה', 'נועה', 'מיכל', 'אורית', 'יעל', 'תמר', 'ליאת', 'אסתר', 'דנה', 'הילה', 'רותי', 'סיגל', 'מאיה', 'גלית', 'אפרת', 'חן', 'ענבל', 'שושנה'];
 const at = (g, x, y, z, ry = 0, rx = 0, rz = 0) => {
   if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry);
   g.translate(x, y, z); return g;
@@ -648,6 +651,7 @@ export class World {
       }
     }
     this.makeParkedCars();
+    this.makeMyCar();
   }
 
   // low stone garden wall with a hedge behind it around a block; gaps = [{side, at, w}]
@@ -1146,11 +1150,28 @@ export class World {
     const R = rnd(42);
     for (const [x, z, ry] of this.parked) {
       if (Math.abs(x) > 130 || Math.abs(z) > 130) continue;
+      if (Math.hypot(x - MYCAR.x, z - MYCAR.z) < 9) continue; // keep the player's own spot free
       const c = this.makeCar(this.carColor(R), true, this.carType(R));
       c.position.set(x, 0, z); c.rotation.y = ry;
       const along = Math.abs(Math.cos(ry)) > 0.5; // length along x
       if (along) this.box(x - 2.3, z - 0.95, x + 2.3, z + 0.95); else this.box(x - 0.95, z - 2.3, x + 0.95, z + 2.3);
     }
+  }
+
+  // the player's own car: parked by the front path, drivable (main.js runs the physics)
+  makeMyCar() {
+    const g = this.makeCar(0x2c4a6e, true, 'hatch');
+    g.position.set(MYCAR.x, 0, MYCAR.z); g.rotation.y = MYCAR.ry;
+    const M = this.M, my = { g, speed: 0, driving: false };
+    my.head = g.children.find((c) => c.material === M.headOff);
+    my.tail = g.children.find((c) => c.material === M.tailOff);
+    my.setLights = (on, brake) => {
+      if (my.head) my.head.material = on ? M.headlight : M.headOff;
+      if (my.tail) my.tail.material = on || brake ? M.taillight : M.tailOff;
+    };
+    const act = { label: () => 'לנהוג ברכב שלך', run: () => this.onDrive?.() };
+    g.children.forEach((c) => { if (c.isMesh && c.material !== this._shadowMat) { c.userData.action = act; this.interact.push(c); } });
+    this.myCar = my;
   }
 
   buildTraffic() {
@@ -1204,6 +1225,7 @@ export class World {
       };
       check(player.x, player.z, 1.6);
       for (const o of this.cars) if (o !== c) check(o.g.position.x, o.g.position.z, 1.3);
+      if (this.myCar && !this.myCar.driving) check(this.myCar.g.position.x, this.myCar.g.position.z, 1.3);
       const target = block < 6 ? 0 : block < 14 ? c.vmax * (block - 6) / 8 : c.vmax;
       c.v += Math.max(-9 * dt, Math.min(2.2 * dt, target - c.v));
       c.d += c.v * dt;
@@ -1357,7 +1379,7 @@ export class World {
     for (const [hb, sx] of [[bones.handL, 1], [bones.handR, -1]]) { const th = new THREE.Mesh(this._thumbGeo, mSkin); th.position.set(sx * 0.008, -0.055, 0.034); th.rotation.set(-0.35, 0, sx * 0.25); hb.add(th); }
     bones.foreR.userData.phone = phone;
     this.scene.add(g);
-    return { g, hips: bones.hips, spine: bones.spine, armL: bones.upL, armR: bones.upR, foreL: bones.foreL, foreR: bones.foreR, legL: bones.thL, legR: bones.thR, shinL: bones.shL, shinR: bones.shR, footL: bones.ftL, footR: bones.ftR };
+    return { female, g, hips: bones.hips, spine: bones.spine, armL: bones.upL, armR: bones.upR, foreL: bones.foreL, foreR: bones.foreR, legL: bones.thL, legR: bones.thR, shinL: bones.shL, shinR: bones.shR, footL: bones.ftL, footR: bones.ftR };
   }
   faceTexture(skin, hairC, female, R) {
     const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -1403,6 +1425,12 @@ export class World {
       const pts = [[bx - o, bz - o], [bx + o, bz - o], [bx + o, bz + o], [bx - o, bz + o]];
       if (R() < 0.5) pts.reverse();
       const p = this.makePerson(R);
+      p.id = i; p.name = (p.female ? NAMES_F : NAMES_M)[i % (p.female ? NAMES_F : NAMES_M).length];
+      // invisible capsule so the player can talk to them (E)
+      this._hitMat ||= new THREE.MeshBasicMaterial({ visible: false });
+      const hit = new THREE.Mesh(this._hitGeo ||= new THREE.CylinderGeometry(0.3, 0.3, 1.8, 6).translate(0, 0.9, 0), this._hitMat);
+      p.g.add(hit); hit.userData.action = { label: () => `לדבר עם ${this.life.knows(p) ? p.name : 'השכן/ה'}`, run: () => { p.talkT = 7; this.life.talk(p); } };
+      this.interact.push(hit);
       p.pts = pts; p.seg = Math.floor(R() * 4); p.t = R(); p.speed = 1.1 + R() * 0.5; p.phase = R() * 6;
       p.len = 2 * o; p.pause = 0;
       this.people.push(p);
@@ -1418,10 +1446,11 @@ export class World {
       const ahead = (player.x - x) * fx + (player.z - z) * fz;
       let v = p.speed; if (v < 0.05) v = 0;
       if (near < 1.4 && ahead > 0) v = 0;
+      if (p.talkT > 0) { p.talkT -= dt; v = 0; } // stops for a chat
       p.t += (v * dt) / L;
       if (p.t >= 1) { p.t = 0; p.seg = (p.seg + 1) % 4; }
       p.g.position.set(x, G, z);
-      p.g.rotation.y = Math.atan2(fx, fz);
+      p.g.rotation.y = p.talkT > 0 ? Math.atan2(player.x - x, player.z - z) : Math.atan2(fx, fz);
       p.phase += dt * v * 3.6;
       const s = Math.sin(p.phase) * (v > 0 ? 0.45 : 0);
       p.legL.rotation.x = s; p.legR.rotation.x = -s; p.armL.rotation.x = -s * 0.7; p.armR.rotation.x = p.foreR.userData.phone ? -0.2 : s * 0.7;
