@@ -127,7 +127,7 @@ async function init() {
     const gr = gtao.render.bind(gtao);
     gtao.render = (...a) => { world.noAO.forEach((o) => (o.visible = false)); gr(...a); world.noAO.forEach((o) => (o.visible = true)); };
   }
-  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.12, 0.35, 0.95);
+  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.1, 0.22, 0.95);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   grade = new ShaderPass({
@@ -194,7 +194,7 @@ function updateSky(force) {
   moonDisc.position.copy(md).multiplyScalar(2400);
   moonDisc.material.opacity = nightF;
   ambientNight.intensity = 0.35 * nightF; skyU.skyNight.value = Math.min(1, nightF * 1.1);
-  starMat.opacity = nightF * 0.03;
+  starMat.opacity = nightF * 0.015;
   if (grade) grade.uniforms.uWarm.value = golden * 0.85;
   // fog / haze colour follows the horizon
   const fogDay = new THREE.Color(0xbfcbd6), fogGold = new THREE.Color(0xd9a77c), fogNight = new THREE.Color(0x0e141f);
@@ -206,6 +206,7 @@ function updateSky(force) {
     clouds.material.color.copy(cc);
   }
   // street lights + windows at night
+  if (world.lampPoolMat) world.lampPoolMat.opacity = nightF * 0.32;
   for (const n of world.nightMats) n.mat.emissiveIntensity = (n.day || 0) + (n.base - (n.day || 0)) * nightF;
   if (force || Math.abs(hour - lastEnvUpdate) > 0.12) {
     lastEnvUpdate = hour;

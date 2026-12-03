@@ -174,7 +174,7 @@ export class World {
     M.solarPanel = new THREE.MeshStandardMaterial({ color: 0x14202e, roughness: 0.15, metalness: 0.7 });
     M.tank = new THREE.MeshStandardMaterial({ color: 0xe6e6e2, roughness: 0.35, metalness: 0.3 });
     M.lampHead = new THREE.MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.3 });
-    this.nightMats.push({ mat: M.lampHead, base: 3.5 });
+    this.nightMats.push({ mat: M.lampHead, base: 2.2 });
     M.kerbRW = this.stripeMat('#a8473c', '#d9d6cc');
     M.kerbBW = this.stripeMat('#1f4fa0', '#eeeeea');
     M.kerb = this.stripeMat('#b9b6ad', '#a9a69e');
@@ -322,6 +322,16 @@ export class World {
       }
     }
     this.mesh(merge(poles), M.darkMetal);
+    { // warm pools of light on the ground under each street lamp (cheap stand-in for many real lights)
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
+      const gr = c.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = gr; c.fillRect(0, 0, 128, 128);
+      this.lampPoolMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), color: 0xffb36b, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -4 });
+      const pg = new THREE.PlaneGeometry(13, 13); pg.rotateX(-Math.PI / 2);
+      const im = new THREE.InstancedMesh(pg, this.lampPoolMat, this.lampSpots.length), mt = new THREE.Matrix4();
+      this.lampSpots.forEach((p, i) => im.setMatrixAt(i, mt.makeTranslation(p.x, G + 0.02, p.z)));
+      im.receiveShadow = false; im.castShadow = false; this.scene.add(im); this.noAO.push(im);
+    }
     this.mesh(merge(arms), M.darkMetal);
     this.mesh(merge(heads), M.lampHead, { cast: false });
   }
@@ -1206,7 +1216,7 @@ export class World {
       const near = Math.hypot(player.x - x, player.z - z);
       const fx = dx / L, fz = dz / L;
       const ahead = (player.x - x) * fx + (player.z - z) * fz;
-      let v = p.speed;
+      let v = p.speed; if (v < 0.05) v = 0;
       if (near < 1.4 && ahead > 0) v = 0;
       p.t += (v * dt) / L;
       if (p.t >= 1) { p.t = 0; p.seg = (p.seg + 1) % 4; }
