@@ -72,7 +72,7 @@ const sky = new Sky(); sky.scale.setScalar(3000); scene.add(sky);
 const skyU = sky.material.uniforms;
 skyU.skyGain = { value: 0.42 }; skyU.skyNight = { value: 0 };
 // night: a deep blue sky with a faint city glow at the horizon instead of the model's muddy brown
-sky.material.fragmentShader = 'uniform float skyGain; uniform float skyNight;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'vec3 nightCol = mix(vec3(0.045, 0.05, 0.065), vec3(0.006, 0.011, 0.026), smoothstep(0.0, 0.35, direction.y));\n gl_FragColor = vec4( mix(retColor * skyGain, nightCol, skyNight), 1.0 );');
+sky.material.fragmentShader = 'uniform float skyGain; uniform float skyNight;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'vec3 nightCol = mix(vec3(0.085, 0.06, 0.045), vec3(0.008, 0.012, 0.026), smoothstep(0.0, 0.4, direction.y)); // city light pollution at the horizon\n gl_FragColor = vec4( mix(retColor * skyGain, nightCol, skyNight), 1.0 );');
 skyU.turbidity.value = 4.5; skyU.rayleigh.value = 1.4; skyU.mieCoefficient.value = 0.004; skyU.mieDirectionalG.value = 0.82;
 const envScene = new THREE.Scene(); const envSky = new Sky(); envSky.scale.setScalar(50); envSky.material = sky.material; envScene.add(envSky);
 // the ground in the reflection probe: shiny things (car paint, glass, tiles) reflect a dark street below the horizon, not more sky
@@ -201,7 +201,7 @@ function updateSky(force) {
   moon.position.copy(md).multiplyScalar(100);
   moonDisc.position.copy(md).multiplyScalar(2400);
   moonDisc.material.opacity = nightF;
-  ambientNight.intensity = 0.35 * nightF; skyU.skyNight.value = Math.min(1, nightF * 1.1);
+  ambientNight.intensity = 0.16 * nightF; skyU.skyNight.value = Math.min(1, nightF * 1.1);
   starMat.opacity = nightF * 0.015;
   if (grade) grade.uniforms.uWarm.value = golden * 0.85;
   // fog / haze colour follows the horizon
@@ -214,7 +214,7 @@ function updateSky(force) {
     clouds.material.color.copy(cc);
   }
   // street lights + windows at night
-  if (world.lampPoolMat) world.lampPoolMat.opacity = nightF * 0.32;
+  if (world.lampPoolMat) world.lampPoolMat.opacity = nightF * 0.24;
   for (const n of world.nightMats) n.mat.emissiveIntensity = (n.day || 0) + (n.base - (n.day || 0)) * nightF;
   if (force || Math.abs(hour - lastEnvUpdate) > 0.12) {
     lastEnvUpdate = hour;
@@ -394,11 +394,11 @@ function move(dt) {
 }
 
 // ---------- street-light pool & indoor lights ----------
-const lampPool = Array.from({ length: isMobile ? 4 : 8 }, () => { const l = new THREE.PointLight(0xffc98a, 0, 26, 1.7); scene.add(l); return l; });
+const lampPool = Array.from({ length: isMobile ? 4 : 8 }, () => { const l = new THREE.PointLight(0xffc98a, 0, 15, 2.0); scene.add(l); return l; });
 function updateLights(indoor) {
   if (nightF > 0.02) {
     const near = world.lampSpots.map((p) => [p, (p.x - player.x) ** 2 + (p.z - player.z) ** 2]).sort((a, b) => a[1] - b[1]);
-    lampPool.forEach((l, i) => { if (near[i]) { l.position.copy(near[i][0]); l.intensity = 520 * nightF; } });
+    lampPool.forEach((l, i) => { if (near[i]) { l.position.copy(near[i][0]); l.intensity = 300 * nightF; } });
   } else lampPool.forEach((l) => (l.intensity = 0));
   const homeIn = inside(world.homeBounds);
   const want = homeIn ? (dayF > 0.6 ? 1.2 : 6) : nightF > 0.5 ? 3 : 0;
@@ -429,7 +429,7 @@ function loop(now) {
   moon.target.position.copy(dummy);
   clouds.rotation.y += dt * 0.0012;
   // simple eye adaptation: brighter indoors and at night
-  const target = (ctx.indoor ? 1.35 : 1.0) * (1 + nightF * 0.45);
+  const target = (ctx.indoor ? 1.35 : 1.0) * (1 + nightF * 0.2);
   exposure += (target - exposure) * Math.min(1, dt * 1.2);
   renderer.toneMappingExposure = exposure;
   grade.uniforms.uTime.value = t;
