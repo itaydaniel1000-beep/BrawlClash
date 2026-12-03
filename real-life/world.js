@@ -103,7 +103,7 @@ export class World {
     M.plasterCream = pbr(T.plaster, { color: 0xf3e6cf });
     M.plasterGrey = pbr(T.plaster, { color: 0xd8d6d0 });
     M.plinth = pbr(T.stone, { color: 0x9c9384 });
-    M.hedge = pbr(T.ground, { color: 0x6f9a48, normalScale: new THREE.Vector2(4, 4) });
+    M.hedge = pbr(T.ground, { color: 0x3c5a26, normalScale: new THREE.Vector2(4, 4) });
     M.ground = pbr(T.ground);
     M.tiles = pbr(T.tiles); this.interiorMats.push(M.tiles);
     M.wood = pbr(T.wood); this.interiorMats.push(M.wood);
@@ -158,8 +158,8 @@ export class World {
     M.paintLine = new THREE.MeshStandardMaterial({ color: 0xe8e8e0, roughness: 0.7 });
     M.paintYellow = new THREE.MeshStandardMaterial({ color: 0xd9b31a, roughness: 0.7 });
     M.dumpster = new THREE.MeshStandardMaterial({ color: 0x2f5a35, roughness: 0.55, metalness: 0.5 });
-    M.leaves = new THREE.MeshStandardMaterial({ map: T.leaves, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75 });
-    M.frond = new THREE.MeshStandardMaterial({ map: T.frond, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.7 });
+    M.leaves = new THREE.MeshStandardMaterial({ map: T.leaves, alphaTest: 0.02, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75 });
+    M.frond = new THREE.MeshStandardMaterial({ map: T.frond, alphaTest: 0.02, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.7 });
     this.addWind(M.leaves, 0.08); this.addWind(M.frond, 0.12);
     for (const m of this.interiorMats) m.envMapIntensity = 0.22;
   }
@@ -184,7 +184,12 @@ export class World {
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = { value: 0 };
       this.windAnim.push(sh);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);')
+        // keep canopies full at a distance (mip alpha scaling) and give edges anti-aliased, crisp coverage
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float mipL = max(0.0, log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * 512.0));
+          diffuseColor.a *= 1.0 + mipL * 0.32;
+          diffuseColor.a = clamp((diffuseColor.a - 0.45) / max(fwidth(diffuseColor.a), 0.0001) + 0.5, 0.0, 1.0);`);
       sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         float hgt = max(position.y, 0.0);
@@ -509,7 +514,7 @@ export class World {
 
   // low stone garden wall with a hedge behind it around a block; gaps = [{side, at, w}]
   gardenWall(bx, bz, gaps = []) {
-    const M = this.M, walls = [], hedges = [], h = INNER_HALF;
+    const M = this.M, walls = [], hedges = [], cards = [], h = INNER_HALF;
     for (let side = 0; side < 4; side++) {
       const gs = gaps.filter((g) => g.side === side).sort((a, b) => a.at - b.at);
       let cur = -h;
@@ -524,6 +529,11 @@ export class World {
         const hx = horiz ? wx : wx - sign * 0.55, hz = horiz ? wz - sign * 0.55 : wz;
         const hg = horiz ? new RoundedBoxGeometry(len, 1.1, 0.7, 2, 0.25) : new RoundedBoxGeometry(0.7, 1.1, len, 2, 0.25);
         hg.translate(hx, G + 0.55, hz); hedges.push(hg);
+        const n = Math.floor(len * 22);
+        for (let k = 0; k < n; k++) {
+          const t = a + (b - a) * this.R(), y = G + 0.1 + this.R() * 1.05, off = (this.R() < 0.5 ? -1 : 1) * 0.33 * (y > G + 1.0 ? this.R() : 1);
+          cards.push(horiz ? [bx + t, y, hz + off] : [hx + off, y, bz + t]);
+        }
         if (horiz) this.box(bx + a, wz - 0.2, bx + b, wz + 0.2); else this.box(wx - 0.2, bz + a, wx + 0.2, bz + b);
         if (horiz) this.box(bx + a, hz - 0.35, bx + b, hz + 0.35); else this.box(hx - 0.35, bz + a, hx + 0.35, bz + b);
       };
@@ -531,7 +541,16 @@ export class World {
       run(cur, h);
     }
     this.mesh(merge(walls), M.stoneWarm);
-    this.mesh(merge(hedges), M.hedge);
+    const hgeo = merge(hedges), hp = hgeo.attributes.position, huv = hgeo.attributes.uv;
+    for (let i = 0; i < hp.count; i++) huv.setXY(i, (hp.getX(i) + hp.getZ(i)) * 0.6, hp.getY(i) * 0.6);
+    this.mesh(hgeo, M.hedge);
+    if (cards.length) {
+      const pg = new THREE.PlaneGeometry(0.42, 0.42);
+      const im = new THREE.InstancedMesh(pg, M.leaves, cards.length);
+      const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
+      cards.forEach(([x, y, z], i) => { e.set((this.R() - 0.5) * 2, this.R() * 6.28, (this.R() - 0.5) * 2); q.setFromEuler(e); mtx.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(i, mtx); im.setColorAt(i, col.setHSL(0.24, 0.3, 0.6 + this.R() * 0.3)); });
+      im.receiveShadow = true; im.castShadow = false; this.scene.add(im); this.noAO.push(im);
+    }
   }
 
   dumpster(x, z) {
@@ -801,7 +820,7 @@ export class World {
   carMat(color) {
     this._carMats ||= {};
     if (this._carMats[color]) return this._carMats[color];
-    const m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06 });
+    const m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.5, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.6 });
     // windows are painted procedurally in object space so their edges stay crisp and smooth
     m.onBeforeCompile = (sh) => {
       sh.vertexShader = 'varying vec3 vObj; varying vec3 vObjN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObj = position; vObjN = normal;');
@@ -940,6 +959,8 @@ export class World {
     part(new THREE.ConeGeometry(0.016, 0.04, 6), mSkin, 0, 1.70, 0.1).rotation.x = Math.PI / 2;
     part(new THREE.BoxGeometry(0.035, 0.006, 0.01), m(0x8a4a40, 0.5), 0, 1.665, 0.095);
     for (const ex of [-0.105, 0.105]) part(new THREE.SphereGeometry(0.022, 8, 6), mSkin, ex, 1.71, 0);
+    if (R() < 0.45) { const lh = part(new THREE.CapsuleGeometry(0.1, 0.18, 4, 10), mHair, 0, 1.6, -0.045); lh.scale.set(1.05, 1, 0.6); }
+    for (const sx of [-0.2, 0.2]) part(new THREE.SphereGeometry(0.075, 10, 8), mShirt, sx, 1.45, 0).scale.set(1, 0.8, 0.85);
     const hairM = part(new THREE.SphereGeometry(0.112, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), mHair, 0, 1.73, -0.01); hairM.scale.set(0.92, 1.1, 1.02);
     const limb = (len, r, mat) => { const p = new THREE.Group(); const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 8), mat); c.position.y = -len / 2 - r * 0.5; c.castShadow = true; p.add(c); return p; };
     const armL = limb(0.5, 0.05, mShirt), armR = limb(0.5, 0.05, mShirt);
@@ -1324,6 +1345,23 @@ export class World {
     add(at(boxM(1.2, 0.03, 0.22), -1.24, 1.9, 1.2, Math.PI / 2), M.woodDark);
     const deco = []; for (let k = 0; k < 5; k++) deco.push(at(boxM(0.12, 0.12 + PRM() * 0.15, 0.12), -1.24, 1.98, 0.75 + k * 0.22));
     add(merge(deco), mm(0xb8a58c, 0.6));
+    // armchair, side table with a lamp, TV-unit things, coat hooks and a mirror by the door
+    const arm = new THREE.Group(); arm.position.set(-3.6, 0, 4.9); arm.rotation.y = -2.4; grp.add(arm);
+    const am = (g, m = M.fabric) => this.mesh(g, m, { parent: arm });
+    am(at(rb(0.8, 0.4, 0.8, 0.07), 0, 0.24, 0)); am(at(rb(0.8, 0.55, 0.18, 0.07), 0, 0.6, -0.33));
+    am(at(rb(0.16, 0.3, 0.8, 0.06), -0.38, 0.5, 0)); am(at(rb(0.16, 0.3, 0.8, 0.06), 0.38, 0.5, 0));
+    am(at(rb(0.6, 0.12, 0.6, 0.05), 0, 0.48, 0.05), M.fabricBlue);
+    C(-4.1, 4.4, -3.1, 5.5);
+    add(merge([at(cylM(0.22, 0.22, 0.03, 20), -5.6, 0.55, 5.0), at(cylM(0.02, 0.02, 0.55, 8), -5.6, 0.275, 5.0), at(cylM(0.15, 0.15, 0.02, 16), -5.6, 0.01, 5.0)]), M.woodDark);
+    const floorLamp = new THREE.MeshStandardMaterial({ color: 0xf5eee0, emissive: 0xffd9a8, emissiveIntensity: 0, side: THREE.DoubleSide });
+    add(merge([at(cylM(0.015, 0.015, 1.55, 8), -6.6, 0.78, 5.3), at(cylM(0.14, 0.14, 0.02, 16), -6.6, 0.01, 5.3)]), M.darkMetal);
+    add(at(new THREE.CylinderGeometry(0.16, 0.22, 0.3, 20, 1, true), -6.6, 1.6, 5.3), floorLamp, { cast: false });
+    this.nightMats.push({ mat: floorLamp, base: 1.5 });
+    add(merge([at(boxM(0.08, 0.07, 0.8), -1.4, 0.49, 3.0), at(boxM(0.25, 0.05, 0.2), -1.4, 0.48, 2.3)]), M.black);
+    add(merge([at(cylM(0.06, 0.05, 0.16, 12), -1.4, 0.54, 3.75), at(new THREE.IcosahedronGeometry(0.12, 1), -1.4, 0.72, 3.75)]), mm(0x4f7a3a, 0.8));
+    add(merge([at(boxM(0.5, 0.04, 0.06), -0.9 - 0.2, 1.75, 5.83), ...[0, 1, 2].map((k) => at(cylM(0.012, 0.012, 0.08, 6), -1.3 + k * 0.16, 1.73, 5.79, 0, Math.PI / 2))]), M.woodDark);
+    add(merge([at(boxM(0.35, 0.8, 0.04), -1.2, 1.35, 5.76)]), mm(0x3a5f8a, 1));
+    add(at(boxM(0.5, 1.0, 0.02), -4.0, 1.4, 5.83), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.03 }));
     // ceiling lights (fixtures + real lights)
     const fixtures = [[-6.5, 3.0], [-9.5, -3.0], [-2.9, -3.0], [-5.9, -3.0]];
     this.ceilLampMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1dd, emissiveIntensity: 0, roughness: 0.4 });
