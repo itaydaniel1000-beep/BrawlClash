@@ -133,7 +133,7 @@ async function init() {
     const gr = gtao.render.bind(gtao);
     gtao.render = (...a) => { world.noAO.forEach((o) => (o.visible = false)); gr(...a); world.noAO.forEach((o) => (o.visible = true)); };
   }
-  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.1, 0.22, 0.95);
+  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.1, 0.1, 1.0);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   // morphological AA on the final image smooths the alpha-cut edges of leaves, fronds and grass that MSAA leaves jagged
@@ -447,6 +447,6 @@ addEventListener('resize', () => {
 });
 
 // debug hooks for automated screenshots
-window.__rl = { player, get life() { return life; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick() };
+window.__rl = { player, get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick() };
 
 init().catch((e) => { $('loadtext').textContent = 'שגיאה: ' + e.message; console.error(e); });

@@ -158,11 +158,13 @@ export class World {
     M.cabinet = new THREE.MeshStandardMaterial({ color: 0xe9e6e0, roughness: 0.5 }); this.interiorMats.push(M.cabinet);
     M.glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0, transmission: 0, transparent: true, opacity: 0.18, envMapIntensity: 1.5, side: THREE.DoubleSide, depthWrite: false });
     M.winGlass = new THREE.MeshPhysicalMaterial({ color: 0x1a1d20, roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.3 });
-    this.winMats = T.windows.map((tex) => [
+    // lit windows differ at night: warm bulb, cool LED, a blue TV glow, a dim lamp
+    const litCol = [[0xffc58a, 2.2], [0xe6eeff, 1.8], [0x8fb0ff, 0.9], [0xffa860, 1.1]];
+    this.winMats = T.windows.map((tex, k) => [
       new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.7, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.3 }),
-      new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.7, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, emissive: 0xffc58a, emissiveMap: tex, emissiveIntensity: 0 }),
+      new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.7, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, emissive: litCol[k][0], emissiveMap: tex, emissiveIntensity: 0 }),
     ]);
-    this.winMats.forEach(([, lit]) => this.nightMats.push({ mat: lit, base: 2.2 }));
+    this.winMats.forEach(([, lit], k) => this.nightMats.push({ mat: lit, base: litCol[k][1] }));
     M.winLit = new THREE.MeshStandardMaterial({ color: 0x1b2026, roughness: 0.06, metalness: 0.6, emissive: 0xffc98a, emissiveIntensity: 0 });
     this.nightMats.push({ mat: M.winLit, base: 0.9 });
     M.frame = new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.4, metalness: 0.3 });
@@ -192,8 +194,8 @@ export class World {
     M.carGlass = new THREE.MeshStandardMaterial({ color: 0x0e1216, roughness: 0.03, metalness: 0.9 });
     M.solarPanel = new THREE.MeshStandardMaterial({ color: 0x14202e, roughness: 0.15, metalness: 0.7 });
     M.tank = new THREE.MeshStandardMaterial({ color: 0xe6e6e2, roughness: 0.35, metalness: 0.3 });
-    M.lampHead = new THREE.MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.3 });
-    this.nightMats.push({ mat: M.lampHead, base: 2.2 });
+    M.lampHead = new THREE.MeshStandardMaterial({ color: 0x3a3c3e, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.4, metalness: 0.5 }); // dark housing: its own street light sits right under it and would blow it out
+    this.nightMats.push({ mat: M.lampHead, base: 3.0 });
     M.kerbRW = this.stripeMat('#a8473c', '#d9d6cc');
     M.kerbBW = this.stripeMat('#1f4fa0', '#eeeeea');
     M.kerb = this.stripeMat('#b9b6ad', '#a9a69e');
@@ -206,10 +208,19 @@ export class World {
     for (const m of this.interiorMats) m.envMapIntensity = 0.22;
   }
   stripeMat(a, b) {
-    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 8;
-    const g = cv.getContext('2d'); g.fillStyle = a; g.fillRect(0, 0, 64, 8); g.fillStyle = b; g.fillRect(64, 0, 64, 8);
+    // 8 m of kerb: 1 m painted segments, each faded differently, with chips showing the concrete and road grime
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 64;
+    const g = cv.getContext('2d'), R = rnd(a.length * 31 + b.charCodeAt(1));
+    g.fillStyle = '#9d9a92'; g.fillRect(0, 0, 1024, 64);
+    for (let k = 0; k < 8; k++) {
+      g.globalAlpha = 0.72 + R() * 0.28; g.fillStyle = k % 2 ? b : a; g.fillRect(k * 128, 0, 128, 64);
+      g.globalAlpha = 1; g.fillStyle = '#9d9a92';
+      for (let i = 0; i < 18; i++) { g.globalAlpha = 0.4 + R() * 0.6; g.beginPath(); g.ellipse(k * 128 + R() * 128, R() * 64, 1 + R() * 6, 1 + R() * 4, R() * 3, 0, 7); g.fill(); }
+      g.globalAlpha = 0.12 + R() * 0.12; g.fillStyle = '#3a342c'; g.fillRect(k * 128, 0, 128, 64);
+    }
+    g.globalAlpha = 1;
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(1 / 2, 1);
+    t.repeat.set(1 / 8, 1); t.anisotropy = 8;
     return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, normalMap: this.T.sidewalk.normalMap });
   }
   grimeMat() {
