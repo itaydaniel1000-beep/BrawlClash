@@ -510,6 +510,8 @@ export class World {
     tpl.grime = [at(new THREE.PlaneGeometry(1.5, 2.2), 0, -1.95, 0.012), this.grimeMat()];
     tpl.ac = [merge([at(boxM(0.8, 0.55, 0.3), 0, 0, 0.17), at(boxM(0.04, 0.04, 0.35), -0.3, -0.29, 0.17), at(boxM(0.04, 0.04, 0.35), 0.3, -0.29, 0.17)]), new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: 0.5 })];
     tpl.acFan = [at(new THREE.CircleGeometry(0.2, 16), -0.12, 0, 0.325), M.black];
+    tpl.acStain = [at(new THREE.PlaneGeometry(0.7, 2.6), 0.1, -1.55, 0.011), this.grimeMat()]; // condensate drip streak down the wall
+    tpl.reveal = [merge([at(boxM(1.66, 0.1, 0.24), 0, 0.78, 0.12), at(boxM(0.1, 1.66, 0.24), -0.78, 0, 0.12), at(boxM(0.1, 1.66, 0.24), 0.78, 0, 0.12)]), M.plinth]; // deeper reveals: windows sit back in shadow
     tpl.lobbyDoor = [merge([at(boxM(1.8, 2.4, 0.08), 0, 1.2, 0.04)]), M.winGlass];
     tpl.lobbyFrame = [merge([at(boxM(2.0, 0.12, 0.15), 0, 2.45, 0.07), at(boxM(0.1, 2.5, 0.15), -0.95, 1.25, 0.07), at(boxM(0.1, 2.5, 0.15), 0.95, 1.25, 0.07), at(boxM(2.6, 0.12, 1.0), 0, 2.75, 0.45)]), M.darkMetal];
     // solar water heater: horizontal tank + two tilted collectors on a frame
@@ -522,14 +524,14 @@ export class World {
     tpl.solar = [merge(panel), M.solarPanel];
     tpl.solarTank = [merge(tank), M.tank];
     tpl.solarRack = [merge(rack), M.alu];
-    const alias = { acFan: 'ac', lobbyFrame: 'lobbyDoor', solarTank: 'solar', solarRack: 'solar' };
+    const alias = { acFan: 'ac', acStain: 'ac', lobbyFrame: 'lobbyDoor', solarTank: 'solar', solarRack: 'solar' };
     for (const key of Object.keys(tpl)) {
       const list = this.inst[alias[key] || key];
       if (!list || !list.length) continue;
       const [geo, mat] = tpl[key];
       const im = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((it, i) => im.setMatrixAt(i, it.matrix));
-      im.castShadow = !key.startsWith('win') && !['balcGlass', 'acFan', 'grime'].includes(key);
+      im.castShadow = !key.startsWith('win') && !['balcGlass', 'acFan', 'grime', 'acStain'].includes(key);
       im.receiveShadow = true;
       im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
