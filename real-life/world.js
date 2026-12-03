@@ -1186,7 +1186,7 @@ export class World {
     const names = Object.keys(B), bones = {}, idx = {};
     names.forEach((n, i) => { const b = new THREE.Bone(); bones[n] = b; idx[n] = i; const [par, x, y, z] = B[n]; if (par) { const P = B[par]; b.position.set(x - P[1], y - P[2], z - P[3]); bones[par].add(b); } });
     // tubes: rings [y, x, rx, rz, colour, boneA, boneB, t, zOff]
-    const pos = [], col = [], si = [], sw4 = [], index = [];
+    const pos = [], col = [], si = [], sw4 = [], index = [], uvs = [];
     const tube = (rings0, capTop = true, capBot = true) => {
       // a colour change gets a doubled ring so clothing edges (sleeves, hems) stay crisp instead of blending
       const rings = [];
@@ -1196,14 +1196,14 @@ export class World {
         const ang = k / N * Math.PI * 2, cxk = Math.cos(ang);
         // occlusion: limb sides that face the body, and the torso flanks under the arms, are darker
         const ao = x ? 1 - 0.22 * Math.max(0, -Math.sign(x) * cxk) : 1 - 0.12 * Math.pow(Math.abs(cxk), 3) * (y > 1.0 && y < 1.45 ? 1 : 0.3);
-        pos.push(x + cxk * rx, y, zo + Math.sin(ang) * rz); col.push(c.r * ao, c.g * ao, c.b * ao);
+        pos.push(x + cxk * rx, y, zo + Math.sin(ang) * rz); col.push(c.r * ao, c.g * ao, c.b * ao); uvs.push(k / N, y * 2.2);
         si.push(idx[a], idx[b], 0, 0); sw4.push(1 - t, t, 0, 0);
       }
       for (let r = 0; r < rings.length - 1; r++) for (let k = 0; k < N; k++) {
         const a = base + r * N + k, b = base + r * N + (k + 1) % N, c = a + N, d = b + N;
         index.push(a, c, b, b, c, d);
       }
-      const cap = (r, up) => { const ci = pos.length / 3, [y, x, , , c, a, b, t, zo = 0] = rings[r]; pos.push(x, y, zo); col.push(c.r, c.g, c.b); si.push(idx[a], idx[b], 0, 0); sw4.push(1 - t, t, 0, 0);
+      const cap = (r, up) => { const ci = pos.length / 3, [y, x, , , c, a, b, t, zo = 0] = rings[r]; pos.push(x, y, zo); col.push(c.r, c.g, c.b); uvs.push(0.5, y * 2.2); si.push(idx[a], idx[b], 0, 0); sw4.push(1 - t, t, 0, 0);
         for (let k = 0; k < N; k++) { const p = base + r * N + k, q = base + r * N + (k + 1) % N; if (up) index.push(ci, q, p); else index.push(ci, p, q); } };
       if (capTop) cap(0, true); if (capBot) cap(rings.length - 1, false);
     };
@@ -1239,10 +1239,11 @@ export class World {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
     geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw4, 4));
     geo.setIndex(index); geo.computeVertexNormals();
-    this._personMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+    this._personMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, normalMap: this.T.cloth.normalMap, normalScale: new THREE.Vector2(0.9, 0.9) });
     const body = new THREE.SkinnedMesh(geo, this._personMat);
     body.add(bones.root); body.bind(new THREE.Skeleton(names.map((n) => bones[n])));
     body.castShadow = true; body.receiveShadow = true; body.frustumCulled = false;
@@ -1284,7 +1285,7 @@ export class World {
       hp(hg, mHair, 0, 1.722, -0.006).scale.set(0.92, 1.08, 1.03);
     }
     if (style === 'long') hp(new THREE.CapsuleGeometry(0.09, 0.2, 4, 10), mHair, 0, 1.6, -0.06).scale.set(1.05, 1, 0.5);
-    if (style === 'bob') hp(new THREE.CylinderGeometry(0.1, 0.11, 0.12, 14, 1, true), mHair, 0, 1.67, -0.01);
+    if (style === 'bob') { const bob = hp(new THREE.CylinderGeometry(0.1, 0.112, 0.13, 16, 1, true, 1.05, Math.PI * 2 - 2.1), mHair, 0, 1.67, -0.012); bob.material = bob.material.clone(); bob.material.side = THREE.DoubleSide; } // open at the face
     if (style === 'pony') hp(new THREE.CapsuleGeometry(0.034, 0.15, 4, 8), mHair, 0, 1.64, -0.105).rotation.x = 0.35;
     if (!female && R() < 0.3) hp(new THREE.SphereGeometry(0.072, 12, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), mHair, 0, 1.665, 0.028).scale.set(1.05, 0.75, 1);
     if (R() < 0.18) hp(new THREE.SphereGeometry(0.106, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), m(pick([0x1f2a3a, 0xc0392b, 0xf2f0ea, 0x2f3b2c])), 0, 1.735, 0);

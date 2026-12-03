@@ -233,6 +233,13 @@ export function makeTextures(Q) {
     o[3] = wx * wy * 0.5 + n * 0.5; o[4] = 1;
   }, { normalStrength: 2 });
 
+  // Cloth folds for clothing: soft, mostly horizontal creases with drape noise (normal map only)
+  T.cloth = build(256, (u, v, o) => {
+    const warp = fbm(u, v, 3, 3, 52);
+    const crease = Math.pow(Math.sin((v * 5 + warp * 1.8 + Math.sin(u * 6.283 * 2) * 0.15) * Math.PI * 2) * 0.5 + 0.5, 3);
+    const n = fbm(u, v, 6, 4, 51);
+    o[0] = o[1] = o[2] = 1; o[3] = crease * 0.55 + n * 0.45; o[4] = 0.9;
+  }, { normalStrength: 2.5 });
   T.windows = [0, 1, 2, 3].map(makeWindowTexture);
   T.hedge = makeHedgeTexture();
   T.leaves = makeLeafTexture(Q, 'broad');
