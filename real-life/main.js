@@ -64,7 +64,7 @@ $('view').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.08, 4000);
-scene.fog = new THREE.FogExp2(0xc9d3dc, 0.0026);
+scene.fog = new THREE.FogExp2(0xc9d3dc, 0.0034);
 
 // sky
 const sky = new Sky(); sky.scale.setScalar(3000); scene.add(sky);
@@ -118,8 +118,8 @@ async function init() {
   composer.addPass(new RenderPass(scene, camera));
   if (Q.ao) {
     gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
-    gtao.blendIntensity = 0.85;
-    gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 2.0, scale: 1.0, samples: 12 });
+    gtao.blendIntensity = 1.0;
+    gtao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.6, thickness: 2.5, scale: 1.0, samples: 12 });
     composer.addPass(gtao);
     // the AO pass renders with an override material that ignores our wind/grass shaders and alpha:
     // hide those objects while it builds its depth/normal buffers
@@ -180,9 +180,10 @@ function updateSky(force) {
   dayF = THREE.MathUtils.smoothstep(elev, -4, 8);
   nightF = 1 - THREE.MathUtils.smoothstep(elev, -10, 1);
   const golden = THREE.MathUtils.smoothstep(elev, -2, 6) * (1 - THREE.MathUtils.smoothstep(elev, 6, 22));
+  skyU.turbidity.value = 4.5 + golden * 5.5; skyU.rayleigh.value = 1.4 + golden * 1.2;
   // sun light
   sun.intensity = 3.4 * THREE.MathUtils.smoothstep(elev, -1, 10);
-  sun.color.setRGB(1, 0.96 - golden * 0.32, 0.9 - golden * 0.55);
+  sun.color.setRGB(1, 0.95 - golden * 0.38, 0.88 - golden * 0.62);
   sun.visible = elev > -1;
   // moon opposite-ish
   const md = new THREE.Vector3(-sunDir.x * 0.8 + 0.2, Math.max(0.25, -sunDir.y), -sunDir.z * 0.8).normalize();
@@ -191,14 +192,14 @@ function updateSky(force) {
   moonDisc.position.copy(md).multiplyScalar(2400);
   moonDisc.material.opacity = nightF;
   ambientNight.intensity = 0.35 * nightF;
-  starMat.opacity = nightF * 0.9;
+  starMat.opacity = nightF * 0.03;
   // fog / haze colour follows the horizon
-  const fogDay = new THREE.Color(0xbfcbd6), fogGold = new THREE.Color(0xd9a77c), fogNight = new THREE.Color(0x0b1018);
+  const fogDay = new THREE.Color(0xbfcbd6), fogGold = new THREE.Color(0xd9a77c), fogNight = new THREE.Color(0x1d1813);
   const fc = fogDay.clone().lerp(fogGold, golden * 0.7).lerp(fogNight, nightF);
   scene.fog.color.copy(fc);
   // clouds lit by the sun
   if (clouds) {
-    const cc = new THREE.Color(1.15, 1.15, 1.18).lerp(new THREE.Color(1.3, 0.75, 0.55), golden).lerp(new THREE.Color(0.05, 0.06, 0.09), nightF);
+    const cc = new THREE.Color(1.15, 1.15, 1.18).lerp(new THREE.Color(1.45, 0.72, 0.5), Math.min(1, golden * 1.4)).lerp(new THREE.Color(0.05, 0.06, 0.09), nightF);
     clouds.material.color.copy(cc);
   }
   // street lights + windows at night

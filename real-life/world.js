@@ -102,6 +102,8 @@ export class World {
     M.plaster = pbr(T.plaster);
     M.plasterCream = pbr(T.plaster, { color: 0xf3e6cf });
     M.plasterGrey = pbr(T.plaster, { color: 0xd8d6d0 });
+    M.plinth = pbr(T.stone, { color: 0x9c9384 });
+    M.hedge = pbr(T.ground, { color: 0x6f9a48, normalScale: new THREE.Vector2(4, 4) });
     M.ground = pbr(T.ground);
     M.tiles = pbr(T.tiles); this.interiorMats.push(M.tiles);
     M.wood = pbr(T.wood); this.interiorMats.push(M.wood);
@@ -142,6 +144,8 @@ export class World {
     this.nightMats.push({ mat: M.headlight, base: 6, day: 0.2 });
     M.taillight = new THREE.MeshStandardMaterial({ color: 0x8a0d0d, emissive: 0xff1a10, emissiveIntensity: 0.3, roughness: 0.2 });
     this.nightMats.push({ mat: M.taillight, base: 2.5, day: 0.3 });
+    M.headOff = new THREE.MeshStandardMaterial({ color: 0xd8dde2, roughness: 0.05, metalness: 0.5 });
+    M.tailOff = new THREE.MeshStandardMaterial({ color: 0x6a0c0c, roughness: 0.15 });
     M.plate = new THREE.MeshStandardMaterial({ color: 0xf2c400, roughness: 0.4 });
     M.carGlass = new THREE.MeshStandardMaterial({ color: 0x0e1216, roughness: 0.03, metalness: 0.9 });
     M.solarPanel = new THREE.MeshStandardMaterial({ color: 0x14202e, roughness: 0.15, metalness: 0.7 });
@@ -165,6 +169,16 @@ export class World {
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(1 / 2, 1);
     return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, normalMap: this.T.sidewalk.normalMap });
+  }
+  grimeMat() {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; const g = cv.getContext('2d'); const R = rnd(71);
+    for (let i = 0; i < 26; i++) {
+      const x = 10 + R() * 108, w = 2 + R() * 9, len = 60 + R() * 190;
+      const gr = g.createLinearGradient(0, 0, 0, len); gr.addColorStop(0, `rgba(55,48,38,${0.25 + R() * 0.3})`); gr.addColorStop(1, 'rgba(55,48,38,0)');
+      g.fillStyle = gr; g.fillRect(x, 0, w, len);
+    }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
   }
   addWind(mat, amp) {
     mat.onBeforeCompile = (sh) => {
@@ -277,6 +291,7 @@ export class World {
     const grp = new THREE.Group(); grp.position.set(cx, 0, cz); grp.rotation.y = ry; this.scene.add(grp);
     const add = (geo, m, o) => this.mesh(geo, m, { parent: grp, ...o });
     if (!opt.skipBody) add(at(boxM(w, H, d), 0, base + H / 2, 0), mat);
+    if (!pil) add(at(boxM(w + 0.06, 0.6, d + 0.06), 0, G + 0.3, 0), M.plinth);
     // roof parapet
     const par = [];
     par.push(at(boxM(w, 0.9, 0.2), 0, base + H + 0.45, d / 2 - 0.1));
@@ -365,7 +380,8 @@ export class World {
       this.addInst('frame', m);
       this.addInst('sill', m);
     }
-    this.addInst(`win${Math.floor(R() * 4)}${R() < 0.22 ? 'L' : ''}`, m, { balcony });
+    this.addInst(`win${Math.floor(R() * 4)}${R() < 0.38 ? 'L' : ''}`, m, { balcony });
+    if (R() < 0.55) this.addInst('grime', m);
     const down = R() < 0.3 ? R() : R() * 0.35; // shutter amount
     if (down > 0.04) {
       const s = new THREE.Matrix4().makeScale(1, down, 1);
@@ -403,6 +419,7 @@ export class World {
     tpl.shutterBoxTall = [at(boxM(2.25, 0.22, 0.18), 0, 0.85, 0.09), M.shutter];
     tpl.laundry = [merge([at(cylM(0.01, 0.01, 2.6, 4), 0, -0.45, 1.18, 0, 0, Math.PI / 2), at(boxM(0.5, 0.6, 0.01), -0.7, -0.75, 1.18), at(boxM(0.4, 0.45, 0.01), 0.1, -0.7, 1.18), at(boxM(0.35, 0.7, 0.01), 0.75, -0.8, 1.18)]), new THREE.MeshStandardMaterial({ color: 0xd9d4ce, roughness: 1, side: THREE.DoubleSide })];
     tpl.pot = [merge([at(cylM(0.22, 0.16, 0.4, 10), 1.0, -1.55 + 0.38, 0.9), at(new THREE.IcosahedronGeometry(0.38, 1), 1.0, -1.55 + 0.85, 0.9)]), new THREE.MeshStandardMaterial({ color: 0x5f6e3a, roughness: 0.9 })];
+    tpl.grime = [at(new THREE.PlaneGeometry(1.5, 2.2), 0, -1.95, 0.012), this.grimeMat()];
     tpl.ac = [merge([at(boxM(0.8, 0.55, 0.3), 0, 0, 0.17), at(boxM(0.04, 0.04, 0.35), -0.3, -0.29, 0.17), at(boxM(0.04, 0.04, 0.35), 0.3, -0.29, 0.17)]), new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: 0.5 })];
     tpl.acFan = [at(new THREE.CircleGeometry(0.2, 16), -0.12, 0, 0.325), M.black];
     tpl.lobbyDoor = [merge([at(boxM(1.8, 2.4, 0.08), 0, 1.2, 0.04)]), M.winGlass];
@@ -424,7 +441,7 @@ export class World {
       const [geo, mat] = tpl[key];
       const im = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((it, i) => im.setMatrixAt(i, it.matrix));
-      im.castShadow = !key.startsWith('win') && !['balcGlass', 'acFan'].includes(key);
+      im.castShadow = !key.startsWith('win') && !['balcGlass', 'acFan', 'grime'].includes(key);
       im.receiveShadow = true;
       im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
@@ -481,12 +498,40 @@ export class World {
         this.apartment(bx, bz + 15, 40, 12, far ? 6 + Math.floor(R() * 5) : 4 + Math.floor(R() * 3), Math.PI);
       }
       if (!far) {
+        this.gardenWall(bx, bz, [0, 1, 2, 3].map((side) => ({ side, at: -10 + this.R() * 20, w: 3 })));
         this.grassPatches.push([bx - 6, bz, 14, 6]);
         for (let k = 0; k < 4; k++) this.treeSpots.push([bx - 12 + R() * 24, bz - 3 + R() * 6, 1 + R() * 0.4]);
         this.dumpster(bx + 24, bz + 1.5);
       }
     }
     this.makeParkedCars();
+  }
+
+  // low stone garden wall with a hedge behind it around a block; gaps = [{side, at, w}]
+  gardenWall(bx, bz, gaps = []) {
+    const M = this.M, walls = [], hedges = [], h = INNER_HALF;
+    for (let side = 0; side < 4; side++) {
+      const gs = gaps.filter((g) => g.side === side).sort((a, b) => a.at - b.at);
+      let cur = -h;
+      const run = (a, b) => {
+        if (b - a < 0.2) return;
+        const len = b - a, mid = (a + b) / 2;
+        const horiz = side < 2, sign = side % 2 === 0 ? 1 : -1;
+        const wx = horiz ? bx + mid : bx + sign * h, wz = horiz ? bz + sign * h : bz + mid;
+        const gw = horiz ? boxM(len, 0.55, 0.32) : boxM(0.32, 0.55, len);
+        gw.translate(wx, G + 0.275, wz); walls.push(gw);
+        const cap = horiz ? boxM(len, 0.05, 0.38) : boxM(0.38, 0.05, len); cap.translate(wx, G + 0.575, wz); walls.push(cap);
+        const hx = horiz ? wx : wx - sign * 0.55, hz = horiz ? wz - sign * 0.55 : wz;
+        const hg = horiz ? new RoundedBoxGeometry(len, 1.1, 0.7, 2, 0.25) : new RoundedBoxGeometry(0.7, 1.1, len, 2, 0.25);
+        hg.translate(hx, G + 0.55, hz); hedges.push(hg);
+        if (horiz) this.box(bx + a, wz - 0.2, bx + b, wz + 0.2); else this.box(wx - 0.2, bz + a, wx + 0.2, bz + b);
+        if (horiz) this.box(bx + a, hz - 0.35, bx + b, hz + 0.35); else this.box(hx - 0.35, bz + a, hx + 0.35, bz + b);
+      };
+      for (const g of gs) { run(cur, g.at - g.w / 2); cur = g.at + g.w / 2; }
+      run(cur, h);
+    }
+    this.mesh(merge(walls), M.stoneWarm);
+    this.mesh(merge(hedges), M.hedge);
   }
 
   dumpster(x, z) {
@@ -585,7 +630,7 @@ export class World {
     const S = Q.grass > 20000 ? 36 : 26;
     const rects = this.grassPatches.map(([x, z, hw, hd]) => new THREE.Vector4(x - hw, z - hd, x + hw, z + hd));
     for (const [x, z, hw, hd] of this.grassPatches) {
-      const g = this.mesh(planeM(hw * 2, hd * 2), this.grassGroundMat ||= (() => { const m = this.M.ground.clone(); m.color.set(0x7f9a4c); return m; })(), { cast: false });
+      const g = this.mesh(planeM(hw * 2, hd * 2), this.grassGroundMat ||= (() => { const m = this.M.ground.clone(); m.color.set(0x8f9a5a); return m; })(), { cast: false });
       g.position.set(x, G + 0.006, z);
     }
     const blades = [];
@@ -620,7 +665,8 @@ export class World {
         float d = length(wp - uCenter.xz);
         float fade = smoothstep(uSize * 0.5, uSize * 0.5 - 6.0, d);
         float rnd = gh(floor(wp * 7.0));
-        float sc = on * fade * (0.7 + rnd * 0.7);
+        float pch = sin(wp.x * 0.31 + sin(wp.y * 0.23) * 2.0) * sin(wp.y * 0.27 + sin(wp.x * 0.19) * 2.0) + sin(wp.x * 1.3 + wp.y * 0.9) * 0.3;
+        float sc = on * fade * (0.6 + rnd * 0.7) * smoothstep(-0.55, -0.2, pch);
         float a = rnd * 6.2831;
         transformed = vec3(cos(a) * transformed.x - sin(a) * transformed.z, transformed.y, sin(a) * transformed.x + cos(a) * transformed.z) * sc;
         float wv = sin(uTime * 1.6 + wp.x * 0.35 + wp.y * 0.2) * 0.6 + sin(uTime * 3.3 + wp.x * 1.7 + wp.y) * 0.25;
@@ -640,7 +686,7 @@ export class World {
       m.makeTranslation(R() * S, G, R() * S);
       im.setMatrixAt(i, m);
       const dry = R() * R();
-      im.setColorAt(i, c.setRGB(0.16 + dry * 0.25, 0.30 + dry * 0.1, 0.07 + dry * 0.04));
+      im.setColorAt(i, c.setRGB(0.2 + dry * 0.38, 0.31 + dry * 0.16, 0.08 + dry * 0.06));
     }
     im.receiveShadow = true; im.castShadow = false; im.frustumCulled = false;
     this.scene.add(im); this.noAO.push(im);
@@ -649,21 +695,7 @@ export class World {
   // ---------- cars ----------
   carTemplate() {
     if (this._carTpl) return this._carTpl;
-    const body = new THREE.Shape();
-    body.moveTo(-2.25, 0.32); body.lineTo(-2.28, 0.62); body.quadraticCurveTo(-2.25, 0.86, -1.95, 0.92);
-    body.lineTo(1.25, 0.95); body.quadraticCurveTo(2.15, 0.86, 2.25, 0.62); body.lineTo(2.22, 0.32);
-    body.lineTo(1.82, 0.32); body.absarc(1.42, 0.33, 0.4, 0, Math.PI, false);
-    body.lineTo(-1.02, 0.32); body.absarc(-1.42, 0.33, 0.4, 0, Math.PI, false); body.lineTo(-2.25, 0.32);
-    const ext = (shape, depth, bevel = 0.06) => {
-      const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 10 });
-      g.translate(0, 0, -depth / 2); return g;
-    };
-    const cabin = new THREE.Shape();
-    cabin.moveTo(-1.9, 0.9); cabin.lineTo(-1.55, 1.42); cabin.quadraticCurveTo(-0.6, 1.5, 0.25, 1.46); cabin.lineTo(1.15, 0.93); cabin.lineTo(-1.9, 0.9);
-    const win = new THREE.Shape();
-    win.moveTo(-1.78, 0.96); win.lineTo(-1.5, 1.38); win.quadraticCurveTo(-0.6, 1.45, 0.22, 1.41); win.lineTo(1.03, 0.97); win.lineTo(-1.78, 0.96);
-    const bodyG = merge([ext(body, 1.62, 0.08), ext(cabin, 1.36, 0.06)]);
-    const glassG = ext(win, 1.44, 0.04);
+    const { bodyG, glassG } = this.loftCar();
     const tires = [], rims = [], hubs = [];
     for (const [x, z] of [[1.42, 0.8], [1.42, -0.8], [-1.42, 0.8], [-1.42, -0.8]]) {
       const side = Math.sign(z);
@@ -675,30 +707,134 @@ export class World {
     }
     // black trim: bumpers, sills, grille, mirrors, door seams, handles
     const trim = [
-      at(boxM(0.22, 0.2, 1.7), 2.2, 0.38, 0), at(boxM(0.22, 0.2, 1.7), -2.2, 0.4, 0),
-      at(boxM(1.9, 0.08, 0.04), 0, 0.42, 0.83), at(boxM(1.9, 0.08, 0.04), 0, 0.42, -0.83),
-      at(boxM(0.06, 0.16, 0.8), 2.3, 0.6, 0),
-      at(boxM(0.18, 0.1, 0.12), 1.0, 1.0, 0.86), at(boxM(0.18, 0.1, 0.12), 1.0, 1.0, -0.86),
-      at(boxM(0.012, 0.55, 0.01), 0.2, 0.65, 0.85), at(boxM(0.012, 0.55, 0.01), -0.95, 0.65, 0.85),
-      at(boxM(0.012, 0.55, 0.01), 0.2, 0.65, -0.85), at(boxM(0.012, 0.55, 0.01), -0.95, 0.65, -0.85),
+      at(boxM(0.14, 0.14, 1.5), 2.19, 0.38, 0), at(boxM(0.14, 0.14, 1.5), -2.19, 0.42, 0),
+      at(boxM(1.9, 0.07, 0.03), 0, 0.36, 0.865), at(boxM(1.9, 0.07, 0.03), 0, 0.36, -0.865),
+      at(boxM(0.06, 0.12, 0.7), 2.21, 0.55, 0),
+      at(boxM(0.16, 0.1, 0.14), 0.95, 0.98, 0.9), at(boxM(0.16, 0.1, 0.14), 0.95, 0.98, -0.9),
+      at(boxM(0.012, 0.5, 0.01), 0.95, 0.62, 0.862), at(boxM(0.012, 0.5, 0.01), -0.4, 0.62, 0.862),
+      at(boxM(0.012, 0.5, 0.01), 0.95, 0.62, -0.862), at(boxM(0.012, 0.5, 0.01), -0.4, 0.62, -0.862),
     ];
-    const handles = [at(boxM(0.14, 0.025, 0.02), 0.0, 0.82, 0.855), at(boxM(0.14, 0.025, 0.02), -1.15, 0.82, 0.855), at(boxM(0.14, 0.025, 0.02), 0.0, 0.82, -0.855), at(boxM(0.14, 0.025, 0.02), -1.15, 0.82, -0.855)];
-    const head = merge([at(boxM(0.08, 0.12, 0.38), 2.27, 0.72, 0.58), at(boxM(0.08, 0.12, 0.38), 2.27, 0.72, -0.58)]);
-    const tail = merge([at(boxM(0.08, 0.14, 0.4), -2.31, 0.76, 0.56), at(boxM(0.08, 0.14, 0.4), -2.31, 0.76, -0.56)]);
-    const plates = merge([at(boxM(0.04, 0.12, 0.52), 2.33, 0.45, 0), at(boxM(0.04, 0.12, 0.52), -2.35, 0.5, 0)]);
-    const under = at(boxM(4.2, 0.2, 1.6), 0, 0.3, 0);
+    const handles = [at(boxM(0.14, 0.025, 0.02), 0.3, 0.82, 0.865), at(boxM(0.14, 0.025, 0.02), -1.0, 0.82, 0.865), at(boxM(0.14, 0.025, 0.02), 0.3, 0.82, -0.865), at(boxM(0.14, 0.025, 0.02), -1.0, 0.82, -0.865)];
+    const head = merge([at(boxM(0.1, 0.09, 0.34), 2.17, 0.66, 0.52, -0.25), at(boxM(0.1, 0.09, 0.34), 2.17, 0.66, -0.52, 0.25)]);
+    const tail = merge([at(boxM(0.1, 0.1, 0.34), -2.17, 0.78, 0.56, 0.25), at(boxM(0.1, 0.1, 0.34), -2.17, 0.78, -0.56, -0.25)]);
+    const plates = merge([at(boxM(0.03, 0.11, 0.52), 2.27, 0.4, 0), at(boxM(0.03, 0.11, 0.52), -2.27, 0.55, 0)]);
+    const under = at(boxM(4.0, 0.12, 1.5), 0, 0.26, 0);
     const shadow = new THREE.PlaneGeometry(4.6, 2.0); shadow.rotateX(-Math.PI / 2); shadow.translate(0, 0.015, 0);
     return (this._carTpl = { bodyG, glassG, tires: merge(tires), rims: merge(rims), hubs: merge(hubs), trim: merge(trim), handles: merge(handles), head, tail, plates, under, shadow });
   }
+  // Smooth car body: cross-sections lofted along the length, split into paint and glass.
+  loftCar() {
+    const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const L = 2.25, NX = 56, NP = 22;
+    const belt = (x) => 0.64 + 0.28 * ss(2.25, 1.15, x) - 0.02 * ss(-1.6, -2.25, x) * 0 + 0.0;
+    const top = (x) => {
+      const b = belt(x);
+      const up = ss(1.12, 0.25, x) * (1 - ss(-1.05, -1.9, x));
+      return b + 0.02 + up * (1.46 - b - 0.02);
+    };
+    const bot = (x) => 0.27 + 0.07 * ss(1.8, 2.25, x) + 0.09 * ss(-1.85, -2.25, x);
+    const halfW = (x) => 0.86 * (1 - 0.22 * Math.pow(Math.abs(x) / 2.3, 5));
+    const prof = (x) => { // half profile from bottom centre to top centre, (z, y)
+      const yb = bot(x), yB = belt(x), yt = top(x), w = halfW(x), wt = w * 0.8;
+      const cab = yt - yB > 0.1;
+      return [[0, yb], [w * 0.8, yb], [w * 0.97, yb + 0.06], [w, yb + 0.16], [w, (yb + yB) / 2], [w * 0.995, yB - 0.08], [w * 0.97, yB - 0.01],
+        [cab ? w * 0.9 : w * 0.88, yB + 0.015], [cab ? wt * 1.0 : w * 0.72, cab ? yB + 0.05 : yB + 0.02], [cab ? wt * 0.94 : w * 0.45, cab ? yt - 0.12 : yt],
+        [cab ? wt * 0.8 : w * 0.2, yt - (cab ? 0.02 : 0)], [0, yt]];
+    };
+    const pos = [], rows = [];
+    const xs = [];
+    for (let i = 0; i <= NX; i++) xs.push(-L + (2 * L) * (0.5 - 0.5 * Math.cos(Math.PI * i / NX)));
+    xs.forEach((x, i) => {
+      const half = prof(x);
+      // resample the half profile to NP points by arc length
+      const seg = []; let tot = 0;
+      for (let k = 1; k < half.length; k++) { const d = Math.hypot(half[k][0] - half[k - 1][0], half[k][1] - half[k - 1][1]); seg.push(d); tot += d; }
+      const pts = [];
+      for (let k = 0; k <= NP; k++) {
+        let d = tot * k / NP, m = 0; while (m < seg.length - 1 && d > seg[m]) { d -= seg[m]; m++; }
+        const t = Math.min(1, d / seg[m]);
+        pts.push([half[m][0] + (half[m + 1][0] - half[m][0]) * t, half[m][1] + (half[m + 1][1] - half[m][1]) * t]);
+      }
+      // ends: pull the section in to round the nose and tail
+      const e = Math.abs(x) / L, pinch = 1 - 0.55 * Math.pow(Math.max(0, (e - 0.93) / 0.07), 2);
+      const full = [];
+      for (let k = NP; k >= 0; k--) full.push([-pts[k][0] * pinch, pts[k][1]]);
+      for (let k = 1; k <= NP; k++) full.push([pts[k][0] * pinch, pts[k][1]]);
+      rows.push(full.map(([z, y]) => [x, y, z]));
+    });
+    const NR = rows[0].length;
+    const verts = [], body = [], glass = [];
+    rows.forEach((r) => r.forEach((p) => verts.push(...p)));
+    const vid = (i, k) => i * NR + k;
+    for (let i = 0; i < NX; i++) for (let k = 0; k < NR - 1; k++) {
+      const a = vid(i, k), b = vid(i + 1, k), c = vid(i + 1, k + 1), d = vid(i, k + 1);
+      const cx = (xs[i] + xs[i + 1]) / 2;
+      const cy = (verts[a * 3 + 1] + verts[c * 3 + 1]) / 2, cz = (verts[a * 3 + 2] + verts[c * 3 + 2]) / 2;
+      const yB = belt(cx), yt = top(cx), wt = halfW(cx) * 0.8;
+      let isGlass = false;
+      if (yt - yB > 0.15 && cy > yB + 0.06 && cy < yt - 0.035) {
+        const side = Math.abs(cz) > wt * 0.82;
+        if (side) isGlass = cx < 0.95 && cx > -1.78 && Math.abs(cx + 0.38) > 0.07 && cy < yt - 0.07;
+        else isGlass = Math.abs(cz) < wt * 0.78;
+      }
+      (isGlass ? glass : body).push(a, b, c, a, c, d);
+    }
+    const mk = (idx) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      g.setIndex(idx); g.computeVertexNormals();
+      const uv = new Float32Array((verts.length / 3) * 2); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      return g;
+    };
+    // shared normals across the seam: compute on the whole, then split
+    const whole = mk(body.concat(glass));
+    const nrm = whole.attributes.normal;
+    const bodyG = whole, glassG = null;
+    // wheel-well shadows
+    const wells = [];
+    for (const wx of [1.42, -1.42]) for (const sd of [1, -1]) {
+      const c = new THREE.CircleGeometry(0.385, 24, 0, Math.PI); if (sd < 0) c.rotateY(Math.PI); c.translate(wx, 0.31, sd * (halfW(wx) + 0.003)); wells.push(c);
+    }
+    this._wells = merge(wells);
+    return { bodyG, glassG };
+  }
   carMat(color) {
     this._carMats ||= {};
-    return (this._carMats[color] ||= new THREE.MeshPhysicalMaterial({ color, metalness: 0.6, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 }));
+    if (this._carMats[color]) return this._carMats[color];
+    const m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06 });
+    // windows are painted procedurally in object space so their edges stay crisp and smooth
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'varying vec3 vObj; varying vec3 vObjN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObj = position; vObjN = normal;');
+      sh.fragmentShader = `varying vec3 vObj; varying vec3 vObjN;
+        float S(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+        float winMask() {
+          float x = vObj.x, y = vObj.y, z = vObj.z;
+          float b = 0.64 + 0.28 * S(2.25, 1.15, x);
+          float t = b + 0.02 + S(1.12, 0.25, x) * (1.0 - S(-1.05, -1.9, x)) * (1.46 - b - 0.02);
+          if (t - b < 0.15) return 0.0;
+          float wt = 0.8 * 0.86 * (1.0 - 0.22 * pow(abs(x) / 2.3, 5.0));
+          float e = 0.006;
+          float m = smoothstep(b + 0.06, b + 0.06 + e, y) * smoothstep(t - 0.035, t - 0.035 - e, y);
+          if (abs(vObjN.z) > 0.55) {
+            m *= smoothstep(0.95, 0.95 - e, x) * smoothstep(-1.78, -1.78 + e, x) * smoothstep(0.05, 0.05 + e, abs(x + 0.38)) * smoothstep(t - 0.075, t - 0.075 - e, y);
+          } else {
+            m *= smoothstep(wt * 0.8, wt * 0.8 - e, abs(z));
+          }
+          return m;
+        }
+      ` + sh.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>\n float wm = winMask(); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.014, 0.016), wm);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.02, wm);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 0.2, wm);');
+    };
+    m.customProgramCacheKey = () => 'carpaint';
+    return (this._carMats[color] = m);
   }
-  makeCar(color) {
+  makeCar(color, parked = false) {
     const t = this.carTemplate(), M = this.M, g = new THREE.Group();
     const add = (geo, m, cast = true) => { const x = new THREE.Mesh(geo, m); x.castShadow = cast; x.receiveShadow = true; g.add(x); return x; };
-    add(t.bodyG, this.carMat(color)); add(t.glassG, M.carGlass); add(t.tires, M.rubber); add(t.rims, M.alloy); add(t.hubs, M.alloyDark); add(t.trim, M.plastic); add(t.handles, M.chrome, false);
-    add(t.head, M.headlight, false); add(t.tail, M.taillight, false); add(t.plates, M.plate, false); add(t.under, M.black, false);
+    add(t.bodyG, this.carMat(color)); add(t.tires, M.rubber); add(t.rims, M.alloy); add(t.hubs, M.alloyDark); add(t.trim, M.plastic); add(t.handles, M.chrome, false);
+    add(this._wells, M.black, false); add(t.head, parked ? M.headOff : M.headlight, false); add(t.tail, parked ? M.tailOff : M.taillight, false); add(t.plates, M.plate, false); add(t.under, M.black, false);
     this._shadowMat ||= new THREE.MeshBasicMaterial({ map: this.blobTex(), transparent: true, depthWrite: false, opacity: 0.85 });
     add(t.shadow, this._shadowMat, false).receiveShadow = false;
     this.scene.add(g); return g;
@@ -716,7 +852,7 @@ export class World {
     const R = rnd(42);
     for (const [x, z, ry] of this.parked) {
       if (Math.abs(x) > 130 || Math.abs(z) > 130) continue;
-      const c = this.makeCar(this.carColor(R));
+      const c = this.makeCar(this.carColor(R), true);
       c.position.set(x, 0, z); c.rotation.y = ry;
       const along = Math.abs(Math.sin(ry)) > 0.5; // length along x
       if (along) this.box(x - 2.3, z - 0.95, x + 2.3, z + 0.95); else this.box(x - 0.95, z - 2.3, x + 0.95, z + 2.3);
@@ -799,6 +935,11 @@ export class World {
     part(new THREE.CapsuleGeometry(0.15, 0.15, 4, 12), mPants, 0, 0.95, 0).scale.set(1.15, 1, 0.75);
     part(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 8), mSkin, 0, 1.58, 0);
     const head = part(new THREE.SphereGeometry(0.105, 16, 12), mSkin, 0, 1.71, 0.0); head.scale.set(0.9, 1.12, 1);
+    const mEye = m(0x1a1410, 0.3);
+    for (const ex of [-0.035, 0.035]) part(new THREE.SphereGeometry(0.013, 8, 6), mEye, ex, 1.725, 0.092);
+    part(new THREE.ConeGeometry(0.016, 0.04, 6), mSkin, 0, 1.70, 0.1).rotation.x = Math.PI / 2;
+    part(new THREE.BoxGeometry(0.035, 0.006, 0.01), m(0x8a4a40, 0.5), 0, 1.665, 0.095);
+    for (const ex of [-0.105, 0.105]) part(new THREE.SphereGeometry(0.022, 8, 6), mSkin, ex, 1.71, 0);
     const hairM = part(new THREE.SphereGeometry(0.112, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), mHair, 0, 1.73, -0.01); hairM.scale.set(0.92, 1.1, 1.02);
     const limb = (len, r, mat) => { const p = new THREE.Group(); const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 8), mat); c.position.y = -len / 2 - r * 0.5; c.castShadow = true; p.add(c); return p; };
     const armL = limb(0.5, 0.05, mShirt), armR = limb(0.5, 0.05, mShirt);
@@ -855,9 +996,10 @@ export class World {
     const C = (x0, z0, x1, z1) => this.box(ox + x0, oz + z0, ox + x1, oz + z1);
     // courtyard ground + grass
     const inner = this.mesh(planeM(INNER_HALF * 2, INNER_HALF * 2), M.ground, { cast: false }); inner.position.set(0, G + 0.003, 0);
-    this.grassPatches.push([-14, 12, 12, 6], [16, 12, 9, 6]);
+    this.grassPatches.push([-15, 12, 10.6, 6], [16, 12, 9, 6]);
+    this.gardenWall(0, 0, [{ side: 0, at: -2.7, w: 2.6 }, { side: 1, at: 10, w: 3 }, { side: 2, at: 0, w: 3 }, { side: 3, at: 5, w: 3 }]);
     // paved path from the street to the door
-    const path = this.mesh(planeM(2.2, 24), M.sidewalk, { cast: false }); path.position.set(-2.7, G + 0.008, 9);
+    const path = this.mesh(planeM(2.2, 28), M.sidewalk, { cast: false }); path.position.set(-2.7, G + 0.008, 20);
     for (const [x, z] of [[-10, 16], [-20, 8], [12, 18], [22, 9], [-26, 22], [26, 24]]) this.treeSpots.push([x, z, 1.1]);
     this.palmSpots.push([5, 8, 1.1], [-8, 26, 1.0]);
 
@@ -1152,8 +1294,8 @@ export class World {
       const pic = new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }); pic.envMapIntensity = 0.22;
       this.mesh(at(new THREE.PlaneGeometry(w, h), 0, 0, 0.017), pic, { parent: fr, cast: false });
     };
-    art(1.2, 0.8, -7.06 + 0.0, 1.6, 3.0, Math.PI / 2, 25);
-    art(0.6, 0.8, -9.5, 1.6, 0.08, 0, 200);
+    art(0.9, 0.65, -4.4, 1.6, 0.08, 0, 25);
+    art(0.5, 0.7, -7.3, 1.6, 0.08, 0, 200);
     art(0.9, 0.6, -1.13, 1.55, -3.5, -Math.PI / 2, 140);
     // bedroom rug, a towel in the bathroom, slippers
     add(at(new THREE.BoxGeometry(1.4, 0.01, 2.0), -3.5, 0.017, -3.5), mm(0x6d7f8c, 1), { cast: false });
@@ -1162,6 +1304,16 @@ export class World {
     // mail on the dining table, a laptop on the coffee table
     add(at(boxM(0.22, 0.004, 0.11), -9.3, 0.775, 1.7), mm(0xf4f1ea, 0.9));
     add(merge([at(boxM(0.34, 0.015, 0.24), -4.3, 0.448, 3.25), at(boxM(0.34, 0.22, 0.01), -4.3, 0.56, 3.37, 0, -0.25)]), mm(0x9a9ea3, 0.35, 0.8));
+    // skirting boards along the walls, power sockets, a split AC unit
+    const sk = [];
+    const skirt = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0); const g = boxM(x1 !== x0 ? len : 0.015, 0.08, z1 !== z0 ? len : 0.015); g.translate((x0 + x1) / 2, 0.04, (z0 + z1) / 2); sk.push(g); };
+    skirt(-11.84, 0.07, -11.84, 5.84); skirt(-11.84, 5.84, -1.13, 5.84); skirt(-11.84, 0.07, -1.13, 0.07); skirt(-1.13, 0.07, -1.13, 5.84);
+    skirt(-11.84, -5.84, -7.07, -5.84); skirt(-4.73, -5.84, -1.13, -5.84); skirt(-1.13, -5.84, -1.13, -0.07); skirt(-4.73, -5.84, -4.73, -0.07);
+    add(merge(sk), M.ceramic, { cast: false });
+    const sockets = [];
+    for (const [x, y, z, ry] of [[-1.14, 0.3, 2.0, Math.PI / 2], [-11.83, 0.3, 4.6, Math.PI / 2], [-7.08, 1.1, -3.5, Math.PI / 2], [-1.14, 0.3, -2.0, Math.PI / 2], [-3.9, 1.1, -5.83, 0], [-2.6, 1.1, 5.83, 0]]) sockets.push(at(boxM(0.08, 0.08, 0.012), x, y, z, ry));
+    add(merge(sockets), M.whiteGloss, { cast: false });
+    add(merge([at(rb(0.9, 0.29, 0.22, 0.05), -6.5, 2.35, 5.72), at(boxM(0.8, 0.02, 0.01), -6.5, 2.24, 5.6)]), M.whiteGloss);
     // ceiling lights (fixtures + real lights)
     const fixtures = [[-6.5, 3.0], [-9.5, -3.0], [-2.9, -3.0], [-5.9, -3.0]];
     this.ceilLampMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1dd, emissiveIntensity: 0, roughness: 0.4 });

@@ -91,11 +91,11 @@ export function makeTextures(Q) {
     const g = hash(Math.floor(u * S), Math.floor(v * S), 9);
     const g2 = hash(Math.floor(u * S / 2), Math.floor(v * S / 2), 11);
     const stain = fbm(u, v, 2, 4, 21);
-    const crackN = Math.abs(fbm(u, v, 3, 4, 33) - 0.5);
-    const crack = crackN < 0.008 ? 1 : 0;
-    let c = 0.20 + n * 0.08 + (g > 0.93 ? 0.12 : 0) + (g2 > 0.97 ? 0.08 : 0) - (g < 0.05 ? 0.05 : 0);
-    c *= mix(0.75, 1.05, clamp(stain * 1.6 - 0.2));
-    c *= crack ? 0.45 : 1;
+    const crackN = Math.abs(fbm(u, v, 4, 3, 33) - 0.5);
+    const crack = crackN < 0.0035 && fbm(u, v, 2, 2, 34) > 0.55 ? 1 : 0;
+    let c = 0.22 + n * 0.06 + (g > 0.9 ? 0.1 : 0) + (g2 > 0.96 ? 0.06 : 0) - (g < 0.06 ? 0.05 : 0);
+    c *= mix(0.88, 1.04, clamp(stain * 1.4 - 0.1));
+    c *= crack ? 0.6 : 1;
     o[0] = c; o[1] = c; o[2] = c * 1.02;
     o[3] = g * 0.5 + n * 0.5 - crack * 0.8;
     o[4] = 0.92 - (stain < 0.35 ? 0.25 : 0);
@@ -248,10 +248,19 @@ function makeLeafTexture(Q, kind) {
     // a cluster of small leaves on twigs
     g.strokeStyle = '#4a3a25'; g.lineWidth = 4;
     g.beginPath(); g.moveTo(S / 2, S); g.lineTo(S / 2, S * 0.2); g.stroke();
-    for (let i = 0; i < 140; i++) {
-      const cx = S * (0.12 + R() * 0.76), cy = S * (0.08 + R() * 0.8);
-      const ang = R() * Math.PI * 2, len = 26 + R() * 22, w = len * 0.42;
-      const hue = 85 + R() * 30, light = 18 + R() * 20, sat = 35 + R() * 25;
+    // a few dark masses underneath give the cluster volume
+    for (let k = 0; k < 6; k++) {
+      const cx = S * (0.3 + R() * 0.4), cy = S * (0.3 + R() * 0.4), rr = S * (0.12 + R() * 0.1);
+      const gr = g.createRadialGradient(cx, cy, 0, cx, cy, rr);
+      gr.addColorStop(0, 'rgba(22,38,14,0.95)'); gr.addColorStop(0.75, 'rgba(28,46,18,0.9)'); gr.addColorStop(1, 'rgba(28,46,18,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, 7); g.fill();
+    }
+    for (let i = 0; i < 420; i++) {
+      const rr2 = Math.sqrt(R()) * 0.42, aa = R() * 6.283;
+      const cx = S * (0.5 + Math.cos(aa) * rr2), cy = S * (0.5 + Math.sin(aa) * rr2);
+      const ang = R() * Math.PI * 2, len = 18 + R() * 16, w = len * 0.42;
+      const edge = rr2 / 0.42;
+      const hue = 80 + R() * 30, light = 14 + R() * 12 + edge * 16, sat = 30 + R() * 25;
       g.save(); g.translate(cx, cy); g.rotate(ang);
       g.fillStyle = `hsl(${hue},${sat}%,${light}%)`;
       g.beginPath(); g.moveTo(0, 0);
