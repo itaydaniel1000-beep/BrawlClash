@@ -185,7 +185,7 @@ export class World {
     M.paintLine = new THREE.MeshStandardMaterial({ color: 0xe8e8e0, roughness: 0.7 });
     M.paintYellow = new THREE.MeshStandardMaterial({ color: 0xd9b31a, roughness: 0.7 });
     M.dumpster = new THREE.MeshStandardMaterial({ color: 0x2f5a35, roughness: 0.55, metalness: 0.5 });
-    M.leaves = new THREE.MeshStandardMaterial({ map: T.leaves, alphaTest: 0.02, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75 });
+    M.leaves = new THREE.MeshStandardMaterial({ map: T.leaves, alphaTest: 0.02, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.85 });
     M.frond = new THREE.MeshStandardMaterial({ map: T.frond, alphaTest: 0.02, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.7 });
     this.addWind(M.leaves, 0.08); this.addWind(M.frond, 0.12);
     for (const m of this.interiorMats) m.envMapIntensity = 0.22;
@@ -235,6 +235,8 @@ export class World {
       sh.uniforms.uTime = { value: 0 };
       this.windAnim.push(sh);
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);')
+        // leaf cards: almost no specular, otherwise grazing cards turn sky-grey
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularColor = vec3(0.01); material.specularF90 = 0.1;')
         // keep canopies full at a distance (mip alpha scaling) and give edges anti-aliased, crisp coverage
         .replace('#include <map_fragment>', `#include <map_fragment>
           vec3 gfn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
@@ -767,7 +769,7 @@ export class World {
     list.forEach(([x, z, s], i) => {
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, this.groundAt(x, z), z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, R() * 6.28, 0)), new THREE.Vector3(s, s * (0.9 + R() * 0.2), s));
       tIM.setMatrixAt(i, m); lIM.setMatrixAt(i, m);
-      lIM.setColorAt(i, col.setHSL(0.22 + R() * 0.06, 0.25 + R() * 0.2, 0.55 + R() * 0.25));
+      lIM.setColorAt(i, col.setHSL(0.24 + R() * 0.05, 0.45 + R() * 0.2, 0.46 + R() * 0.14));
       this.colliders.push({ x0: x - 0.25, z0: z - 0.25, x1: x + 0.25, z1: z + 0.25, on: true });
     });
     for (const im of [tIM, lIM]) { im.castShadow = true; im.receiveShadow = true; this.scene.add(im); }

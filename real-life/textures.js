@@ -292,7 +292,7 @@ export function makeLeafTexture(Q, kind, atlas) {
         const cx = S * (0.5 + Math.cos(aa) * rr2), cy = S * (0.5 + Math.sin(aa) * rr2);
         const len = 70 + R() * 50, k = Math.floor(R() * 8);
         g.save(); g.translate(cx, cy); g.rotate(R() * Math.PI * 2);
-        g.filter = `brightness(${(0.42 + edge * 0.38 + R() * 0.22).toFixed(2)}) saturate(${(1.05 + R() * 0.35).toFixed(2)}) hue-rotate(${(8 + R() * 18).toFixed(0)}deg)`;
+        g.filter = `brightness(${(0.36 + edge * 0.3 + R() * 0.18).toFixed(2)}) saturate(${(1.3 + R() * 0.4).toFixed(2)}) hue-rotate(${(8 + R() * 18).toFixed(0)}deg)`;
         g.drawImage(atlas, k * 128, 0, 128, 256, -len * 0.25, -len * 0.08, len * 0.5, len);
         g.restore();
       }
@@ -312,18 +312,22 @@ export function makeLeafTexture(Q, kind, atlas) {
       g.restore();
     }
   } else {
-    // palm frond: central rib with many narrow leaflets, drawn along the width
-    g.strokeStyle = '#6b6a3a'; g.lineWidth = 6;
+    // palm frond: a stiff rachis with many narrow, separate leaflets (gaps between them), lighter at the tips
+    g.strokeStyle = '#7a7442'; g.lineWidth = 7;
     g.beginPath(); g.moveTo(0, S / 2); g.lineTo(S, S / 2); g.stroke();
-    for (let i = 0; i < 70; i++) {
-      const x = (i / 70) * S;
-      const L = S * 0.46 * Math.sin(Math.min(1, (i / 70) * 1.15) * Math.PI) + 10;
+    g.lineCap = 'round';
+    for (let i = 0; i < 120; i++) {
+      const x = (i / 120) * S * 0.97 + 8;
+      const L = S * 0.44 * Math.pow(Math.sin(Math.min(1, (i / 120) * 1.1) * Math.PI), 0.7) + 14;
       for (const side of [-1, 1]) {
-        const hue = 70 + R() * 25, light = 22 + R() * 14;
-        g.strokeStyle = `hsl(${hue},40%,${light}%)`;
-        g.lineWidth = 4 + R() * 2;
+        if (R() < 0.08) continue; // a few missing leaflets
+        const hue = 62 + R() * 22, light = 20 + R() * 12, sat = 28 + R() * 18;
+        const tx = x + 18 + R() * 26, ty = S / 2 + side * L * (0.9 + R() * 0.12);
+        const gr = g.createLinearGradient(x, S / 2, tx, ty);
+        gr.addColorStop(0, `hsl(${hue},${sat}%,${light}%)`); gr.addColorStop(1, `hsl(${hue - 6},${sat - 6}%,${light + 14}%)`);
+        g.strokeStyle = gr; g.lineWidth = 2.2 + R() * 1.4;
         g.beginPath(); g.moveTo(x, S / 2);
-        g.quadraticCurveTo(x + 10, S / 2 + side * L * 0.5, x + 22 + R() * 8, S / 2 + side * L);
+        g.quadraticCurveTo(x + 6, S / 2 + side * L * 0.45, tx, ty);
         g.stroke();
       }
     }
