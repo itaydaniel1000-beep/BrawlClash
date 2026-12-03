@@ -234,10 +234,40 @@ export function makeTextures(Q) {
   }, { normalStrength: 2 });
 
   T.windows = [0, 1, 2, 3].map(makeWindowTexture);
+  T.hedge = makeHedgeTexture();
   T.leaves = makeLeafTexture(Q, 'broad');
   T.frond = makeLeafTexture(Q, 'frond');
   T.cloud = makeCloudTexture();
   return T;
+}
+
+// Dense clipped-hedge foliage: thousands of small overlapping leaves, tileable, with a height-derived normal map.
+function makeHedgeTexture() {
+  const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d'), R = rnd(515);
+  g.fillStyle = '#16240e'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 5200; i++) {
+    const depth = i / 5200; // later leaves sit on top and are lit more
+    const x = R() * S, y = R() * S, ang = R() * Math.PI * 2, len = 9 + R() * 9, w = len * 0.45;
+    const hue = 78 + R() * 34, light = 10 + depth * 22 + R() * 8, sat = 28 + R() * 26;
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+      const px = x + ox, py = y + oy; if (px < -30 || px > S + 30 || py < -30 || py > S + 30) continue;
+      g.save(); g.translate(px, py); g.rotate(ang);
+      g.fillStyle = `hsl(${hue},${sat}%,${light}%)`;
+      g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(w, len * 0.45, 0, len); g.quadraticCurveTo(-w, len * 0.45, 0, 0); g.fill();
+      g.restore();
+    }
+  }
+  const src = g.getImageData(0, 0, S, S).data, N = S * S;
+  const col = new Uint8ClampedArray(N * 4), rough = new Uint8ClampedArray(N * 4), nrm = new Uint8ClampedArray(N * 4), h = new Float32Array(N);
+  for (let i = 0; i < N; i++) { col[i * 4] = src[i * 4]; col[i * 4 + 1] = src[i * 4 + 1]; col[i * 4 + 2] = src[i * 4 + 2]; col[i * 4 + 3] = 255; h[i] = (src[i * 4] + src[i * 4 + 1] * 2) / 765; rough.fill(200, i * 4, i * 4 + 3); rough[i * 4 + 3] = 255; }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const l = h[y * S + mod(x - 1, S)], r = h[y * S + mod(x + 1, S)], t = h[mod(y - 1, S) * S + x], b = h[mod(y + 1, S) * S + x];
+    let nx = (l - r) * 6, ny = (b - t) * 6, nz = 1; const len = Math.hypot(nx, ny, nz);
+    const i = (y * S + x) * 4; nrm[i] = (nx / len * 0.5 + 0.5) * 255; nrm[i + 1] = (ny / len * 0.5 + 0.5) * 255; nrm[i + 2] = (nz / len * 0.5 + 0.5) * 255; nrm[i + 3] = 255;
+  }
+  const mk = (data, srgb) => { const t = new THREE.DataTexture(data, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+  return { map: mk(col, true), normalMap: mk(nrm, false), roughnessMap: mk(rough, false) };
 }
 
 function makeLeafTexture(Q, kind) {

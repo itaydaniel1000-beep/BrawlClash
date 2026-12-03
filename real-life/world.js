@@ -83,6 +83,10 @@ export class World {
     this.buildGround();
     this.buildCity();
     this.buildHome();
+    { // ad-hoc interior prop materials get the dim interior reflections too
+      const shared = new Set(Object.values(this.M));
+      this.homeGroup.traverse((o) => { const m = o.material; if (m && m.isMeshStandardMaterial && !shared.has(m) && m.envMapIntensity === 1) m.envMapIntensity = 0.3; });
+    }
     this.buildGrocery();
     this.buildPark();
     this.makeTrees();
@@ -109,7 +113,7 @@ export class World {
     M.plasterCream = pbr(T.plaster, { color: 0xf3e6cf });
     M.plasterGrey = pbr(T.plaster, { color: 0xd8d6d0 });
     M.plinth = pbr(T.stone, { color: 0x9c9384 });
-    M.hedge = pbr(T.ground, { color: 0x3c5a26, normalScale: new THREE.Vector2(4, 4) });
+    M.hedge = pbr(T.hedge, { color: 0xc8d8b0, normalScale: new THREE.Vector2(1.5, 1.5) });
     M.ground = pbr(T.ground);
     M.tiles = pbr(T.tiles); this.interiorMats.push(M.tiles);
     M.wood = pbr(T.wood); this.interiorMats.push(M.wood);
@@ -552,7 +556,7 @@ export class World {
     }
     this.mesh(merge(walls), M.stoneWarm);
     const hgeo = merge(hedges), hp = hgeo.attributes.position, huv = hgeo.attributes.uv;
-    for (let i = 0; i < hp.count; i++) huv.setXY(i, (hp.getX(i) + hp.getZ(i)) * 0.6, hp.getY(i) * 0.6);
+    for (let i = 0; i < hp.count; i++) huv.setXY(i, (hp.getX(i) + hp.getZ(i)) * 0.9, hp.getY(i) * 0.9);
     this.mesh(hgeo, M.hedge);
     if (cards.length) {
       const pg = new THREE.PlaneGeometry(0.42, 0.42);
@@ -1391,6 +1395,25 @@ export class World {
     // fridge magnets + note
     for (let k = 0; k < 4; k++) add(at(boxM(0.005, 0.06, 0.05), -7.81, 1.4 + PRM() * 0.3, -2.2 + PRM() * 0.4), mm([0xe63946, 0x457b9d, 0xf4a261, 0x2a9d8f][k], 0.4));
     add(at(boxM(0.003, 0.14, 0.1), -7.808, 1.15, -1.95), mm(0xfffbe6, 0.9));
+    // small breakfast table for two against the east wall, clock, calendar, bin, microwave, kettle, towel
+    add(merge([at(boxM(0.62, 0.03, 0.8), -7.33, 0.74, -3.75), ...[[-7.08, -4.1], [-7.08, -3.4], [-7.58, -4.1], [-7.58, -3.4]].map(([x, z]) => at(cylM(0.018, 0.018, 0.73, 8), x, 0.365, z))]), M.wood);
+    for (const [z, r] of [[-4.45, 0.2], [-3.05, Math.PI - 0.15]]) {
+      const ch = merge([at(boxM(0.4, 0.035, 0.4), 0, 0.45, 0), at(boxM(0.4, 0.42, 0.03), 0, 0.68, -0.19), ...[[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]].map(([x, zz]) => at(cylM(0.014, 0.014, 0.45, 6), x, 0.225, zz))]);
+      ch.rotateY(r); ch.translate(-7.45, 0, z); add(ch, M.wood);
+    }
+    add(at(cylM(0.09, 0.07, 0.06, 14), -7.3, 0.785, -3.9), M.ceramic); // mug
+    add(at(cylM(0.035, 0.035, 0.09, 10), -7.25, 0.8, -3.55), mm(0x7a1d12, 0.3)); // sauce bottle
+    C(-7.9, -4.75, -7.0, -2.8);
+    const clockFace = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.fillStyle = '#f7f5ef'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill(); g.strokeStyle = '#222'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#222'; for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; g.fillRect(64 + Math.cos(a) * 50 - 2, 64 + Math.sin(a) * 50 - 2, 4, 4); } g.lineWidth = 4; g.beginPath(); g.moveTo(64, 64); g.lineTo(64 + 28, 64 - 14); g.stroke(); g.lineWidth = 2.5; g.beginPath(); g.moveTo(64, 64); g.lineTo(64 - 8, 64 - 44); g.stroke(); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    const clk = new THREE.CircleGeometry(0.15, 28); clk.rotateY(-Math.PI / 2); clk.translate(-7.095, 1.95, -3.75); add(clk, new THREE.MeshStandardMaterial({ map: clockFace, roughness: 0.5 }), { cast: false });
+    add(at(new THREE.TorusGeometry(0.155, 0.012, 6, 28), -7.1, 1.95, -3.75, Math.PI / 2), M.darkMetal, { cast: false });
+    const calTex = (() => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 192; const g = cv.getContext('2d'); g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, 128, 192); const gr = g.createLinearGradient(0, 0, 128, 90); gr.addColorStop(0, '#5b8fb0'); gr.addColorStop(1, '#c9a46a'); g.fillStyle = gr; g.fillRect(6, 6, 116, 84); g.fillStyle = '#c33'; g.font = 'bold 14px sans-serif'; g.fillText('2026', 46, 108); g.fillStyle = '#999'; for (let r = 0; r < 5; r++) for (let c = 0; c < 7; c++) g.fillRect(10 + c * 16, 118 + r * 14, 10, 8); g.fillStyle = '#d33'; g.fillRect(10 + 3 * 16, 118 + 2 * 14, 10, 8); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    const cal = new THREE.PlaneGeometry(0.3, 0.45); cal.rotateY(-Math.PI / 2); cal.translate(-7.09, 1.55, -4.75); add(cal, new THREE.MeshStandardMaterial({ map: calTex, roughness: 0.9 }), { cast: false });
+    add(merge([at(cylM(0.15, 0.13, 0.5, 16), -7.3, 0.25, -5.0), at(cylM(0.155, 0.155, 0.03, 16), -7.3, 0.51, -5.0)]), mm(0xb9bcbf, 0.35, 0.8)); // pedal bin
+    add(merge([at(rb(0.5, 0.3, 0.38, 0.02), -10.85, 1.05, -5.6)]), mm(0x2b2d30, 0.4, 0.3)); // microwave
+    add(at(boxM(0.3, 0.2, 0.01), -10.92, 1.05, -5.405), mm(0x0c0d0f, 0.08));
+    add(merge([at(cylM(0.08, 0.09, 0.2, 16), -7.7, 1.0, -5.55), at(boxM(0.03, 0.12, 0.04), -7.6, 1.02, -5.55)]), mm(0xe8e6e0, 0.25, 0.1)); // kettle
+    { const tw = new THREE.PlaneGeometry(0.22, 0.38, 4, 6); const tp = tw.attributes.position; for (let i = 0; i < tp.count; i++) tp.setZ(i, Math.sin(tp.getY(i) * 9) * 0.008); tw.computeVertexNormals(); tw.translate(-8.2, 0.6, -5.215); add(tw, mm(0xc0392b, 0.95), { cast: false }); }
     // curtains on the living-room windows (sheer, light linen)
     const curtain = new THREE.MeshStandardMaterial({ color: 0xefe9de, roughness: 1, side: THREE.DoubleSide, transparent: true, opacity: 0.85, normalMap: this.T.fabric.normalMap });
     this.interiorMats.push(curtain); curtain.envMapIntensity = 0.22;
