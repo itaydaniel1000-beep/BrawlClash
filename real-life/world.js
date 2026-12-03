@@ -98,6 +98,12 @@ export class World {
     this.buildPeople();
   }
 
+  // a repeating canvas texture; `metres` is how much surface one tile covers (geometry UVs are in metres)
+  canvasTex(S, draw, metres = 1) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = S; draw(cv.getContext('2d'), S);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.repeat.set(1 / metres, 1 / metres);
+    return t;
+  }
   // ---------- materials ----------
   makeMaterials() {
     const T = this.T;
@@ -139,15 +145,26 @@ export class World {
     M.alu = new THREE.MeshStandardMaterial({ color: 0xbfc2c4, metalness: 0.9, roughness: 0.45 });
     M.darkMetal = new THREE.MeshStandardMaterial({ color: 0x2a2c2e, metalness: 0.7, roughness: 0.5 });
     M.black = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 });
-    M.counter = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.2, metalness: 0.1 }); this.interiorMats.push(M.counter);
+    // quartz (Caesarstone-style) worktop: light grey with fine speckles and a soft polish
+    M.counter = new THREE.MeshStandardMaterial({ map: this.canvasTex(512, (g, S) => {
+      g.fillStyle = '#d9d7d2'; g.fillRect(0, 0, S, S); const R = rnd(71);
+      for (let i = 0; i < 9000; i++) { const v = 120 + R() * 110 | 0; g.fillStyle = `rgba(${v},${v - 4},${v - 8},${0.25 + R() * 0.5})`; g.fillRect(R() * S, R() * S, 1 + R() * 2.5, 1 + R() * 2.5); }
+    }, 0.9), roughness: 0.22, metalness: 0 }); this.interiorMats.push(M.counter);
+    // backsplash: 10x10 white glazed tiles with grey grout, each tile a little different
+    M.splash = new THREE.MeshStandardMaterial({ map: this.canvasTex(512, (g, S) => {
+      g.fillStyle = '#b9b6ae'; g.fillRect(0, 0, S, S); const R = rnd(72), n = 8, t = S / n;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = 236 + R() * 14 | 0; g.fillStyle = `rgb(${v},${v},${v - 4})`; g.fillRect(x * t + 2, y * t + 2, t - 4, t - 4); }
+    }, 0.8), roughness: 0.12 }); this.interiorMats.push(M.splash);
     M.cabinet = new THREE.MeshStandardMaterial({ color: 0xe9e6e0, roughness: 0.5 }); this.interiorMats.push(M.cabinet);
     M.glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0, transmission: 0, transparent: true, opacity: 0.18, envMapIntensity: 1.5, side: THREE.DoubleSide, depthWrite: false });
     M.winGlass = new THREE.MeshPhysicalMaterial({ color: 0x1a1d20, roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.3 });
-    this.winMats = T.windows.map((tex) => [
+    // lit windows differ at night: warm bulb, cool LED, a blue TV glow, a dim lamp
+    const litCol = [[0xffc58a, 2.2], [0xe6eeff, 1.8], [0x8fb0ff, 0.9], [0xffa860, 1.1]];
+    this.winMats = T.windows.map((tex, k) => [
       new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.7, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.3 }),
-      new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.7, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, emissive: 0xffc58a, emissiveMap: tex, emissiveIntensity: 0 }),
+      new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.7, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, emissive: litCol[k][0], emissiveMap: tex, emissiveIntensity: 0 }),
     ]);
-    this.winMats.forEach(([, lit]) => this.nightMats.push({ mat: lit, base: 2.2 }));
+    this.winMats.forEach(([, lit], k) => this.nightMats.push({ mat: lit, base: litCol[k][1] }));
     M.winLit = new THREE.MeshStandardMaterial({ color: 0x1b2026, roughness: 0.06, metalness: 0.6, emissive: 0xffc98a, emissiveIntensity: 0 });
     this.nightMats.push({ mat: M.winLit, base: 0.9 });
     M.frame = new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.4, metalness: 0.3 });
@@ -177,8 +194,8 @@ export class World {
     M.carGlass = new THREE.MeshStandardMaterial({ color: 0x0e1216, roughness: 0.03, metalness: 0.9 });
     M.solarPanel = new THREE.MeshStandardMaterial({ color: 0x14202e, roughness: 0.15, metalness: 0.7 });
     M.tank = new THREE.MeshStandardMaterial({ color: 0xe6e6e2, roughness: 0.35, metalness: 0.3 });
-    M.lampHead = new THREE.MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.3 });
-    this.nightMats.push({ mat: M.lampHead, base: 2.2 });
+    M.lampHead = new THREE.MeshStandardMaterial({ color: 0x3a3c3e, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.4, metalness: 0.5 }); // dark housing: its own street light sits right under it and would blow it out
+    this.nightMats.push({ mat: M.lampHead, base: 3.0 });
     M.kerbRW = this.stripeMat('#a8473c', '#d9d6cc');
     M.kerbBW = this.stripeMat('#1f4fa0', '#eeeeea');
     M.kerb = this.stripeMat('#b9b6ad', '#a9a69e');
@@ -191,10 +208,19 @@ export class World {
     for (const m of this.interiorMats) m.envMapIntensity = 0.22;
   }
   stripeMat(a, b) {
-    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 8;
-    const g = cv.getContext('2d'); g.fillStyle = a; g.fillRect(0, 0, 64, 8); g.fillStyle = b; g.fillRect(64, 0, 64, 8);
+    // 8 m of kerb: 1 m painted segments, each faded differently, with chips showing the concrete and road grime
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 64;
+    const g = cv.getContext('2d'), R = rnd(a.length * 31 + b.charCodeAt(1));
+    g.fillStyle = '#9d9a92'; g.fillRect(0, 0, 1024, 64);
+    for (let k = 0; k < 8; k++) {
+      g.globalAlpha = 0.72 + R() * 0.28; g.fillStyle = k % 2 ? b : a; g.fillRect(k * 128, 0, 128, 64);
+      g.globalAlpha = 1; g.fillStyle = '#9d9a92';
+      for (let i = 0; i < 18; i++) { g.globalAlpha = 0.4 + R() * 0.6; g.beginPath(); g.ellipse(k * 128 + R() * 128, R() * 64, 1 + R() * 6, 1 + R() * 4, R() * 3, 0, 7); g.fill(); }
+      g.globalAlpha = 0.12 + R() * 0.12; g.fillStyle = '#3a342c'; g.fillRect(k * 128, 0, 128, 64);
+    }
+    g.globalAlpha = 1;
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(1 / 2, 1);
+    t.repeat.set(1 / 8, 1); t.anisotropy = 8;
     return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, normalMap: this.T.sidewalk.normalMap });
   }
   grimeMat() {
@@ -288,6 +314,33 @@ export class World {
       }
     }
     this.mesh(merge(sw), M.sidewalk, { cast: false });
+    { // asphalt repair patches (darker, fresher tar) and oil stains where cars park
+      const ragged = (round) => this.canvasTex(256, (g, S) => {
+        const R = rnd(round ? 81 : 82), img = g.createImageData(S, S);
+        for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+          const u = x / S, v = y / S, e = round ? 0.5 - Math.hypot(u - 0.5, v - 0.5) : Math.min(u, 1 - u, v, 1 - v);
+          const a = Math.max(0, Math.min(1, (e - 0.05 + (fbm(u, v, 6, 3, round ? 91 : 92) - 0.5) * 0.25) / 0.04)) * (round ? 0.55 + fbm(u, v, 4, 3, 93) * 0.45 : 1);
+          const i = (y * S + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255 * a; img.data[i + 3] = 255;
+        }
+        g.putImageData(img, 0, 0);
+      });
+      const patchMat = new THREE.MeshStandardMaterial({ map: this.T.asphalt.map, normalMap: this.T.asphalt.normalMap, color: 0x77777a, roughness: 0.85, alphaMap: ragged(false), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+      const oilMat = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.35, alphaMap: ragged(true), transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+      const R = rnd(83), pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
+      const mk = (mat, n, sz) => {
+        const im = new THREE.InstancedMesh(pg, mat, n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+        let k = 0;
+        while (k < n) {
+          const x = (R() - 0.5) * 260, z = (R() - 0.5) * 260;
+          if (this.inBlock(x, z)) continue;
+          const [w, d] = sz(); q.setFromAxisAngle(up, Math.floor(R() * 4) * Math.PI / 2 + (R() - 0.5) * 0.1);
+          im.setMatrixAt(k++, m.compose(new THREE.Vector3(x, 0.006, z), q, new THREE.Vector3(w, 1, d)));
+        }
+        im.receiveShadow = true; this.scene.add(im); this.noAO.push(im);
+      };
+      mk(patchMat, 320, () => [1 + R() * 3.5, 0.6 + R() * 2.5]);
+      mk(oilMat, 520, () => { const r = 0.4 + R() * 0.9; return [r, r * (0.7 + R() * 0.6)]; });
+    }
     this.mesh(merge(kerbs), M.kerbRW, { cast: false });
 
     // road markings: dashed centre lines and zebra crossings
@@ -1580,25 +1633,37 @@ export class World {
     add(merge([at(boxM(4.45, 0.04, 0.64), -9.5, 0.88, -5.53), at(boxM(0.64, 0.04, 2.6), -11.53, 0.88, -3.95)]), M.counter);
     add(merge([at(boxM(4.4, 0.7, 0.35), -9.5, 1.85, -5.7), at(boxM(0.35, 0.7, 2.6), -11.7, 1.85, -3.95)]), M.cabinet);
     // backsplash tiles
-    add(merge([at(boxM(4.4, 0.6, 0.01), -9.5, 1.2, -5.84)]), M.ceramic);
+    add(merge([at(boxM(4.4, 0.6, 0.01), -9.5, 1.2, -5.84), at(boxM(0.01, 0.6, 2.6), -11.84, 1.2, -3.95)]), M.splash);
     // handles
     const hd = []; for (let k = 0; k < 7; k++) hd.push(at(boxM(0.14, 0.015, 0.02), -11.4 + k * 0.62, 0.78, -5.24));
     add(merge(hd), M.steel);
     const seams = [];
-    for (let k = 0; k <= 7; k++) { seams.push(at(boxM(0.006, 0.8, 0.01), -11.7 + k * 0.62, 0.43, -5.245)); seams.push(at(boxM(0.006, 0.66, 0.01), -11.7 + k * 0.62, 1.85, -5.52)); }
+    for (let k = 0; k <= 7; k++) { seams.push(at(boxM(0.004, 0.8, 0.01), -11.7 + k * 0.62, 0.43, -5.245)); seams.push(at(boxM(0.004, 0.66, 0.01), -11.7 + k * 0.62, 1.85, -5.52)); }
     for (let k = 0; k <= 4; k++) { seams.push(at(boxM(0.01, 0.8, 0.006), -11.245, 0.43, -5.2 + k * 0.6)); seams.push(at(boxM(0.01, 0.66, 0.006), -11.52, 1.85, -5.2 + k * 0.6)); }
     for (let k = 0; k < 7; k++) seams.push(at(boxM(0.02, 0.015, 0.14), 0, 0, 0).translate(-11.4 + k * 0.62, 1.6, -5.51).rotateY(0));
-    add(merge(seams), M.darkMetal);
+    this._seamMat ||= new THREE.MeshStandardMaterial({ color: 0x77756f, roughness: 0.8 });
+    add(merge(seams), this._seamMat); // thin shadowed door gaps, not black stripes
     // sink + tap under the window
     add(at(boxM(0.6, 0.02, 0.42), -9.75, 0.9, -5.5), M.steel);
     add(merge([at(cylM(0.015, 0.015, 0.3, 8), -9.75, 1.05, -5.75), at(cylM(0.012, 0.012, 0.2, 8), -9.75, 1.2, -5.66, 0, Math.PI / 2)]), M.chrome);
     act(this.mesh(at(boxM(0.6, 0.05, 0.42), -9.75, 0.91, -5.5), M.steel, { parent: grp }), () => 'לשתות מים', () => L.do('drink'));
+    // everyday clutter: dish rack with plates, spice jars, oil and dish soap, a Shabbat hot plate
+    const mPlate = this._plateMat ||= new THREE.MeshStandardMaterial({ color: 0xf3f1ec, roughness: 0.15 });
+    add(merge([at(boxM(0.42, 0.1, 0.3), -10.4, 0.95, -5.5)]), new THREE.MeshStandardMaterial({ color: 0xbfc3c6, metalness: 0.8, roughness: 0.35, wireframe: true }));
+    add(merge([0, 1, 2, 3, 4].map((k) => at(cylM(0.12, 0.12, 0.012, 20), -10.55 + k * 0.07, 1.04, -5.5, 0, 0, Math.PI / 2 - 0.15))), mPlate);
+    const jars = [];
+    for (let k = 0; k < 5; k++) jars.push(at(cylM(0.025, 0.025, 0.09, 10), -11.45 + k * 0.06, 0.945, -5.72));
+    add(merge(jars), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.55 }));
+    add(merge(jars.map((j) => j.clone().scale(0.9, 0.6, 0.9).translate(0, 0.33, 0))), new THREE.MeshStandardMaterial({ color: 0x9a4a1e, roughness: 0.9 }));
+    add(merge([at(cylM(0.035, 0.035, 0.22, 12), -9.25, 1.01, -5.72), at(cylM(0.012, 0.02, 0.06, 8), -9.25, 1.15, -5.72)]), new THREE.MeshStandardMaterial({ color: 0x5a6a1a, roughness: 0.1, transparent: true, opacity: 0.85 }));
+    add(at(boxM(0.07, 0.2, 0.05), -9.45, 1.0, -5.7), new THREE.MeshStandardMaterial({ color: 0x3a9a4a, roughness: 0.2 }));
+    add(merge([at(boxM(0.5, 0.025, 0.32), -11.5, 0.915, -3.2), at(boxM(0.46, 0.006, 0.28), -11.5, 0.93, -3.2)]), M.black);
     // stove
     add(at(boxM(0.6, 0.02, 0.55), -8.2, 0.91, -5.5), M.black);
     for (const [x, z] of [[-8.35, -5.65], [-8.05, -5.65], [-8.35, -5.38], [-8.05, -5.38]]) add(at(cylM(0.08, 0.08, 0.02, 14), x, 0.925, z), M.darkMetal);
     act(this.mesh(at(boxM(0.6, 0.6, 0.02), -8.2, 0.45, -5.24), M.black, { parent: grp }), () => 'לבשל ארוחה', () => L.do('cook'));
     // fridge on the kitchen's east wall
-    const fr = add(at(rb(0.7, 1.85, 0.7, 0.03), -7.45, 0.93, -2.0), M.steel);
+    const fr = add(at(rb(0.7, 1.85, 0.7, 0.03), -7.45, 0.93, -2.0), new THREE.MeshStandardMaterial({ color: 0xe4e4e0, roughness: 0.32, metalness: 0.05 })); // white enamel fridge
     add(merge([at(boxM(0.02, 0.35, 0.03), -7.85, 1.3, -1.75), at(boxM(0.02, 0.25, 0.03), -7.85, 0.55, -1.75)]), M.chrome);
     act(fr, () => `לאכול מהמקרר (${L.s.food} ארוחות)`, () => L.do('eat'));
     C(-11.85, -5.85, -7.3, -5.2); C(-11.85, -5.3, -11.2, -2.6); C(-7.8, -2.35, -7.06, -1.65);
