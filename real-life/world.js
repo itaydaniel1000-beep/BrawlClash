@@ -92,6 +92,7 @@ export class World {
     this.makeTrees();
     this.streetProps();
     this.flushInstances();
+    if (this._pipes) this.mesh(merge(this._pipes), new THREE.MeshStandardMaterial({ color: 0x8d9094, roughness: 0.55 }));
     this.buildTraffic();
     this.buildPeople();
   }
@@ -113,6 +114,7 @@ export class World {
     M.plasterCream = pbr(T.plaster, { color: 0xf3e6cf });
     M.plasterGrey = pbr(T.plaster, { color: 0xd8d6d0 });
     M.plinth = pbr(T.stone, { color: 0x9c9384 });
+    for (const m of [M.stone, M.stoneWarm, M.plaster, M.plasterCream, M.plasterGrey, M.plinth]) this.addWeathering(m);
     M.hedge = pbr(T.hedge, { color: 0xc8d8b0, normalScale: new THREE.Vector2(1.5, 1.5) });
     M.ground = pbr(T.ground);
     M.tiles = pbr(T.tiles); this.interiorMats.push(M.tiles);
@@ -189,6 +191,29 @@ export class World {
     }
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
     return new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
+  }
+  // Facades age unevenly: broad sun-bleached / sooty patches, rising damp near the ground,
+  // and faint vertical rain streaks, all from world position so no two walls look alike.
+  addWeathering(mat) {
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vec4 wp4 = vec4(transformed, 1.0);\n #ifdef USE_INSTANCING\n wp4 = instanceMatrix * wp4;\n #endif\n vWP = (modelMatrix * wp4).xyz;');
+      sh.fragmentShader = `varying vec3 vWP;
+        float wh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float wn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(wh(i), wh(i + vec2(1, 0)), f.x), mix(wh(i + vec2(0, 1)), wh(i + vec2(1, 1)), f.x), f.y); }
+        float wf(vec2 p) { return wn(p) * 0.55 + wn(p * 2.1) * 0.3 + wn(p * 4.3) * 0.15; }
+      ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          float u = vWP.x + vWP.z;
+          float patchN = wf(vec2(u * 0.09, vWP.y * 0.07));
+          diffuseColor.rgb *= mix(0.84, 1.06, patchN);
+          float damp = 1.0 - smoothstep(0.25, 0.35 + 0.9 * wn(vec2(u * 0.6, 3.1)), vWP.y);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.7, 0.62), damp * 0.8);
+          float streak = pow(wn(vec2(u * 2.3, vWP.y * 0.12 + wn(vec2(u * 0.5, 1.0)) * 2.0)), 4.0);
+          diffuseColor.rgb *= 1.0 - streak * 0.14;
+        }`);
+    };
+    mat.customProgramCacheKey = () => 'weathered';
   }
   addWind(mat, amp) {
     mat.onBeforeCompile = (sh) => {
@@ -309,6 +334,14 @@ export class World {
     const add = (geo, m, o) => this.mesh(geo, m, { parent: grp, ...o });
     if (!opt.skipBody) add(at(boxM(w, H, d), 0, base + H / 2, 0), mat);
     if (!pil && !opt.skipBody) add(at(boxM(w + 0.06, 0.6, d + 0.06), 0, G + 0.3, 0), M.plinth);
+    if (!opt.skipBody) { // grey PVC rain/drain pipes running down the facades, with brackets
+      this._pipes ||= [];
+      const top = base + H + 0.5;
+      for (const [px, pz] of [[w / 2 - 0.4, d / 2 + 0.07], [-w / 2 + 0.4, -d / 2 - 0.07], [w * (R() - 0.5) * 0.6, d / 2 + 0.07]]) {
+        const g = cylM(0.055, 0.055, top - G, 8); g.translate(px, (top + G) / 2, pz); g.applyMatrix4(this.local(grp, 0, 0, 0, 0)); this._pipes.push(g);
+        for (let y = G + 1.5; y < top; y += 3) { const b = boxM(0.16, 0.04, 0.08); b.translate(px, y, pz - Math.sign(pz) * 0.04); b.applyMatrix4(this.local(grp, 0, 0, 0, 0)); this._pipes.push(b); }
+      }
+    }
     // roof parapet
     const par = [];
     par.push(at(boxM(w, 0.9, 0.2), 0, base + H + 0.45, d / 2 - 0.1));
@@ -436,7 +469,16 @@ export class World {
     tpl.doorFrame = [merge([at(boxM(2.2, 0.07, 0.08), 0, 0.72, 0.04), at(boxM(0.07, 2.3, 0.08), -1.08, -0.42, 0.04), at(boxM(0.07, 2.3, 0.08), 1.08, -0.42, 0.04), at(boxM(0.05, 2.3, 0.06), 0, -0.42, 0.05)]), M.frame];
     tpl.shutterTall = [at(boxM(2.15, 2.25, 0.03), 0, -0.42 - 0.3, 0.07), M.shutter];
     tpl.shutterBoxTall = [at(boxM(2.25, 0.22, 0.18), 0, 0.85, 0.09), M.shutter];
-    tpl.laundry = [merge([at(cylM(0.01, 0.01, 2.6, 4), 0, -0.45, 1.18, 0, 0, Math.PI / 2), at(boxM(0.5, 0.6, 0.01), -0.7, -0.75, 1.18), at(boxM(0.4, 0.45, 0.01), 0.1, -0.7, 1.18), at(boxM(0.35, 0.7, 0.01), 0.75, -0.8, 1.18)]), new THREE.MeshStandardMaterial({ color: 0xd9d4ce, roughness: 1, side: THREE.DoubleSide })];
+    tpl.laundry = [(() => {
+      const tint = (g, c) => { const col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) col.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+      const sag = (w, h) => { const g = new THREE.PlaneGeometry(w, h, 4, 4); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin((p.getX(i) / w + 0.5) * Math.PI) * 0.03 + Math.sin(p.getY(i) * 11) * 0.008); g.computeVertexNormals(); return g; };
+      return merge([
+        tint(at(cylM(0.006, 0.006, 2.6, 4), 0, -0.45, 1.18, 0, 0, Math.PI / 2), 0x9a9a9a), tint(at(cylM(0.006, 0.006, 2.6, 4), 0, -0.45, 0.9, 0, 0, Math.PI / 2), 0x9a9a9a),
+        tint(at(sag(0.5, 0.62), -0.85, -0.77, 1.18), 0xe9e6df), tint(at(sag(0.42, 0.5), -0.25, -0.71, 1.18), 0x3d5a80),
+        tint(at(sag(0.36, 0.72), 0.3, -0.82, 1.18), 0xc0392b), tint(at(sag(0.3, 0.3), 0.75, -0.6, 1.18), 0xf2d16b),
+        tint(at(sag(0.7, 0.45), -0.4, -0.68, 0.9), 0x7fb3a6), tint(at(sag(0.25, 0.35), 0.5, -0.63, 0.9), 0x2b2b2b),
+      ]);
+    })(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide })];
     tpl.pot = [merge([at(cylM(0.22, 0.16, 0.4, 10), 1.0, -1.55 + 0.38, 0.9), at(new THREE.IcosahedronGeometry(0.38, 1), 1.0, -1.55 + 0.85, 0.9)]), new THREE.MeshStandardMaterial({ color: 0x5f6e3a, roughness: 0.9 })];
     tpl.grime = [at(new THREE.PlaneGeometry(1.5, 2.2), 0, -1.95, 0.012), this.grimeMat()];
     tpl.ac = [merge([at(boxM(0.8, 0.55, 0.3), 0, 0, 0.17), at(boxM(0.04, 0.04, 0.35), -0.3, -0.29, 0.17), at(boxM(0.04, 0.04, 0.35), 0.3, -0.29, 0.17)]), new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: 0.5 })];
