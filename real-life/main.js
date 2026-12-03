@@ -9,6 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { makeTextures, loadPhotoTextures, rnd } from './textures.js';
 import { World, HOME, G, MYCAR } from './world.js';
+import { Physics } from './physics.js';
 import { Life } from './life.js';
 import { Sound } from './sound.js';
 
@@ -102,7 +103,7 @@ const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(30, 24, 16), new THREE.
 scene.add(moonDisc);
 
 // world
-let world, life, clouds, composer, gtao, bloom, grade;
+let world, life, clouds, composer, gtao, bloom, grade, physics;
 const player = { x: HOME.x - 5, z: HOME.z + 3, y: G, yaw: Math.PI * 0.62, pitch: -0.05, vx: 0, vz: 0, bob: 0, stepD: 0, crouch: 0, vy: 0, jumpY: 0 };
 
 async function init() {
@@ -117,6 +118,8 @@ async function init() {
   world.onSound = (n) => sound.play(n);
   world.onDrive = enterCar;
   restoreCar();
+  setLoad(62, 'מפעיל פיזיקה…'); await frame();
+  try { physics = new Physics(); await physics.init(world, scene, sound); } catch (e) { console.error('physics', e); physics = null; }
   setLoad(70, 'שמיים, עננים ותאורה…'); await frame();
   clouds = new THREE.Mesh(new THREE.SphereGeometry(2200, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: T.cloud, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false }));
   clouds.material.map.repeat.set(3, 1);
@@ -233,7 +236,9 @@ let locked = false, started = false, phoneOpen = false;
 addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (!started) return;
-  if (e.code === 'KeyE') { if (drive) exitCar(); else tryInteract(); }
+  if (e.code === 'KeyE') { if (drive) exitCar(); else if (physics?.held) physics.drop(); else tryInteract(); }
+  if (e.code === 'KeyF' && !drive) useThing();
+  if (e.code === 'KeyR' && physics?.held) physics.held.rotY += Math.PI / 2;
   if (e.code === 'KeyH' && drive) sound.horn?.();
   if (e.code === 'Tab' || e.code === 'KeyP') { e.preventDefault(); togglePhone(); }
   if (e.code === 'Escape' && $('menu').classList.contains('on')) $('menu').classList.remove('on');
@@ -285,7 +290,9 @@ $('touch').addEventListener('touchend', (e) => {
     if (t.identifier === look.id) look.id = null;
   }
 });
-$('t-use').onclick = () => tryInteract();
+$('t-use').onclick = () => { if (physics?.held) physics.drop(); else tryInteract(); };
+$('t-throw').onclick = () => throwHeld();
+$('t-f').onclick = () => useThing();
 $('t-phone').onclick = () => togglePhone();
 $('t-run').onclick = () => { touchRun = !touchRun; $('t-run').classList.toggle('active', touchRun); };
 $('phonebtn').onclick = () => togglePhone();
@@ -331,16 +338,27 @@ function renderPhone() {
 
 // ---------- interaction ----------
 const ray = new THREE.Raycaster(); ray.far = 2.4;
-let focus = null;
+let focus = null, focusMesh = null;
 function findFocus() {
   if (drive) { focus = null; const p = $('prompt'); p.textContent = `${isMobile ? '' : 'E · '}לצאת מהרכב`; p.classList.add('on'); $('t-use').classList.add('on'); return; }
   ray.setFromCamera(new THREE.Vector2(0, 0), camera);
-  const hits = ray.intersectObjects(world.interact, false);
-  focus = hits.length ? hits[0].object.userData.action : null;
   const p = $('prompt');
+  const held = physics?.held;
+  $('t-throw').classList.toggle('on', !!held); $('t-f').classList.toggle('on', !!(held?.use));
+  if (held) { focus = null; focusMesh = null; p.textContent = isMobile ? `מחזיק ${held.name}` : `מחזיק ${held.name} · קליק – לזרוק · E – להניח · R – לסובב${held.use ? ` · F – ${held.use.label}` : ''}`; p.classList.add('on'); $('t-use').classList.add('on'); return; }
+  const hits = ray.intersectObjects(world.interact, false);
+  focusMesh = hits.length ? hits[0].object : null;
+  focus = focusMesh ? focusMesh.userData.action : null;
   if (focus && !phoneOpen) { p.textContent = `${isMobile ? '' : 'E · '}${focus.label()}`; p.classList.add('on'); $('t-use').classList.add('on'); }
   else { p.classList.remove('on'); $('t-use').classList.remove('on'); }
 }
+function throwHeld() { if (physics?.held) physics.drop(camera.getWorldDirection(new THREE.Vector3()), 9); }
+function useThing() {
+  if (!physics || life.busy) return;
+  if (physics.held) return physics.useHeld();
+  const p = focusMesh?.userData.propOf; if (p?.use) { const keep = p.use.run(p); if (keep === false) physics.remove(p); }
+}
+canvas.addEventListener('mousedown', (e) => { if (locked && e.button === 0 && physics?.held) throwHeld(); });
 function tryInteract() { if (drive) return exitCar(); if (focus && !life.busy) focus.run(); }
 
 // ---------- movement & collisions ----------
@@ -571,6 +589,7 @@ function loop(now) {
     camera.position.set(HOME.x - 4 + Math.sin(t * 0.05) * 2, G + 1.66, HOME.z + 26); camera.lookAt(HOME.x - 4, G + 4, HOME.z); return { indoor: false };
   })();
   if (started) life.tick(dt, ctx);
+  if (started && physics) physics.step(dt, player, camera);
   updateSky(false);
   world.update(dt, t, player, camera);
   updateLights(ctx.indoor);
@@ -600,6 +619,6 @@ addEventListener('resize', () => {
 });
 
 // debug hooks for automated screenshots
-window.__rl = { player, get drive() { return drive; }, enterCar: () => enterCar(), exitCar: () => exitCar(), keys, driveStep: (dt) => drive && driveStep(dt), get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick() };
+window.__rl = { player, get physics() { return physics; }, get drive() { return drive; }, enterCar: () => enterCar(), exitCar: () => exitCar(), keys, driveStep: (dt) => drive && driveStep(dt), get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick() };
 
 init().catch((e) => { $('loadtext').textContent = 'שגיאה: ' + e.message; console.error(e); });

@@ -10,7 +10,7 @@ const fresh = () => ({
   money: 2450, food: 2, water: 0,
   hunger: 68, thirst: 72, energy: 82, hygiene: 60, bladder: 75, fun: 60, health: 100, social: 65,
   skills: { cook: 0, code: 0, fit: 0 }, friends: {}, bank: [], orders: [],
-  fuel: 16, odo: 0, talks: 0, goals: null,
+  fuel: 16, odo: 0, talks: 0, goals: null, recycled: 0, broken: 0, read: 0,
   workedToday: 0, totalWorked: 0, lastBillDay: 0,
   realtime: false,
   msgs: [{ from: 'בעל הבית', text: 'בוקר טוב! תזכורת: שכר הדירה (₪1,050) יורד כל יום ראשון.', t: 'ראשון 07:30' }],
@@ -23,6 +23,7 @@ export class Life {
     if (!this.s || typeof this.s.min !== 'number') this.s = fresh();
     this.s.skills = { cook: 0, code: 0, fit: 0, ...(this.s.skills || {}) };
     if (typeof this.s.fuel !== 'number') Object.assign(this.s, { fuel: 16, odo: 0, talks: 0, goals: null });
+    if (typeof this.s.recycled !== 'number') Object.assign(this.s, { recycled: 0, broken: 0, read: 0 });
     this.busy = false;
     this.saveT = 0; this.goalT = 0;
   }
@@ -270,9 +271,25 @@ export class Life {
     })));
   }
 
+  // ---------- things you do with objects ----------
+  recycled() {
+    const s = this.s; s.recycled++; s.fun = Math.min(100, s.fun + 3);
+    this.ui.sound('coin');
+    this.ui.toast(s.recycled % 5 === 0 ? `מיחזרת כבר ${s.recycled} בקבוקים ופחיות! השכונה נקייה יותר 🌱` : 'מיחזרת! ♻️');
+  }
+  broke(p) {
+    const s = this.s; s.broken++; s.fun = Math.max(0, s.fun - 3);
+    this.ui.toast(`אופס! ${p.name} נשבר${p.name === 'צלחת' || p.name === 'כוס' || p.name === 'קערה' ? 'ה' : ''}.`);
+  }
+  readBook() {
+    if (this.busy) return;
+    const s = this.s; this.busy = true;
+    this.ui.fade(() => { if (!s.realtime) this.advance(40); s.fun = Math.min(100, s.fun + 14); s.energy -= 2; s.read++; this.busy = false; this.save(); }, 'קורא ספר…');
+  }
+
   // ---------- weekly goals ----------
   friendCount() { return Object.entries(this.s.friends).filter(([k, v]) => k !== '_day' && v >= 3).length; }
-  snapshot() { const s = this.s; return { money: s.money, work: s.totalWorked, friends: this.friendCount(), cook: s.skills.cook, fit: s.skills.fit, code: s.skills.code, odo: s.odo, talks: s.talks || 0 }; }
+  snapshot() { const s = this.s; return { money: s.money, work: s.totalWorked, friends: this.friendCount(), cook: s.skills.cook, fit: s.skills.fit, code: s.skills.code, odo: s.odo, talks: s.talks || 0, recycled: s.recycled || 0 }; }
   goalDefs() {
     return {
       work: { text: (n) => `לעבוד ${n} שעות השבוע`, opts: [16, 24, 30], val: (b) => this.s.totalWorked - b.work, unit: 'ש׳' },
@@ -281,7 +298,7 @@ export class Life {
       friend: { text: (n) => n === 1 ? 'להכיר חבר/ה חדש/ה בשכונה' : `להכיר ${n} חברים חדשים בשכונה`, opts: [1, 2], val: (b) => this.friendCount() - b.friends, unit: '' },
       cook: { text: () => 'לעלות רמה בבישול', opts: [1], val: (b) => Math.floor(this.s.skills.cook) - Math.floor(b.cook), unit: '' },
       fit: { text: () => 'לעלות רמה בכושר (ריצה)', opts: [1], val: (b) => Math.floor(this.s.skills.fit) - Math.floor(b.fit), unit: '' },
-      drive: { text: (n) => `לנהוג ${n} ק״מ`, opts: [2, 4], val: (b) => (this.s.odo - b.odo) / 1000, unit: 'ק״מ' },
+      recycle: { text: (n) => `למחזר ${n} בקבוקים ופחיות`, opts: [4, 8], val: (b) => this.s.recycled - (b.recycled || 0), unit: '' },
     };
   }
   goals() {

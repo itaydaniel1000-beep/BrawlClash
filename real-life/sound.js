@@ -43,6 +43,12 @@ export class Sound {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g).connect(this.master); o.start(t); o.stop(t + dur + 0.05);
   }
+  knock(g, mat) { // an object hitting something: pitch by material, loudness by impact
+    if (!this.ctx || mat === 'soft') return;
+    const f = { wood: 500, glass: 2600, ceramic: 2000, metal: 1800, plastic: 900, ball: 260, food: 300 }[mat] || 700;
+    this.burst({ freq: f * (0.85 + Math.random() * 0.3), type: 'bandpass', q: mat === 'metal' || mat === 'glass' ? 5 : 1.5, dur: mat === 'metal' ? 0.18 : 0.07, gain: 0.08 + g * 0.4 });
+    this.burst({ freq: 180, dur: 0.05, gain: g * 0.25 });
+  }
   horn() { // two detuned square waves through a lowpass, like a small car's horn
     const c = this.ctx; if (!c) return; const t = c.currentTime, g = c.createGain(), f = c.createBiquadFilter();
     f.type = 'lowpass'; f.frequency.value = 2200; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.12, t + 0.02); g.gain.setValueAtTime(0.12, t + 0.38); g.gain.linearRampToValueAtTime(0, t + 0.45);
@@ -69,6 +75,7 @@ export class Sound {
       case 'coin': this.tone([1320, 1760], 0.25, 0.12, 'triangle'); break;
       case 'notify': this.tone([880, 1175], 0.3, 0.1); break;
       case 'crash': this.burst({ freq: 120, dur: 0.6, gain: 0.9 }); this.burst({ freq: 3000, type: 'bandpass', q: 0.7, dur: 0.4, gain: 0.35 }); for (let i = 0; i < 6; i++) setTimeout(() => this.burst({ freq: 4500, type: 'bandpass', q: 5, dur: 0.05, gain: 0.12 }), 60 + i * 50); break;
+      case 'glass': for (let i = 0; i < 9; i++) setTimeout(() => this.burst({ freq: 3500 + Math.random() * 4000, type: 'bandpass', q: 6, dur: 0.08 + Math.random() * 0.15, gain: 0.18 }), i * 25 + Math.random() * 30); this.burst({ freq: 900, type: 'bandpass', q: 1, dur: 0.12, gain: 0.3 }); break;
       case 'tap': this.tone([1500], 0.04, 0.06); break;
     }
   }
