@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<title>חיים אמיתיים</title>
+<style>
+  :root { --glass: rgba(18, 20, 24, 0.72); --line: rgba(255, 255, 255, 0.12); --fg: #f2f2f0; --muted: #a9adb3; --accent: #7cc4ff; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+  #view canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255,255,255,0.75); box-shadow: 0 0 2px #000; }
+  #topbar { position: absolute; top: 14px; right: 16px; display: flex; gap: 8px; font-size: 13px; text-shadow: 0 1px 2px #000; opacity: 0.85; }
+  #topbar span { background: rgba(0,0,0,0.25); padding: 4px 9px; border-radius: 99px; }
+  #phonebtn { pointer-events: auto; position: absolute; bottom: 18px; left: 18px; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--glass); color: var(--fg); font-size: 20px; cursor: pointer; }
+  #prompt { position: absolute; left: 50%; top: 56%; transform: translateX(-50%); background: var(--glass); border: 1px solid var(--line); padding: 7px 14px; border-radius: 10px; font-size: 15px; opacity: 0; transition: opacity .15s; white-space: nowrap; }
+  #prompt.on { opacity: 1; }
+  #hint { display: none; position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); background: var(--glass); padding: 8px 14px; border-radius: 10px; font-size: 14px; }
+  #toasts { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; width: min(92vw, 460px); }
+  .toast { background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(8px); padding: 9px 14px; border-radius: 12px; font-size: 14px; transition: opacity .6s, transform .6s; }
+  .toast.note b { display: block; font-size: 12px; color: var(--accent); }
+  .toast.out { opacity: 0; transform: translateY(-8px); }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 1s; display: grid; place-items: center; font-size: 18px; color: #ddd; }
+  #fade.on { opacity: 1; pointer-events: auto; }
+  #phone { position: fixed; left: 24px; bottom: 24px; width: 330px; max-width: calc(100vw - 32px); height: min(640px, calc(100vh - 48px)); background: #0d0f12; border: 6px solid #22252a; border-radius: 34px; box-shadow: 0 20px 60px rgba(0,0,0,.6); transform: translateY(120%); transition: transform .35s cubic-bezier(.2,.8,.2,1); overflow: hidden; display: flex; flex-direction: column; }
+  #phone.on { transform: none; }
+  #phone .notch { width: 110px; height: 22px; background: #22252a; border-radius: 0 0 14px 14px; margin: 0 auto; flex: none; }
+  #phonebody { flex: 1; overflow-y: auto; padding: 10px 16px 18px; }
+  #phone .x { position: absolute; top: 26px; left: 16px; background: none; border: 0; color: var(--muted); font-size: 22px; cursor: pointer; }
+  .ph-time { font-size: 46px; font-weight: 200; text-align: center; margin-top: 6px; letter-spacing: 1px; }
+  .ph-date { text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+  .card { background: #171a1f; border-radius: 16px; padding: 12px; margin-bottom: 10px; }
+  .lbl { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .amt { font-size: 28px; font-weight: 600; direction: ltr; text-align: right; }
+  .amt.neg { color: #ff6b6b; }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .need { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 5px 0; }
+  .need span { width: 64px; }
+  .need .b { flex: 1; height: 7px; background: #2a2e35; border-radius: 9px; overflow: hidden; }
+  .need .b i { display: block; height: 100%; border-radius: 9px; }
+  .msgs .m { font-size: 13px; padding: 7px 0; border-top: 1px solid #23272d; }
+  .msgs .m small { color: var(--muted); }
+  .set label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; margin: 8px 0; }
+  .set select, .set button { background: #23272d; color: var(--fg); border: 1px solid #31363d; border-radius: 8px; padding: 6px 8px; font: inherit; }
+  .set button { width: 100%; margin-top: 4px; color: #ff8a8a; }
+  .help { color: var(--muted); font-size: 11px; text-align: center; }
+  #menu { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.96); width: min(92vw, 420px); background: var(--glass); backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 18px; padding: 16px; opacity: 0; pointer-events: none; transition: .2s; }
+  #menu.on { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%); }
+  #menu h3 { margin: 0 0 10px; font-weight: 600; }
+  #menu button { display: block; width: 100%; text-align: right; background: rgba(255,255,255,.06); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; margin: 6px 0; font: inherit; cursor: pointer; }
+  #menu button:hover { background: rgba(255,255,255,.12); }
+  #menu button.close { text-align: center; color: var(--muted); }
+  #loading { position: fixed; inset: 0; background: #0b0c0e; display: grid; place-items: center; z-index: 5; transition: opacity .8s; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #loading .box { width: min(80vw, 360px); text-align: center; }
+  #loading h1 { font-weight: 300; letter-spacing: 2px; margin: 0 0 22px; }
+  #loading .track { height: 3px; background: #24272c; border-radius: 3px; overflow: hidden; }
+  #loadbar { height: 100%; width: 0; background: #e8e8e6; transition: width .3s; }
+  #loadtext { color: var(--muted); font-size: 13px; margin-top: 12px; }
+  #start { position: fixed; inset: 0; display: none; place-items: center; background: linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(0,0,0,.65)); z-index: 4; }
+  #start.on { display: grid; }
+  #start .box { align-self: end; margin-bottom: 9vh; text-align: center; padding: 0 16px; }
+  #start h1 { font-size: clamp(34px, 7vw, 64px); font-weight: 200; margin: 0; letter-spacing: 3px; text-shadow: 0 2px 20px rgba(0,0,0,.5); }
+  #start p { color: #d6d8db; margin: 8px 0 22px; text-shadow: 0 1px 6px #000; }
+  #startbtn { font: inherit; font-size: 17px; padding: 12px 34px; border-radius: 99px; border: 1px solid rgba(255,255,255,.4); background: rgba(255,255,255,.12); color: #fff; backdrop-filter: blur(6px); cursor: pointer; }
+  #start .keys { color: #b9bcc0; font-size: 12px; margin-top: 16px; }
+  #touch { position: fixed; inset: 0; display: none; touch-action: none; }
+  #touch.on { display: block; }
+  #stick { position: absolute; display: none; width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); background: rgba(255,255,255,.06); }
+  #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.35); }
+  #touch button { position: absolute; border-radius: 50%; border: 1px solid var(--line); background: var(--glass); color: var(--fg); font: inherit; }
+  #t-use { right: 24px; bottom: 120px; width: 74px; height: 74px; font-size: 15px; opacity: .35; }
+  #t-use.on { opacity: 1; border-color: var(--accent); }
+  #t-run { right: 110px; bottom: 36px; width: 60px; height: 60px; font-size: 13px; }
+  #t-run.active { background: rgba(124,196,255,.35); }
+  #t-phone { left: 18px; bottom: 18px; width: 48px; height: 48px; border-radius: 12px !important; font-size: 20px; }
+  @media (pointer: coarse) { #phonebtn { display: none; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="hud">
+  <div id="dot"></div>
+  <div id="topbar"><span id="clock">--:--</span><span id="money">₪0</span></div>
+  <div id="prompt"></div>
+  <div id="toasts"></div>
+  <div id="hint">לחץ על המסך כדי להמשיך</div>
+  <button id="phonebtn" title="טלפון (Tab)">📱</button>
+</div>
+<div id="touch">
+  <div id="stick"><div id="knob"></div></div>
+  <button id="t-use">פעולה</button>
+  <button id="t-run">ריצה</button>
+  <button id="t-phone">📱</button>
+</div>
+<div id="phone"><div class="notch"></div><button class="x" onclick="document.getElementById('phone').classList.remove('on')">×</button><div id="phonebody"></div></div>
+<div id="menu"></div>
+<div id="fade"><div id="fadetext"></div></div>
+<div id="start"><div class="box">
+  <h1>חיים אמיתיים</h1>
+  <p>דירה ברחוב הזית 12. עבודה, קניות, שינה, חשבונות. החיים.</p>
+  <button id="startbtn">להתחיל</button>
+  <div class="keys">WASD – הליכה · Shift – ריצה · E – פעולה · Tab – טלפון · C – כריעה · Space – קפיצה</div>
+</div></div>
+<div id="loading"><div class="box"><h1>חיים אמיתיים</h1><div class="track"><div id="loadbar"></div></div><div id="loadtext">טוען…</div></div></div>
+<script type="module" src="./main.js?v=1"></script>
+</body>
+</html>
