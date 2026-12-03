@@ -93,7 +93,7 @@ const starGeo = new THREE.BufferGeometry(); const sp = [], R = rnd(4);
 for (let i = 0; i < 2500; i++) { const u = R() * 2 - 1, t = R() * Math.PI * 2, r = Math.sqrt(1 - u * u); if (u < 0.05) continue; sp.push(r * Math.cos(t) * 2500, u * 2500, r * Math.sin(t) * 2500); }
 starGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
 const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
-scene.add(new THREE.Points(starGeo, starMat));
+const stars = new THREE.Points(starGeo, starMat); scene.add(stars);
 const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(30, 24, 16), new THREE.MeshBasicMaterial({ color: 0xf2f0e6, fog: false, transparent: true }));
 scene.add(moonDisc);
 
@@ -197,6 +197,7 @@ async function init() {
 // ---------- sun position (Tel Aviv-ish, spring) ----------
 const LAT = 32.08 * Math.PI / 180, DEC = 12 * Math.PI / 180;
 const sunDir = new THREE.Vector3();
+const skyAnchor = new THREE.Vector3();
 let lastEnvUpdate = -999, nightF = 0, dayF = 1, goldenF = 0;
 function updateSky(force) {
   const hour = life.hour;
@@ -220,7 +221,7 @@ function updateSky(force) {
   const md = new THREE.Vector3(-sunDir.x * 0.8 + 0.2, Math.max(0.25, -sunDir.y), -sunDir.z * 0.8).normalize();
   moon.intensity = 0.18 * nightF;
   moon.position.copy(md).multiplyScalar(100);
-  moonDisc.position.copy(md).multiplyScalar(2400);
+  moonDisc.position.copy(md).multiplyScalar(2400).add(skyAnchor);
   moonDisc.material.opacity = nightF;
   ambientNight.intensity = 0.35 * nightF;
   starMat.opacity = nightF * 0.03;
@@ -468,6 +469,11 @@ function loop(now) {
   sun.position.copy(dummy).addScaledVector(sunDir, 150);
   moon.target.position.copy(dummy);
   clouds.rotation.y += dt * 0.0012;
+  // sky, clouds, stars and moon are centred on the camera (the real city is 6 km from the flat)
+  sky.position.set(camera.position.x, 0, camera.position.z);
+  clouds.position.x = stars.position.x = camera.position.x; clouds.position.z = stars.position.z = camera.position.z;
+  moonDisc.position.x += camera.position.x - skyAnchor.x; moonDisc.position.z += camera.position.z - skyAnchor.z;
+  skyAnchor.set(camera.position.x, 0, camera.position.z);
   // simple eye adaptation: brighter indoors and at night
   const target = (ctx.indoor ? 1.35 : 1.0) * (1 + nightF * 0.45);
   exposure += (target - exposure) * Math.min(1, dt * 1.2);

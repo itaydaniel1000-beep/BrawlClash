@@ -34,6 +34,8 @@ export class RealCity {
     // photogrammetry already has daylight baked in: draw it unlit, dimmed and tinted with the time of day
     tiles.addEventListener('load-model', ({ scene: s }) => s.traverse((o) => {
       if (!o.isMesh) return;
+      // Google's tiles ship without normals; the AO pass needs them or the city renders black
+      if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
       const old = o.material, m = new THREE.MeshBasicMaterial({ map: old.map || null });
       m.onBeforeCompile = (sh) => {
         sh.uniforms.uDay = this.uDay; sh.uniforms.uTint = this.uTint;
