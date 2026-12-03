@@ -11,6 +11,7 @@ const CENTERS = [-160, -80, 0, 80, 160];
 const BLOCK_HALF = 36.5;              // slab half size incl. sidewalk
 const INNER_HALF = 33;                // inside the sidewalk
 export const HOME = { x: 0, z: -14 }; // centre of the home building
+export const MYCAR = { x: -7.5, z: 37.55, ry: 0 }; // the player's parking spot on the street south of home
 
 // ---------- geometry helpers ----------
 export function boxM(w, h, d) { // box with UVs in metres
@@ -650,6 +651,7 @@ export class World {
       }
     }
     this.makeParkedCars();
+    this.makeMyCar();
   }
 
   // low stone garden wall with a hedge behind it around a block; gaps = [{side, at, w}]
@@ -1148,11 +1150,28 @@ export class World {
     const R = rnd(42);
     for (const [x, z, ry] of this.parked) {
       if (Math.abs(x) > 130 || Math.abs(z) > 130) continue;
+      if (Math.hypot(x - MYCAR.x, z - MYCAR.z) < 9) continue; // keep the player's own spot free
       const c = this.makeCar(this.carColor(R), true, this.carType(R));
       c.position.set(x, 0, z); c.rotation.y = ry;
       const along = Math.abs(Math.cos(ry)) > 0.5; // length along x
       if (along) this.box(x - 2.3, z - 0.95, x + 2.3, z + 0.95); else this.box(x - 0.95, z - 2.3, x + 0.95, z + 2.3);
     }
+  }
+
+  // the player's own car: parked by the front path, drivable (main.js runs the physics)
+  makeMyCar() {
+    const g = this.makeCar(0x2c4a6e, true, 'hatch');
+    g.position.set(MYCAR.x, 0, MYCAR.z); g.rotation.y = MYCAR.ry;
+    const M = this.M, my = { g, speed: 0, driving: false };
+    my.head = g.children.find((c) => c.material === M.headOff);
+    my.tail = g.children.find((c) => c.material === M.tailOff);
+    my.setLights = (on, brake) => {
+      if (my.head) my.head.material = on ? M.headlight : M.headOff;
+      if (my.tail) my.tail.material = on || brake ? M.taillight : M.tailOff;
+    };
+    const act = { label: () => 'לנהוג ברכב שלך', run: () => this.onDrive?.() };
+    g.children.forEach((c) => { if (c.isMesh && c.material !== this._shadowMat) { c.userData.action = act; this.interact.push(c); } });
+    this.myCar = my;
   }
 
   buildTraffic() {
@@ -1206,6 +1225,7 @@ export class World {
       };
       check(player.x, player.z, 1.6);
       for (const o of this.cars) if (o !== c) check(o.g.position.x, o.g.position.z, 1.3);
+      if (this.myCar && !this.myCar.driving) check(this.myCar.g.position.x, this.myCar.g.position.z, 1.3);
       const target = block < 6 ? 0 : block < 14 ? c.vmax * (block - 6) / 8 : c.vmax;
       c.v += Math.max(-9 * dt, Math.min(2.2 * dt, target - c.v));
       c.d += c.v * dt;

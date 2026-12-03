@@ -43,6 +43,12 @@ export class Sound {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g).connect(this.master); o.start(t); o.stop(t + dur + 0.05);
   }
+  horn() { // two detuned square waves through a lowpass, like a small car's horn
+    const c = this.ctx; if (!c) return; const t = c.currentTime, g = c.createGain(), f = c.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 2200; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.12, t + 0.02); g.gain.setValueAtTime(0.12, t + 0.38); g.gain.linearRampToValueAtTime(0, t + 0.45);
+    f.connect(g).connect(this.master);
+    for (const hz of [415, 523]) { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = hz; o.connect(f); o.start(t); o.stop(t + 0.5); }
+  }
   step(surface, run) {
     if (!this.ctx) return;
     const v = run ? 1.4 : 1;
@@ -62,6 +68,7 @@ export class Sound {
       case 'tv': this.burst({ freq: 1200, type: 'bandpass', q: 0.3, dur: 2.0, gain: 0.08, attack: 0.2 }); break;
       case 'coin': this.tone([1320, 1760], 0.25, 0.12, 'triangle'); break;
       case 'notify': this.tone([880, 1175], 0.3, 0.1); break;
+      case 'crash': this.burst({ freq: 120, dur: 0.6, gain: 0.9 }); this.burst({ freq: 3000, type: 'bandpass', q: 0.7, dur: 0.4, gain: 0.35 }); for (let i = 0; i < 6; i++) setTimeout(() => this.burst({ freq: 4500, type: 'bandpass', q: 5, dur: 0.05, gain: 0.12 }), 60 + i * 50); break;
       case 'tap': this.tone([1500], 0.04, 0.06); break;
     }
   }

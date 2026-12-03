@@ -8,7 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { makeTextures, loadPhotoTextures, rnd } from './textures.js';
-import { World, HOME, G } from './world.js';
+import { World, HOME, G, MYCAR } from './world.js';
 import { Life } from './life.js';
 import { Sound } from './sound.js';
 
@@ -115,6 +115,8 @@ async function init() {
   life = new Life(ui);
   world.life = life;
   world.onSound = (n) => sound.play(n);
+  world.onDrive = enterCar;
+  restoreCar();
   setLoad(70, 'שמיים, עננים ותאורה…'); await frame();
   clouds = new THREE.Mesh(new THREE.SphereGeometry(2200, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: T.cloud, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false }));
   clouds.material.map.repeat.set(3, 1);
@@ -231,10 +233,11 @@ let locked = false, started = false, phoneOpen = false;
 addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (!started) return;
-  if (e.code === 'KeyE') tryInteract();
+  if (e.code === 'KeyE') { if (drive) exitCar(); else tryInteract(); }
+  if (e.code === 'KeyH' && drive) sound.horn?.();
   if (e.code === 'Tab' || e.code === 'KeyP') { e.preventDefault(); togglePhone(); }
   if (e.code === 'Escape' && $('menu').classList.contains('on')) $('menu').classList.remove('on');
-  if (e.code === 'Space' && player.jumpY <= 0.001) player.vy = 3.4;
+  if (e.code === 'Space' && player.jumpY <= 0.001 && !drive) player.vy = 3.4;
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 const canvas = renderer.domElement;
@@ -249,6 +252,7 @@ document.addEventListener('pointerlockchange', () => { locked = document.pointer
 let sens = 0.0022;
 addEventListener('mousemove', (e) => {
   if (!locked) return;
+  if (drive) { drive.camYaw -= e.movementX * sens; drive.camPitch = Math.max(-0.6, Math.min(0.15, drive.camPitch - e.movementY * sens)); drive.look = t; return; }
   player.yaw -= e.movementX * sens; player.pitch -= e.movementY * sens;
   player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch));
 });
@@ -326,6 +330,7 @@ function renderPhone() {
 const ray = new THREE.Raycaster(); ray.far = 2.4;
 let focus = null;
 function findFocus() {
+  if (drive) { focus = null; const p = $('prompt'); p.textContent = `${isMobile ? '' : 'E · '}לצאת מהרכב`; p.classList.add('on'); $('t-use').classList.add('on'); return; }
   ray.setFromCamera(new THREE.Vector2(0, 0), camera);
   const hits = ray.intersectObjects(world.interact, false);
   focus = hits.length ? hits[0].object.userData.action : null;
@@ -333,7 +338,7 @@ function findFocus() {
   if (focus && !phoneOpen) { p.textContent = `${isMobile ? '' : 'E · '}${focus.label()}`; p.classList.add('on'); $('t-use').classList.add('on'); }
   else { p.classList.remove('on'); $('t-use').classList.remove('on'); }
 }
-function tryInteract() { if (focus && !life.busy) focus.run(); }
+function tryInteract() { if (drive) return exitCar(); if (focus && !life.busy) focus.run(); }
 
 // ---------- movement & collisions ----------
 const RAD = 0.28;
@@ -350,7 +355,7 @@ function collide() {
       }
     }
   }
-  for (const car of world.cars) { // cars are solid too
+  for (const car of drive ? world.cars : [...world.cars, world.myCar]) { // cars are solid too
     const dx = player.x - car.g.position.x, dz = player.z - car.g.position.z;
     const ca = Math.cos(-car.g.rotation.y), sa = Math.sin(-car.g.rotation.y);
     const lx = dx * ca - dz * sa, lz = dx * sa + dz * ca;
@@ -399,6 +404,144 @@ function move(dt) {
   return { running: running && sp > 2, moving: sp > 0.3, indoor };
 }
 
+// ---------- driving your own car ----------
+// Kinematic bicycle model: throttle/brake on W/S, steering on A/D, chase camera that the mouse can orbit.
+let drive = null;
+const CAR_L = 2.05, CAR_W = 0.9, WHEELBASE = 2.5;
+const headLamp = new THREE.SpotLight(0xfff1dc, 0, 45, 0.5, 0.6, 1.6); scene.add(headLamp, headLamp.target);
+function restoreCar() {
+  const c = life.s.car; const my = world.myCar;
+  if (c && isFinite(c.x)) { my.g.position.set(c.x, world.groundAt(c.x, c.z) * 0.6, c.z); my.g.rotation.y = c.ry; }
+}
+function enterCar() {
+  if (life.busy || drive) return;
+  const my = world.myCar;
+  drive = { my, v: 0, steer: 0, dist: 0, camYaw: 0, camPitch: -0.12, overT: 0, finedAt: -1e9, hitT: 0 };
+  my.driving = true; my.setLights(nightF > 0.15, false);
+  player.vx = player.vz = 0;
+  $('speedo').classList.add('on');
+  sound.play('door');
+  ui.toast('W/S – גז ובלם · A/D – היגוי · H – צופר · E – לצאת');
+}
+function exitCar() {
+  const d = drive, my = d.my;
+  if (Math.abs(d.v) > 1.5) return ui.toast('צריך לעצור לפני שיוצאים מהרכב.');
+  const ry = my.g.rotation.y, fx = Math.cos(ry), fz = -Math.sin(ry);
+  // driver door is on the left (local -z); try left, then right, then behind
+  const P = my.g.position;
+  for (const [x, z] of [[P.x + fz * 1.7, P.z - fx * 1.7], [P.x - fz * 1.7, P.z + fx * 1.7], [P.x - fx * 3.2, P.z - fz * 3.2]]) {
+    player.x = x; player.z = z; collide();
+    if (Math.hypot(player.x - x, player.z - z) < 0.05) break;
+  }
+  player.yaw = ry - Math.PI / 2; player.pitch = -0.05; player.y = world.groundAt(player.x, player.z);
+  const cost = Math.round(d.dist / 1000 * 0.9 * 10) / 10;
+  if (cost >= 1) life.pay(-cost, `דלק (${(d.dist / 1000).toFixed(1)} ק״מ)`);
+  life.s.car = { x: my.g.position.x, z: my.g.position.z, ry };
+  my.driving = false; my.speed = 0; my.setLights(false, false);
+  drive = null; $('speedo').classList.remove('on');
+  sound.play('door'); life.save();
+}
+function carHit(x, z, ry) { // push the car's three body circles out of every collider; returns the push vector
+  const fx = Math.cos(ry), fz = -Math.sin(ry); let px = 0, pz = 0;
+  for (const o of [-1.25, 0, 1.25]) {
+    let cx = x + fx * o + px, cz = z + fz * o + pz; const r = CAR_W;
+    for (const c of world.colliders) {
+      if (!c.on || cx < c.x0 - r || cx > c.x1 + r || cz < c.z0 - r || cz > c.z1 + r) continue;
+      const nx = Math.max(c.x0, Math.min(cx, c.x1)), nz = Math.max(c.z0, Math.min(cz, c.z1));
+      const dx = cx - nx, dz = cz - nz, d2 = dx * dx + dz * dz;
+      if (d2 >= r * r) continue;
+      let ox, oz;
+      if (d2 > 1e-8) { const dd = Math.sqrt(d2); ox = dx / dd * (r - dd); oz = dz / dd * (r - dd); }
+      else { const l = cx - c.x0, rr = c.x1 - cx, b = cz - c.z0, t2 = c.z1 - cz, m = Math.min(l, rr, b, t2); ox = m === l ? -(l + r) : m === rr ? rr + r : 0; oz = m === b ? -(b + r) : m === t2 ? t2 + r : 0; }
+      px += ox; pz += oz; cx += ox; cz += oz;
+    }
+    for (const car of world.cars) { // traffic: oriented boxes
+      const dx = cx - car.g.position.x, dz = cz - car.g.position.z;
+      const ca = Math.cos(-car.g.rotation.y), sa = Math.sin(-car.g.rotation.y);
+      const lx = dx * ca - dz * sa, lz = dx * sa + dz * ca;
+      if (Math.abs(lx) < 2.3 + r * 0.8 && Math.abs(lz) < 0.95 + r * 0.8) {
+        const qx = 2.3 + r * 0.8 - Math.abs(lx), qz = 0.95 + r * 0.8 - Math.abs(lz);
+        let ox = 0, oz = 0; if (qx < qz) ox = Math.sign(lx) * qx; else oz = Math.sign(lz) * qz;
+        const wx = ox * ca + oz * sa, wz = -ox * sa + oz * ca; px += wx; pz += wz; cx += wx; cz += wz;
+      }
+    }
+  }
+  return [px, pz];
+}
+function driveStep(dt) {
+  const d = drive, my = d.my, g = my.g;
+  let thr = 0, st = 0;
+  if (!phoneOpen && !$('menu').classList.contains('on')) {
+    if (keys.KeyW || keys.ArrowUp) thr += 1; if (keys.KeyS || keys.ArrowDown) thr -= 1;
+    if (keys.KeyA || keys.ArrowLeft) st += 1; if (keys.KeyD || keys.ArrowRight) st -= 1;
+    thr -= stick.dy; st -= stick.dx;
+  }
+  thr = Math.max(-1, Math.min(1, thr)); st = Math.max(-1, Math.min(1, st));
+  const kerb = world.inBlock(g.position.x, g.position.z);
+  const vmax = kerb ? 4 : 19.5, vrev = 4.5;
+  let braking = false;
+  if (thr > 0) d.v += (d.v < 0 ? 9 : 3.6 * (1 - Math.max(0, d.v) / vmax)) * thr * dt;
+  else if (thr < 0) { if (d.v > 0.2) { d.v -= 9 * dt; braking = true; } else d.v = Math.max(-vrev, d.v - 2.5 * dt); }
+  else d.v -= Math.sign(d.v) * Math.min(Math.abs(d.v), (0.6 + Math.abs(d.v) * 0.05) * dt);
+  if (keys.Space) { d.v -= Math.sign(d.v) * Math.min(Math.abs(d.v), 11 * dt); braking = Math.abs(d.v) > 0.1; }
+  if (kerb && d.v > vmax) d.v -= Math.min(d.v - vmax, 10 * dt);
+  const maxSteer = 0.5 / (1 + Math.abs(d.v) * 0.1);
+  d.steer += (st * maxSteer - d.steer) * Math.min(1, dt * 5);
+  let ry = g.rotation.y + d.v / WHEELBASE * Math.tan(d.steer) * dt;
+  const fx = Math.cos(ry), fz = -Math.sin(ry);
+  let x = g.position.x + fx * d.v * dt, z = g.position.z + fz * d.v * dt;
+  const [px, pz] = carHit(x, z, ry);
+  const pl = Math.hypot(px, pz);
+  if (pl > 0.001) {
+    x += px; z += pz;
+    const into = -(px * fx + pz * fz) / pl * Math.sign(d.v || 1); // >0 when the push opposes our motion
+    if (into > 0.3) {
+      const imp = Math.abs(d.v);
+      if (imp > 4 && d.hitT <= 0) {
+        sound.play('crash'); d.hitT = 1;
+        if (imp > 7) { const cost = Math.round(imp * 45); life.pay(-cost, 'פחחות אחרי תאונה'); ui.toast(`בום! תיקון הרכב עלה ₪${cost}`); life.s.fun = Math.max(0, life.s.fun - 8); }
+      }
+      d.v *= -0.15;
+    } else d.v *= 1 - Math.min(1, dt * 3); // scraping along a wall
+  }
+  d.hitT -= dt;
+  d.dist += Math.hypot(x - g.position.x, z - g.position.z);
+  const gy = world.groundAt(x, z) * 0.6; // tyres climb the kerb
+  g.position.set(x, g.position.y + (gy - g.position.y) * Math.min(1, dt * 10), z); g.rotation.y = ry;
+  g.rotation.z += ((thr > 0 && d.v >= 0 ? 0.008 : braking ? -0.014 : 0) - g.rotation.z) * Math.min(1, dt * 6); // pitch under load
+  my.speed = Math.abs(d.v);
+  my.setLights(nightF > 0.15, braking);
+  // the player rides along (shadows, lamps, traffic awareness all key off player.x/z)
+  player.x = x; player.z = z; player.y = g.position.y;
+  // speeding: a speed camera snaps you above 70 km/h after a couple of seconds
+  const kmh = Math.abs(d.v) * 3.6;
+  d.overT = kmh > 70 ? d.overT + dt : 0;
+  if (d.overT > 2.5 && t - d.finedAt > 90) { d.finedAt = t; life.pay(-250, 'דו״ח מהירות (מצלמה)'); life.msg('משטרת ישראל', `נקלטת במצלמת מהירות: ${Math.round(kmh)} קמ״ש באזור 50. קנס: ₪250.`); }
+  $('speedo').innerHTML = `${Math.round(kmh)}<small>קמ״ש</small>`;
+  $('speedo').classList.toggle('fast', kmh > 55);
+  // headlight beam at night
+  headLamp.intensity = nightF > 0.15 ? 60 * nightF : 0;
+  headLamp.position.set(x + fx * 2.2, g.position.y + 0.7, z + fz * 2.2);
+  headLamp.target.position.set(x + fx * 14, 0, z + fz * 14);
+  // chase camera: drifts back behind the car; mouse orbits it
+  if (!d.look || t - d.look > 1.6) d.camYaw *= 1 - Math.min(1, dt * 1.5);
+  const back = d.v < -0.5 ? -1 : 1;
+  const cy = ry + d.camYaw + (back < 0 ? Math.PI : 0);
+  const dist = 7.2 + Math.abs(d.v) * 0.1, h = 2.6 + Math.sin(-d.camPitch) * 4;
+  const want = new THREE.Vector3(x - Math.cos(cy) * dist, g.position.y + h, z + Math.sin(cy) * dist);
+  // keep the camera out of walls: pull it in while the line from the car hits a collider
+  for (let k = 0; k < 6; k++) {
+    let blocked = false;
+    for (const c of world.colliders) if (c.on && want.x > c.x0 && want.x < c.x1 && want.z > c.z0 && want.z < c.z1) { blocked = true; break; }
+    if (!blocked) break;
+    want.x = x + (want.x - x) * 0.7; want.z = z + (want.z - z) * 0.7; want.y += 0.3;
+  }
+  if (!d.camInit) { camera.position.copy(want); d.camInit = true; }
+  camera.position.lerp(want, Math.min(1, dt * 6));
+  camera.lookAt(x + fx * 2 * back, g.position.y + 1.1, z + fz * 2 * back);
+  return { running: false, moving: false, indoor: false, driving: true };
+}
+
 // ---------- street-light pool & indoor lights ----------
 const lampPool = Array.from({ length: isMobile ? 4 : 8 }, () => { const l = new THREE.PointLight(0xffc98a, 0, 15, 2.0); scene.add(l); return l; });
 function updateLights(indoor) {
@@ -420,7 +563,7 @@ const dummy = new THREE.Vector3();
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
-  const ctx = started ? move(dt) : (() => { // idle orbit on the title screen
+  const ctx = started ? (drive ? driveStep(dt) : move(dt)) : (() => { // idle orbit on the title screen
     camera.position.set(HOME.x - 4 + Math.sin(t * 0.05) * 2, G + 1.66, HOME.z + 26); camera.lookAt(HOME.x - 4, G + 4, HOME.z); return { indoor: false };
   })();
   if (started) life.tick(dt, ctx);
@@ -439,7 +582,7 @@ function loop(now) {
   exposure += (target - exposure) * Math.min(1, dt * 1.2);
   renderer.toneMappingExposure = exposure;
   grade.uniforms.uTime.value = t;
-  if (started) { findFocus(); sound.update(dt, { indoor: ctx.indoor, night: nightF, cars: world.cars, player, tv: world.tvOn }); }
+  if (started) { findFocus(); sound.update(dt, { indoor: ctx.indoor, night: nightF, cars: drive ? [...world.cars, world.myCar] : world.cars, player, tv: world.tvOn }); }
   $('clock').textContent = `${life.clock()} · ${life.dayName()}`;
   $('money').textContent = `₪${Math.round(life.s.money).toLocaleString('he-IL')}`;
   if (phoneOpen && Math.floor(t * 2) !== Math.floor((t - dt) * 2)) renderPhone();
@@ -453,6 +596,6 @@ addEventListener('resize', () => {
 });
 
 // debug hooks for automated screenshots
-window.__rl = { player, get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick() };
+window.__rl = { player, get drive() { return drive; }, enterCar: () => enterCar(), exitCar: () => exitCar(), keys, driveStep: (dt) => drive && driveStep(dt), get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick() };
 
 init().catch((e) => { $('loadtext').textContent = 'שגיאה: ' + e.message; console.error(e); });
