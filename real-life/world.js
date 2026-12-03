@@ -1166,7 +1166,7 @@ export class World {
     const pick = (a) => a[Math.floor(R() * a.length)];
     const female = R() < 0.5;
     const C = (h) => new THREE.Color(h);
-    const skin = C(pick([0xe8c4a8, 0xd6a988, 0xb58060, 0x8a5a3c, 0xf1d2bc, 0xc89878]));
+    const skin = C(pick([0xe8c4a8, 0xd6a988, 0xb58060, 0x8a5a3c, 0xf1d2bc, 0xc89878])).multiplyScalar(0.84); // real skin albedo is well below paper white
     const shirt = C(pick([0xffffff, 0xf2f0ea, 0x2a3d5c, 0x222222, 0x8d2b2b, 0x6b7f5a, 0xc9b59a, 0x5a6b7a, 0xd8a24a, 0x9fb7c9, 0x7a4a6a]));
     const pants = C(pick([0x1f2a3a, 0x2b2b2b, 0x6a5a48, 0x3b4b63, 0xbdb5a5, 0x4f6b8a, 0x2f3b2c]));
     const shoeC = C(pick([0x1b1b1b, 0xf0f0f0, 0x5a4030, 0x2a3d5c]));
@@ -1233,7 +1233,7 @@ export class World {
       tube([
         [1.49, s * ax * 0.95, 0.06, 0.062, sh, u, 'chest', 0.35], [1.4, s * ax, 0.058, 0.058, sh, u, u, 0], [1.31, s * (ax + 0.005), 0.05, 0.052, shortSleeve ? sh : sl, u, u, 0],
         [1.29, s * (ax + 0.006), 0.044, 0.046, sl, u, u, 0], [1.18, s * (ax + 0.02), 0.039, 0.041, sl, u, f, 0.5], [1.06, s * (ax + 0.025), 0.039, 0.041, sl, f, f, 0],
-        [0.95, s * (ax + 0.03), 0.028, 0.032, sk, f, h, 0.4], [0.88, s * (ax + 0.031), 0.022, 0.045, sk, h, h, 0], [0.8, s * (ax + 0.032), 0.015, 0.03, sk, h, h, 0],
+        [0.95, s * (ax + 0.03), 0.028, 0.032, sk, f, h, 0.4], [0.89, s * (ax + 0.031), 0.021, 0.042, sk, h, h, 0], [0.84, s * (ax + 0.032), 0.019, 0.044, sk, h, h, 0], [0.79, s * (ax + 0.033), 0.015, 0.036, sk, h, h, 0], [0.765, s * (ax + 0.033), 0.009, 0.022, sk, h, h, 0],
       ], false, true);
     }
     const geo = new THREE.BufferGeometry();
@@ -1251,7 +1251,7 @@ export class World {
     { const hgt = (female ? 0.92 : 0.98) + R() * 0.1, build = 0.9 + R() * 0.28; g.scale.set(hgt * build, hgt, hgt * (0.95 + (build - 0.9) * 0.8)); }
     // head details, rigid on the head bone (head bone sits at y 1.62)
     const m = (c, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
-    const mSkin = m(skin.getHex(), 0.55), mHair = m(hairC, 0.65);
+    const mSkin = m(skin.getHex(), 0.55), mHair = m(hairC, 0.6); mHair.map = this.T.hair.map; mHair.normalMap = this.T.hair.normalMap; mHair.roughnessMap = this.T.hair.roughnessMap; mHair.roughness = 1;
     const hp = (geo2, mat, x, y, z) => { const p = new THREE.Mesh(geo2, mat); p.position.set(x, y - 1.62, z); p.castShadow = true; bones.head.add(p); return p; };
     // head: an egg with a narrower jaw and chin, its face painted on (eyes, brows, lips, shading)
     this._headGeo ||= (() => {
@@ -1297,6 +1297,9 @@ export class World {
     this._shoeGeo ||= new RoundedBoxGeometry(0.1, 0.075, 0.255, 2, 0.032);
     const mShoe = m(shoeC.getHex(), 0.5);
     for (const f of [bones.ftL, bones.ftR]) { const sh2 = new THREE.Mesh(this._shoeGeo, mShoe); sh2.position.set(0, -0.032, 0.05); sh2.castShadow = true; f.add(sh2); }
+    // thumbs: a small capsule on the inner front edge of each hand
+    this._thumbGeo ||= new THREE.CapsuleGeometry(0.0105, 0.032, 3, 6);
+    for (const [hb, sx] of [[bones.handL, 1], [bones.handR, -1]]) { const th = new THREE.Mesh(this._thumbGeo, mSkin); th.position.set(sx * 0.008, -0.055, 0.034); th.rotation.set(-0.35, 0, sx * 0.25); hb.add(th); }
     bones.foreR.userData.phone = phone;
     this.scene.add(g);
     return { g, hips: bones.hips, spine: bones.spine, armL: bones.upL, armR: bones.upR, foreL: bones.foreL, foreR: bones.foreR, legL: bones.thL, legR: bones.thR, shinL: bones.shL, shinR: bones.shR, footL: bones.ftL, footR: bones.ftR };

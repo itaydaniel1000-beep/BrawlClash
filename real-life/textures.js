@@ -240,6 +240,11 @@ export function makeTextures(Q) {
     const n = fbm(u, v, 6, 4, 51);
     o[0] = o[1] = o[2] = 1; o[3] = crease * 0.55 + n * 0.45; o[4] = 0.9;
   }, { normalStrength: 2.5 });
+  // Hair: fine strands running along v, grouped into locks (normal + roughness only; colour comes from the material)
+  T.hair = build(256, (u, v, o) => {
+    const lock = fbm(u, v * 0.15, 8, 3, 61), strand = hash(Math.floor(u * 256), 0, 62);
+    o[0] = o[1] = o[2] = 0.85 + strand * 0.15; o[3] = lock * 0.6 + strand * 0.4; o[4] = 0.45 + strand * 0.25;
+  }, { normalStrength: 3 });
   T.windows = [0, 1, 2, 3].map(makeWindowTexture);
   T.hedge = makeHedgeTexture();
   T.leaves = makeLeafTexture(Q, 'broad');
