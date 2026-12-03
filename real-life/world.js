@@ -81,6 +81,7 @@ export class World {
     this.buildGrocery();
     this.buildPark();
     this.makeTrees();
+    this.streetProps();
     this.flushInstances();
     this.buildTraffic();
     this.buildPeople();
@@ -551,6 +552,89 @@ export class World {
       cards.forEach(([x, y, z], i) => { e.set((this.R() - 0.5) * 2, this.R() * 6.28, (this.R() - 0.5) * 2); q.setFromEuler(e); mtx.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(i, mtx); im.setColorAt(i, col.setHSL(0.24, 0.3, 0.6 + this.R() * 0.3)); });
       im.receiveShadow = true; im.castShadow = false; this.scene.add(im); this.noAO.push(im);
     }
+  }
+
+  // Street life: bins, garbage bags, scooters, cats, street-name signs, a bus stop, litter and gum stains.
+  streetProps() {
+    const M = this.M, R = rnd(404);
+    const mm = (c, r = 0.6, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+    const near = [[0, 0], [80, 0], [0, 80], [-80, 0], [0, -80], [80, 80], [-80, 80], [80, -80], [-80, -80]];
+    const bins = [], binPoles = [], bags = [], scootDeck = [], scootMetal = [], scootWheel = [], litter = [], gum = [];
+    const sidewalkPoint = (bx, bz, side, p, off) => side === 0 ? [bx + p, bz + off] : side === 1 ? [bx + p, bz - off] : side === 2 ? [bx + off, bz + p] : [bx - off, bz + p];
+    for (const [bx, bz] of near) {
+      for (let side = 0; side < 4; side++) {
+        // a bin on a pole per side
+        const [x, z] = sidewalkPoint(bx, bz, side, -20 + R() * 40, BLOCK_HALF - 0.6);
+        binPoles.push(at(cylM(0.03, 0.03, 0.9, 6), x, G + 0.45, z));
+        bins.push(at(cylM(0.22, 0.19, 0.55, 14), x, G + 0.75, z));
+        this.box(x - 0.25, z - 0.25, x + 0.25, z + 0.25);
+        // scooters / bikes parked on the sidewalk
+        if (R() < 0.6) {
+          const [sx, sz] = sidewalkPoint(bx, bz, side, -25 + R() * 50, BLOCK_HALF - 2.6);
+          const ry = side < 2 ? R() * 0.6 - 0.3 : Math.PI / 2 + R() * 0.6 - 0.3;
+          const rot = new THREE.Matrix4().makeRotationY(ry), tr = new THREE.Matrix4().makeTranslation(sx, G, sz);
+          const T = (g) => g.applyMatrix4(rot).applyMatrix4(tr);
+          scootDeck.push(T(boxM(0.85, 0.05, 0.16).translate(0, 0.12, 0)));
+          scootMetal.push(T(cylM(0.018, 0.018, 1.05, 6).rotateZ(-0.25).translate(0.48, 0.6, 0)), T(cylM(0.015, 0.015, 0.45, 6).rotateX(Math.PI / 2).translate(0.6, 1.1, 0)));
+          for (const wx of [-0.38, 0.42]) scootWheel.push(T(cylM(0.1, 0.1, 0.04, 14).rotateX(Math.PI / 2).translate(wx, 0.1, 0)));
+        }
+        // litter and gum stains
+        for (let k = 0; k < 25; k++) { const [lx, lz] = sidewalkPoint(bx, bz, side, (R() * 2 - 1) * 34, BLOCK_HALF - R() * 3.4); gum.push(at(new THREE.CircleGeometry(0.02 + R() * 0.03, 6).rotateX(-Math.PI / 2), lx, G + 0.004, lz)); }
+        for (let k = 0; k < 5; k++) { const [lx, lz] = sidewalkPoint(bx, bz, side, (R() * 2 - 1) * 34, BLOCK_HALF - R() * 3.4); litter.push(at(planeM(0.06 + R() * 0.08, 0.05 + R() * 0.06).rotateY(R() * 6), lx, G + 0.006, lz)); }
+      }
+      // garbage bags next to the dumpster
+      for (let k = 0; k < 4; k++) { const g = new THREE.SphereGeometry(0.28, 10, 8); g.scale(1, 0.75 + R() * 0.3, 0.9); bags.push(at(g, bx + 24 + (R() - 0.5) * 2.4, G + 0.22, bz + 3 + R() * 0.6)); }
+    }
+    const put = (list, mat, cast = true) => list.length && this.mesh(merge(list), mat, { cast });
+    put(binPoles, M.darkMetal); put(bins, mm(0x5f6b5a, 0.5, 0.4));
+    put(bags, mm(0x0e0e0e, 0.25)); put(scootDeck, mm(0x1b1b1b, 0.5)); put(scootMetal, mm(0x9aa0a6, 0.3, 0.8)); put(scootWheel, M.rubber);
+    put(gum, mm(0x3a3835, 0.9), false); put(litter, mm(0xe8e4da, 0.9), false);
+    // street-name signs at the corners near home
+    const names = ['רחוב הזית', 'רחוב הדקל', 'שדרות הגפן', 'רחוב התאנה', 'רחוב הרימון'];
+    const signs = [];
+    [[-40, -40], [40, -40], [40, 40], [-40, 40], [120, 40], [40, 120]].forEach(([cx, cz], i) => {
+      const x = cx + 4.2, z = cz + 4.2;
+      signs.push(at(cylM(0.035, 0.035, 2.6, 8), x, G + 1.3, z));
+      const t = new THREE.CanvasTexture((() => { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 128); g.strokeStyle = '#1f3f8a'; g.lineWidth = 10; g.strokeRect(8, 8, 496, 112); g.fillStyle = '#1f3f8a'; g.font = 'bold 64px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; g.fillText(names[i % names.length], 256, 66); return cv; })());
+      t.colorSpace = THREE.SRGBColorSpace;
+      const sm = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 });
+      const sg = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.2, 0.02), [M.alu, M.alu, M.alu, M.alu, sm, sm]);
+      sg.position.set(x, G + 2.5, z); sg.rotation.y = i % 2 ? Math.PI / 4 : -Math.PI / 4; sg.castShadow = true; this.scene.add(sg);
+      this.box(x - 0.1, z - 0.1, x + 0.1, z + 0.1);
+    });
+    put(signs, M.darkMetal);
+    // bus stop on the home street
+    const bs = new THREE.Group(); bs.position.set(10, G, 35.3); this.scene.add(bs);
+    this.mesh(merge([at(boxM(3.2, 0.06, 1.4), 0, 2.4, 0), at(cylM(0.04, 0.04, 2.4, 8), -1.5, 1.2, -0.6), at(cylM(0.04, 0.04, 2.4, 8), 1.5, 1.2, -0.6)]), M.darkMetal, { parent: bs });
+    this.mesh(at(new THREE.PlaneGeometry(3.0, 1.9), 0, 1.3, -0.62), M.glass, { parent: bs, cast: false });
+    this.mesh(merge([at(boxM(2.4, 0.05, 0.4), 0, 0.48, -0.35), at(boxM(0.05, 0.45, 0.05), -1.0, 0.24, -0.35), at(boxM(0.05, 0.45, 0.05), 1.0, 0.24, -0.35)]), M.alu, { parent: bs });
+    this.box(8.4, 34.5, 11.6, 34.8);
+    // cats: a few sit or wander near the dumpsters and walls
+    const catMat = [mm(0xd18c4a, 0.9), mm(0x2a2522, 0.9), mm(0xd8d2c8, 0.9), mm(0x7a6e62, 0.9)];
+    this.cats = [];
+    for (let i = 0; i < 7; i++) {
+      const [bx, bz] = near[i % near.length], g = new THREE.Group(), m = catMat[i % 4];
+      const part = (geo, x, y, z) => { const p = new THREE.Mesh(geo, m); p.position.set(x, y, z); p.castShadow = true; g.add(p); return p; };
+      part(new THREE.CapsuleGeometry(0.08, 0.25, 4, 8), 0, 0.17, 0).rotation.x = Math.PI / 2;
+      part(new THREE.SphereGeometry(0.07, 10, 8), 0, 0.27, 0.2);
+      for (const ex of [-0.035, 0.035]) part(new THREE.ConeGeometry(0.025, 0.05, 4), ex, 0.34, 0.2);
+      const tail = part(new THREE.CapsuleGeometry(0.015, 0.25, 3, 6), 0, 0.25, -0.22); tail.rotation.x = -0.7;
+      for (const [lx, lz] of [[-0.04, 0.12], [0.04, 0.12], [-0.04, -0.1], [0.04, -0.1]]) part(new THREE.CylinderGeometry(0.015, 0.015, 0.12, 5), lx, 0.06, lz);
+      const x0 = bx + 22 + R() * 4, z0 = bz + 1 + R() * 4;
+      g.position.set(x0, G, z0); g.rotation.y = R() * 6.28; this.scene.add(g);
+      this.cats.push({ g, tail, home: [x0, z0], t: R() * 10, target: null });
+    }
+    this.updaters.push((dt, t) => {
+      for (const c of this.cats) {
+        c.tail.rotation.z = Math.sin(t * 2 + c.t) * 0.4;
+        c.t -= dt;
+        if (c.t < 0) { c.t = 4 + Math.random() * 8; c.target = Math.random() < 0.5 ? [c.home[0] + (Math.random() - 0.5) * 6, c.home[1] + (Math.random() - 0.5) * 6] : null; }
+        if (c.target) {
+          const dx = c.target[0] - c.g.position.x, dz = c.target[1] - c.g.position.z, d = Math.hypot(dx, dz);
+          if (d > 0.1) { c.g.position.x += dx / d * 0.5 * dt; c.g.position.z += dz / d * 0.5 * dt; c.g.rotation.y = Math.atan2(dx, dz); } else c.target = null;
+        }
+      }
+    });
   }
 
   dumpster(x, z) {

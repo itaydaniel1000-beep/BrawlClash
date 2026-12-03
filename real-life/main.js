@@ -16,8 +16,8 @@ const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad
 const params = new URLSearchParams(location.search);
 let qualityName = params.get('q') || (() => { try { return localStorage.getItem('real-life-q'); } catch { return null; } })() || (isMobile ? 'low' : 'high');
 const QUALITY = {
-  low: { texSize: 512, grass: 9000, shadow: 2048, ao: false, ratio: 1, cars: 8, people: 10, msaa: 0 },
-  high: { texSize: 512, grass: 32000, shadow: 4096, ao: true, ratio: Math.min(devicePixelRatio, 1.5), cars: 16, people: 22, msaa: 4 },
+  low: { texSize: 512, grass: 9000, shadow: 2048, ao: false, ratio: 1, cars: 8, people: 14, msaa: 0 },
+  high: { texSize: 512, grass: 32000, shadow: 4096, ao: true, ratio: Math.min(devicePixelRatio, 1.5), cars: 16, people: 40, msaa: 4 },
 };
 const Q = QUALITY[qualityName] || QUALITY.high;
 
@@ -130,10 +130,10 @@ async function init() {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: 0.32 }, uGrain: { value: 0.035 }, uRes: { value: new THREE.Vector2(innerWidth, innerHeight) } },
+    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uWarm: { value: 0 }, uVig: { value: 0.32 }, uGrain: { value: 0.035 }, uRes: { value: new THREE.Vector2(innerWidth, innerHeight) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: `
-      uniform sampler2D tDiffuse; uniform float uTime, uVig, uGrain; uniform vec2 uRes; varying vec2 vUv;
+      uniform sampler2D tDiffuse; uniform float uTime, uVig, uGrain, uWarm; uniform vec2 uRes; varying vec2 vUv;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
       void main(){
         vec2 d = vUv - 0.5;
@@ -144,6 +144,7 @@ async function init() {
         c.b = texture2D(tDiffuse, vUv - d * ca * 1.0).b;
         float v = smoothstep(0.85, 0.25, length(d * vec2(1.0, 0.85)));
         c *= mix(1.0 - uVig, 1.0, v);
+        c *= mix(vec3(1.0), vec3(1.14, 0.98, 0.8), uWarm);
         // subtle warm/cool split tone + contrast
         float l = dot(c, vec3(0.299,0.587,0.114));
         c = mix(c, c * vec3(1.02, 1.0, 0.97), smoothstep(0.4, 1.0, l));
@@ -182,8 +183,8 @@ function updateSky(force) {
   const golden = THREE.MathUtils.smoothstep(elev, -2, 6) * (1 - THREE.MathUtils.smoothstep(elev, 6, 22));
   skyU.turbidity.value = 4.5 + golden * 5.5; skyU.rayleigh.value = 1.4 + golden * 1.2;
   // sun light
-  sun.intensity = 3.4 * THREE.MathUtils.smoothstep(elev, -1, 10);
-  sun.color.setRGB(1, 0.95 - golden * 0.38, 0.88 - golden * 0.62);
+  sun.intensity = 3.4 * THREE.MathUtils.smoothstep(elev, -2, 4);
+  sun.color.setRGB(1, 0.95 - golden * 0.45, 0.88 - golden * 0.7);
   sun.visible = elev > -1;
   // moon opposite-ish
   const md = new THREE.Vector3(-sunDir.x * 0.8 + 0.2, Math.max(0.25, -sunDir.y), -sunDir.z * 0.8).normalize();
@@ -193,6 +194,7 @@ function updateSky(force) {
   moonDisc.material.opacity = nightF;
   ambientNight.intensity = 0.35 * nightF;
   starMat.opacity = nightF * 0.03;
+  if (grade) grade.uniforms.uWarm.value = golden * 0.85;
   // fog / haze colour follows the horizon
   const fogDay = new THREE.Color(0xbfcbd6), fogGold = new THREE.Color(0xd9a77c), fogNight = new THREE.Color(0x1d1813);
   const fc = fogDay.clone().lerp(fogGold, golden * 0.7).lerp(fogNight, nightF);
@@ -385,12 +387,12 @@ const lampPool = Array.from({ length: isMobile ? 4 : 8 }, () => { const l = new 
 function updateLights(indoor) {
   if (nightF > 0.02) {
     const near = world.lampSpots.map((p) => [p, (p.x - player.x) ** 2 + (p.z - player.z) ** 2]).sort((a, b) => a[1] - b[1]);
-    lampPool.forEach((l, i) => { if (near[i]) { l.position.copy(near[i][0]); l.intensity = 160 * nightF; } });
+    lampPool.forEach((l, i) => { if (near[i]) { l.position.copy(near[i][0]); l.intensity = 520 * nightF; } });
   } else lampPool.forEach((l) => (l.intensity = 0));
   const homeIn = inside(world.homeBounds);
   const want = homeIn ? (dayF > 0.6 ? 1.2 : 6) : nightF > 0.5 ? 3 : 0;
   world.indoorLights.forEach((l) => { const w = l.userData.fill ? want * 0.12 : want; l.intensity += (w - l.intensity) * 0.08; });
-  world.ceilLampMat.emissiveIntensity = world.indoorLights[0].intensity * 0.5;
+  world.ceilLampMat.emissiveIntensity = world.indoorLights[0].intensity * 0.12;
   world.bedLampMat.emissiveIntensity = nightF * (homeIn ? 1.5 : 0.8);
   world.pcMat.emissive.setHex(homeIn ? 0x2d4a6a : 0x000000); world.pcMat.emissiveIntensity = homeIn ? 1.2 : 0;
 }
