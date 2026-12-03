@@ -241,13 +241,13 @@ export function makeTextures(Q) {
 }
 
 function makeLeafTexture(Q, kind) {
-  const S = 512;
+  const S = kind === 'broad' ? 1024 : 512;
   const cv = document.createElement('canvas'); cv.width = cv.height = S;
   const g = cv.getContext('2d');
   const R = rnd(kind === 'broad' ? 77 : 88);
   if (kind === 'broad') {
     // a cluster of small leaves on twigs
-    g.strokeStyle = '#4a3a25'; g.lineWidth = 4;
+    g.strokeStyle = '#4a3a25'; g.lineWidth = 8;
     g.beginPath(); g.moveTo(S / 2, S); g.lineTo(S / 2, S * 0.2); g.stroke();
     // a few dark masses underneath give the cluster volume
     for (let k = 0; k < 6; k++) {
@@ -256,17 +256,17 @@ function makeLeafTexture(Q, kind) {
       gr.addColorStop(0, 'rgba(22,38,14,0.95)'); gr.addColorStop(0.75, 'rgba(28,46,18,0.9)'); gr.addColorStop(1, 'rgba(28,46,18,0)');
       g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, 7); g.fill();
     }
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 300; i++) {
       const rr2 = Math.sqrt(R()) * 0.42, aa = R() * 6.283;
       const cx = S * (0.5 + Math.cos(aa) * rr2), cy = S * (0.5 + Math.sin(aa) * rr2);
-      const ang = R() * Math.PI * 2, len = 18 + R() * 16, w = len * 0.42;
+      const ang = R() * Math.PI * 2, len = 54 + R() * 40, w = len * 0.4;
       const edge = rr2 / 0.42;
       const hue = 80 + R() * 30, light = 14 + R() * 12 + edge * 16, sat = 30 + R() * 25;
       g.save(); g.translate(cx, cy); g.rotate(ang);
       g.fillStyle = `hsl(${hue},${sat}%,${light}%)`;
       g.beginPath(); g.moveTo(0, 0);
       g.quadraticCurveTo(w, len * 0.4, 0, len); g.quadraticCurveTo(-w, len * 0.4, 0, 0); g.fill();
-      g.strokeStyle = `hsla(${hue},30%,${light + 15}%,0.5)`; g.lineWidth = 1;
+      g.strokeStyle = `hsla(${hue},30%,${light + 15}%,0.5)`; g.lineWidth = 2;
       g.beginPath(); g.moveTo(0, 2); g.lineTo(0, len - 3); g.stroke();
       g.restore();
     }
@@ -287,7 +287,19 @@ function makeLeafTexture(Q, kind) {
       }
     }
   }
-  const t = new THREE.CanvasTexture(cv);
+  // Un-premultiplied copy whose transparent texels carry foliage colour, so filtering and
+  // mipmaps never bleed dark fringes into the leaf edges.
+  const src = g.getImageData(0, 0, S, S).data, data = new Uint8Array(S * S * 4);
+  let ar = 0, ag = 0, ab = 0, an = 0;
+  for (let i = 0; i < S * S * 4; i += 4) if (src[i + 3] > 200) { ar += src[i]; ag += src[i + 1]; ab += src[i + 2]; an++; }
+  ar /= an; ag /= an; ab /= an;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = (y * S + x) * 4, o = ((S - 1 - y) * S + x) * 4, a = src[i + 3], k = a / 255;
+    data[o] = a ? src[i] * k + ar * (1 - k) : ar; data[o + 1] = a ? src[i + 1] * k + ag * (1 - k) : ag; data[o + 2] = a ? src[i + 2] * k + ab * (1 - k) : ab; data[o + 3] = a;
+  }
+  const t = new THREE.DataTexture(data, S, S);
+  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;

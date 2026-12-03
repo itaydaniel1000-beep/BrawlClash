@@ -193,9 +193,11 @@ export class World {
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);')
         // keep canopies full at a distance (mip alpha scaling) and give edges anti-aliased, crisp coverage
         .replace('#include <map_fragment>', `#include <map_fragment>
+          vec3 gfn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+          diffuseColor.a *= smoothstep(0.06, 0.32, abs(dot(gfn, normalize(vViewPosition)))); // hide edge-on cards
           float mipL = max(0.0, log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * 512.0));
           diffuseColor.a *= 1.0 + mipL * 0.32;
-          diffuseColor.a = clamp((diffuseColor.a - 0.45) / max(fwidth(diffuseColor.a), 0.0001) + 0.5, 0.0, 1.0);`);
+          diffuseColor.a = clamp((diffuseColor.a - 0.45) / max(fwidth(diffuseColor.a) * 1.8, 0.0001) + 0.5, 0.0, 1.0);`);
       sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         float hgt = max(position.y, 0.0);
