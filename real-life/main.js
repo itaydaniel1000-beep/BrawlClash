@@ -10,7 +10,7 @@ import { makeTextures, rnd } from './textures.js';
 import { World, HOME, G } from './world.js';
 import { Life } from './life.js';
 import { Sound } from './sound.js';
-import { GOOGLE_MAPS_KEY, CITY } from './config.js';
+import { GOOGLE_MAPS_KEY, CESIUM_ION_TOKEN, CITY } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -102,7 +102,7 @@ let world, life, clouds, composer, gtao, bloom, grade;
 // ---------- real city (Google Photorealistic 3D Tiles) ----------
 let city = null, inCity = false, cityBusy = false;
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { return null; } return null; };
-const cityKey = () => params.get('gkey') || ls('real-life-gkey') || GOOGLE_MAPS_KEY;
+const cityKey = () => params.get('gkey') || ls('real-life-gkey') || GOOGLE_MAPS_KEY || CESIUM_ION_TOKEN;
 const cityOn = () => ls('real-life-city') !== 'off';
 async function goCity() {
   if (!city || cityBusy) return; cityBusy = true;
@@ -327,7 +327,7 @@ function renderPhone() {
     <div class="card msgs"><div class="lbl">הודעות</div>${s.msgs.slice(0, 6).map((m) => `<div class="m"><b>${esc(m.from)}</b> <small>${esc(m.t)}</small><br>${esc(m.text)}</div>`).join('')}</div>
     ${city ? `<div class="card"><div class="lbl">${CITY.name} האמיתית</div>${inCity ? '<button id="gohome" class="pbtn">🏠 לחזור הביתה</button>' : '<div class="sub">יוצאים מדלת הדירה כדי להגיע לרחוב</div>'}<button id="deliv" class="pbtn">🛒 משלוח מהמכולת</button></div>` : ''}
     <div class="card set"><div class="lbl">הגדרות</div>
-      <label>מפתח Google Maps (עיר אמיתית) <input id="gk" type="password" placeholder="AIza…" value="${ls('real-life-gkey') ? '••••' : ''}" style="width:110px"></label>
+      <label>מפתח עיר אמיתית (Cesium ion / Google) <input id="gk" type="password" placeholder="eyJ… / AIza…" value="${ls('real-life-gkey') ? '••••' : ''}" style="width:110px"></label>
       ${cityKey() ? `<label><input type="checkbox" id="cy" ${cityOn() ? 'checked' : ''}> ${CITY.name} האמיתית (Google 3D)</label>` : ''}
       <label><input type="checkbox" id="rt" ${s.realtime ? 'checked' : ''}> זמן אמיתי 1:1 (השעון של המכשיר)</label>
       <label>איכות גרפיקה <select id="ql"><option value="high" ${qualityName === 'high' ? 'selected' : ''}>גבוהה</option><option value="low" ${qualityName === 'low' ? 'selected' : ''}>נמוכה (טלפון)</option></select></label>

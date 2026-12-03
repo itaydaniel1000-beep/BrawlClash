@@ -2,11 +2,13 @@
 // Rendered through the official Map Tiles API with the user's own API key and on-screen attribution,
 // as Google's terms require. Nothing from Google is copied into this repository.
 import * as THREE from 'three';
-import { TilesRenderer, GoogleCloudAuthPlugin } from './vendor/3d-tiles/index.js';
+import { TilesRenderer, GoogleCloudAuthPlugin, CesiumIonAuthPlugin } from './vendor/3d-tiles/index.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 const DEG = Math.PI / 180;
+// Cesium ion's asset id for Google Photorealistic 3D Tiles
+const GOOGLE_3D_ION_ASSET = 2275207;
 export const CITY_OFFSET = new THREE.Vector3(6000, 0, 0); // the real city lives far from the flat's interior set
 
 export class RealCity {
@@ -16,11 +18,16 @@ export class RealCity {
     this.root = new THREE.Group(); this.root.position.copy(CITY_OFFSET); this.root.rotation.y = Math.PI / 2; // north = -Z, east = +X
     scene.add(this.root);
     const tiles = (this.tiles = new TilesRenderer());
-    tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: key }));
+    // a Google key starts with "AIza"; anything else is a Cesium ion token (free, no billing needed)
+    this.viaCesium = !/^AIza/.test(key);
+    if (this.viaCesium) tiles.registerPlugin(new CesiumIonAuthPlugin({ apiToken: key, assetId: GOOGLE_3D_ION_ASSET, autoRefreshToken: true }));
+    else tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: key }));
     const draco = new DRACOLoader().setDecoderPath('./vendor/addons/libs/draco/gltf/');
     const gltf = new GLTFLoader(tiles.manager); gltf.setDRACOLoader(draco);
     tiles.manager.addHandler(/\.(gltf|glb)$/g, gltf);
     tiles.errorTarget = 12; // street-level detail (the plugin default of 40 is tuned for aerial views)
+    // via Cesium ion the Google plugin is added later and resets errorTarget to 40, so set it again
+    tiles.addEventListener('load-tile-set', () => { tiles.errorTarget = 12; });
     tiles.setLatLonToYUp(loc.lat * DEG, loc.lon * DEG);
     tiles.setCamera(camera); tiles.setResolutionFromRenderer(camera, renderer);
     this.root.add(tiles.group);
@@ -70,7 +77,9 @@ export class RealCity {
       const y = this.heightAt(x, z, 2000); if (y === null) continue;
       if (!best || y < best.y - 0.5 || (Math.abs(y - best.y) <= 0.5 && r < best.r)) best = { x, z, y, r };
     }
-    if (!best) throw new Error('לא נטענו נתוני תלת-ממד של גוגל עבור המיקום (בדוק את המפתח ואת Map Tiles API)');
+    if (!best) throw new Error(this.viaCesium
+      ? 'לא נטענו נתוני תלת-ממד (בדוק את ה-token של Cesium ion)'
+      : 'לא נטענו נתוני תלת-ממד של גוגל עבור המיקום (בדוק את המפתח ואת Map Tiles API)');
     this.root.position.y -= best.y; this.root.updateMatrixWorld(true);
     this.ready = true;
     return { x: best.x, z: best.z };
@@ -83,6 +92,7 @@ export class RealCity {
   }
   attributions() {
     const out = []; this.tiles.getAttributions?.(out);
-    return out.filter((a) => a.type === 'string').map((a) => a.value).join(' · ');
+    const txt = out.filter((a) => a.type === 'string').map((a) => a.value).join(' · ');
+    return this.viaCesium ? (txt ? txt + ' · ' : '') + 'Cesium ion' : txt;
   }
 }
