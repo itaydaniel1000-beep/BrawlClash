@@ -6,7 +6,8 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { makeTextures, rnd } from './textures.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { makeTextures, loadPhotoTextures, rnd } from './textures.js';
 import { World, HOME, G } from './world.js';
 import { Life } from './life.js';
 import { Sound } from './sound.js';
@@ -74,6 +75,9 @@ skyU.skyGain = { value: 0.42 }; skyU.skyNight = { value: 0 };
 sky.material.fragmentShader = 'uniform float skyGain; uniform float skyNight;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'vec3 nightCol = mix(vec3(0.045, 0.05, 0.065), vec3(0.006, 0.011, 0.026), smoothstep(0.0, 0.35, direction.y));\n gl_FragColor = vec4( mix(retColor * skyGain, nightCol, skyNight), 1.0 );');
 skyU.turbidity.value = 4.5; skyU.rayleigh.value = 1.4; skyU.mieCoefficient.value = 0.004; skyU.mieDirectionalG.value = 0.82;
 const envScene = new THREE.Scene(); const envSky = new Sky(); envSky.scale.setScalar(50); envSky.material = sky.material; envScene.add(envSky);
+// the ground in the reflection probe: shiny things (car paint, glass, tiles) reflect a dark street below the horizon, not more sky
+const envGround = new THREE.Mesh(new THREE.CircleGeometry(48, 48), new THREE.MeshBasicMaterial({ color: 0x404040, fog: false }));
+envGround.rotation.x = -Math.PI / 2; envGround.position.y = -1.6; envScene.add(envGround);
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envRT = null;
 
@@ -104,6 +108,8 @@ const player = { x: HOME.x - 5, z: HOME.z + 3, y: G, yaw: Math.PI * 0.62, pitch:
 async function init() {
   setLoad(5, 'מייצר טקסטורות (אבן, אספלט, אריחים)…'); await frame();
   const T = makeTextures(Q);
+  setLoad(22, 'טוען טקסטורות מצולמות…'); await frame();
+  await loadPhotoTextures(T, (f) => setLoad(22 + f * 12, 'טוען טקסטורות מצולמות…'));
   setLoad(35, 'בונה את השכונה…'); await frame();
   world = new World(scene, T, Q);
   life = new Life(ui);
@@ -130,6 +136,8 @@ async function init() {
   bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.1, 0.22, 0.95);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  // morphological AA on the final image smooths the alpha-cut edges of leaves, fronds and grass that MSAA leaves jagged
+  composer.addPass(new SMAAPass(innerWidth * Q.ratio, innerHeight * Q.ratio));
   grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uWarm: { value: 0 }, uVig: { value: 0.32 }, uGrain: { value: 0.035 }, uRes: { value: new THREE.Vector2(innerWidth, innerHeight) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -210,6 +218,7 @@ function updateSky(force) {
   for (const n of world.nightMats) n.mat.emissiveIntensity = (n.day || 0) + (n.base - (n.day || 0)) * nightF;
   if (force || Math.abs(hour - lastEnvUpdate) > 0.12) {
     lastEnvUpdate = hour;
+    envGround.material.color.copy(fc).multiply(new THREE.Color(0.42, 0.41, 0.38)).multiplyScalar(1.4 * (1 - nightF * 0.6));
     if (envRT) envRT.dispose();
     envRT = pmrem.fromScene(envScene, 0, 0.1, 100);
     scene.environment = envRT.texture;

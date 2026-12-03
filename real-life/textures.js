@@ -270,7 +270,7 @@ function makeHedgeTexture() {
   return { map: mk(col, true), normalMap: mk(nrm, false), roughnessMap: mk(rough, false) };
 }
 
-function makeLeafTexture(Q, kind) {
+export function makeLeafTexture(Q, kind, atlas) {
   const S = kind === 'broad' ? 1024 : 512;
   const cv = document.createElement('canvas'); cv.width = cv.height = S;
   const g = cv.getContext('2d');
@@ -286,7 +286,18 @@ function makeLeafTexture(Q, kind) {
       gr.addColorStop(0, 'rgba(22,38,14,0.95)'); gr.addColorStop(0.75, 'rgba(28,46,18,0.9)'); gr.addColorStop(1, 'rgba(28,46,18,0)');
       g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, 7); g.fill();
     }
-    for (let i = 0; i < 300; i++) {
+    if (atlas) { // photographed leaves (8 cells of 128x256 in the atlas), tinted and shaded per leaf
+      for (let i = 0; i < 260; i++) {
+        const rr2 = Math.sqrt(R()) * 0.42, aa = R() * 6.283, edge = rr2 / 0.42;
+        const cx = S * (0.5 + Math.cos(aa) * rr2), cy = S * (0.5 + Math.sin(aa) * rr2);
+        const len = 70 + R() * 50, k = Math.floor(R() * 8);
+        g.save(); g.translate(cx, cy); g.rotate(R() * Math.PI * 2);
+        g.filter = `brightness(${(0.42 + edge * 0.38 + R() * 0.22).toFixed(2)}) saturate(${(1.05 + R() * 0.35).toFixed(2)}) hue-rotate(${(8 + R() * 18).toFixed(0)}deg)`;
+        g.drawImage(atlas, k * 128, 0, 128, 256, -len * 0.25, -len * 0.08, len * 0.5, len);
+        g.restore();
+      }
+      g.filter = 'none';
+    } else for (let i = 0; i < 300; i++) {
       const rr2 = Math.sqrt(R()) * 0.42, aa = R() * 6.283;
       const cx = S * (0.5 + Math.cos(aa) * rr2), cy = S * (0.5 + Math.sin(aa) * rr2);
       const ang = R() * Math.PI * 2, len = 54 + R() * 40, w = len * 0.4;
@@ -387,4 +398,25 @@ function makeWindowTexture(kind) {
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
+}
+
+// Photo-scanned PBR sets (CC0, Poly Haven - see assets/tex/CREDITS.txt). Each set swaps in for the procedural one
+// of the same role; if a file fails to load, the procedural texture stays.
+export async function loadPhotoTextures(T, onProgress) {
+  const names = ['asphalt', 'pavers', 'stone', 'plaster', 'lawn', 'bark'];
+  const atlas = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'assets/tex/leaf_atlas.png'; });
+  if (atlas) { T.leaves.dispose(); T.leaves = makeLeafTexture(null, 'broad', atlas); }
+  const role = { pavers: 'sidewalk' };
+  const loader = new THREE.TextureLoader();
+  const get = (url) => new Promise((res) => loader.load(url, res, undefined, () => res(null)));
+  let done = 0;
+  await Promise.all(names.map(async (n) => {
+    const [d, nm, r] = await Promise.all(['d', 'n', 'r'].map((s) => get(`assets/tex/${n}_${s}.jpg`)));
+    onProgress?.(++done / names.length);
+    if (!d || !nm || !r) return;
+    for (const t of [d, nm, r]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
+    d.colorSpace = THREE.SRGBColorSpace;
+    T[role[n] || n] = { map: d, normalMap: nm, roughnessMap: r, photo: true };
+  }));
+  return T;
 }

@@ -35,7 +35,7 @@ function cylM(rt, rb, h, seg = 16) {
   return g;
 }
 const CAR_TYPES = {
-  sedan: { L: 2.25, W: 0.86, roof: 1.46, wf0: 1.12, wf1: 0.25, wb0: -1.05, wb1: -1.9, hood: 0.64, beltR: 0.92, bot: 0.27, wx: 1.42, wr: 0.33, sideF: 0.95, sideB: -1.78, pillar: -0.38 },
+  sedan: { L: 2.3, W: 0.88, roof: 1.46, wf0: 1.08, wf1: 0.2, wb0: -0.82, wb1: -1.62, hood: 0.66, beltR: 0.94, bot: 0.27, wx: 1.38, wr: 0.33, sideF: 0.94, sideB: -1.5, pillar: -0.3 },
   hatch: { L: 2.0, W: 0.84, roof: 1.5, wf0: 0.98, wf1: 0.12, wb0: -1.45, wb1: -1.97, hood: 0.66, beltR: 0.94, bot: 0.27, wx: 1.27, wr: 0.31, sideF: 0.8, sideB: -1.66, pillar: -0.42 },
   suv: { L: 2.33, W: 0.93, roof: 1.76, wf0: 1.28, wf1: 0.45, wb0: -2.02, wb1: -2.36, hood: 0.88, beltR: 1.12, bot: 0.42, wx: 1.47, wr: 0.38, sideF: 1.06, sideB: -2.02, pillar: -0.44 },
 };
@@ -102,7 +102,10 @@ export class World {
   makeMaterials() {
     const T = this.T;
     const setRep = (set, r) => { for (const k of ['map', 'normalMap', 'roughnessMap']) set[k].repeat.set(r, r); };
-    setRep(T.asphalt, 1 / 7); setRep(T.sidewalk, 1 / 1.6); setRep(T.stone, 1 / 2.4); setRep(T.plaster, 1 / 4);
+    // photo sets are scaled to their real-world size; procedural ones keep their old tiling
+    setRep(T.asphalt, T.asphalt.photo ? 1 / 4.5 : 1 / 7); setRep(T.sidewalk, T.sidewalk.photo ? 1 / 1.8 : 1 / 1.6);
+    setRep(T.stone, T.stone.photo ? 1 / 2.6 : 1 / 2.4); setRep(T.plaster, T.plaster.photo ? 1 / 1.4 : 1 / 4);
+    if (T.lawn) setRep(T.lawn, 1 / 2.2);
     setRep(T.ground, 1 / 5); setRep(T.tiles, 1 / 1.2); setRep(T.wood, 1 / 1.2); setRep(T.paint, 1 / 2);
     setRep(T.bark, 1 / 1); setRep(T.palm, 1 / 3); setRep(T.fabric, 1 / 0.6);
     const pbr = (set, o = {}) => new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap, roughness: 1, ...o });
@@ -118,6 +121,7 @@ export class World {
     for (const m of [M.stone, M.stoneWarm, M.plaster, M.plasterCream, M.plasterGrey, M.plinth]) this.addWeathering(m);
     M.hedge = pbr(T.hedge, { color: 0xc8d8b0, normalScale: new THREE.Vector2(1.5, 1.5) });
     M.ground = pbr(T.ground);
+    M.lawn = T.lawn ? pbr(T.lawn, { color: 0x92d47a }) : pbr(T.ground, { color: 0x6f8a3e });
     M.tiles = pbr(T.tiles); this.interiorMats.push(M.tiles);
     M.wood = pbr(T.wood); this.interiorMats.push(M.wood);
     M.woodDark = pbr(T.wood, { color: 0x6a5446 }); this.interiorMats.push(M.woodDark);
@@ -816,7 +820,7 @@ export class World {
     const rects = this.grassPatches.map(([x, z, hw, hd]) => new THREE.Vector4(x - hw, z - hd, x + hw, z + hd));
     for (const [x, z, hw, hd] of this.grassPatches) {
       const g = this.mesh(planeM(hw * 2, hd * 2), this.grassGroundMat ||= (() => {
-        const m = this.M.ground.clone(); m.color.set(0x6f8a3e);
+        const m = this.M.lawn.clone();
         // ragged, soft lawn edges blending into the dirt instead of a hard rectangle
         const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d'), img = c.createImageData(N, N);
         for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -832,8 +836,8 @@ export class World {
       g.position.set(x, G + 0.006, z);
     }
     const blades = [];
-    for (let k = 0; k < 12; k++) {
-      const h = 0.07 + R() * 0.09, w = 0.012 + R() * 0.008, bend = 0.015 + R() * 0.03;
+    for (let k = 0; k < 18; k++) {
+      const h = 0.045 + R() * 0.05, w = 0.006 + R() * 0.004, bend = 0.008 + R() * 0.02; // mown lawn: short, fine blades
       const g = new THREE.BufferGeometry();
       const v = [-w, 0, 0, w, 0, 0, -w * 0.75, h * 0.45, bend * 0.3, w * 0.75, h * 0.45, bend * 0.3, -w * 0.35, h * 0.8, bend * 0.75, w * 0.35, h * 0.8, bend * 0.75, 0, h, bend];
       g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
@@ -842,7 +846,7 @@ export class World {
       g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 0.45, 1, 0.45, 0, 0.8, 1, 0.8, 0.5, 1], 2));
       g.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6]);
       g.rotateY(R() * Math.PI * 2);
-      g.translate((R() - 0.5) * 0.3, 0, (R() - 0.5) * 0.3);
+      g.translate((R() - 0.5) * 0.34, 0, (R() - 0.5) * 0.34);
       blades.push(g.toNonIndexed());
     }
     const clump = mergeGeometries(blades);
@@ -864,17 +868,17 @@ export class World {
         float fade = smoothstep(uSize * 0.5, uSize * 0.5 - 6.0, d);
         float rnd = gh(floor(wp * 7.0));
         float pch = sin(wp.x * 0.31 + sin(wp.y * 0.23) * 2.0) * sin(wp.y * 0.27 + sin(wp.x * 0.19) * 2.0) + sin(wp.x * 1.3 + wp.y * 0.9) * 0.3;
-        float sc = on * fade * (0.75 + rnd * 0.5) * smoothstep(-0.95, -0.35, pch + (rnd - 0.5) * 0.4);
+        float sc = on * fade * (0.7 + rnd * 0.5) * (0.85 + 0.25 * smoothstep(-1.0, 0.6, pch)); // even mown carpet, slightly longer in patches
         float a = rnd * 6.2831;
         transformed = vec3(cos(a) * transformed.x - sin(a) * transformed.z, transformed.y, sin(a) * transformed.x + cos(a) * transformed.z) * sc;
         float wv = sin(uTime * 1.6 + wp.x * 0.35 + wp.y * 0.2) * 0.6 + sin(uTime * 3.3 + wp.x * 1.7 + wp.y) * 0.25;
-        transformed.x += wv * 0.5 * transformed.y * transformed.y * 9.0;
-        transformed.z += wv * 0.2 * transformed.y * transformed.y * 9.0;
+        transformed.x += wv * 0.25 * transformed.y * transformed.y * 9.0;
+        transformed.z += wv * 0.1 * transformed.y * transformed.y * 9.0;
         transformed.xz += wp - ip.xz;
       `);
       sh.fragmentShader = 'varying float vH;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>
-        diffuseColor.rgb *= mix(0.45, 1.05, vH);
+        diffuseColor.rgb *= mix(0.55, 1.0, vH);
       `);
     };
     const n = Q.grass;
@@ -883,8 +887,8 @@ export class World {
     for (let i = 0; i < n; i++) {
       m.makeTranslation(R() * S, G, R() * S);
       im.setMatrixAt(i, m);
-      const dry = R() * R();
-      im.setColorAt(i, c.setRGB(0.22 + dry * 0.2, 0.34 + dry * 0.1, 0.1 + dry * 0.04));
+      const dry = R() * R() * R(), t = R();
+      im.setColorAt(i, c.setRGB(0.10 + t * 0.04 + dry * 0.22, 0.20 + t * 0.06 + dry * 0.1, 0.045 + t * 0.02 + dry * 0.03));
     }
     im.receiveShadow = true; im.castShadow = false; im.frustumCulled = false;
     this.scene.add(im); this.noAO.push(im);
@@ -970,7 +974,7 @@ export class World {
         const t = Math.min(1, d / seg[m]);
         pts.push([half[m][0] + (half[m + 1][0] - half[m][0]) * t, half[m][1] + (half[m + 1][1] - half[m][1]) * t]);
       }
-      const e = Math.abs(x) / L, pinch = 1 - 0.55 * Math.pow(Math.max(0, (e - 0.93) / 0.07), 2);
+      const e = Math.abs(x) / L, pinch = 1 - 0.38 * Math.pow(Math.max(0, (e - 0.94) / 0.06), 2);
       const full = [];
       for (let k = NP; k >= 0; k--) full.push([-pts[k][0] * pinch, pts[k][1]]);
       for (let k = 1; k <= NP; k++) full.push([pts[k][0] * pinch, pts[k][1]]);
@@ -997,7 +1001,7 @@ export class World {
       const c = new THREE.CircleGeometry(P.wr + 0.055, 24, 0, Math.PI); if (sd < 0) c.rotateY(Math.PI); c.translate(wx, P.wr - 0.02, sd * (halfW(wx) + 0.003)); wells.push(c);
     }
     // x of the body surface (front if sgn>0) at lateral offset z, around bumper/lamp height
-    const surfX = (z, sgn = 1) => { for (let x = L; x > 0; x -= 0.004) { const e = x / L, pinch = 1 - 0.55 * Math.pow(Math.max(0, (e - 0.93) / 0.07), 2); if (halfW(x) * 0.97 * pinch >= Math.abs(z)) return sgn * x; } return 0; };
+    const surfX = (z, sgn = 1) => { for (let x = L; x > 0; x -= 0.004) { const e = x / L, pinch = 1 - 0.38 * Math.pow(Math.max(0, (e - 0.94) / 0.06), 2); if (halfW(x) * 0.97 * pinch >= Math.abs(z)) return sgn * x; } return 0; };
     return { bodyG, wells: merge(wells), surfX };
   }
   carMat(color, type = 'sedan') {
@@ -1005,31 +1009,46 @@ export class World {
     const key = color + type;
     if (this._carMats[key]) return this._carMats[key];
     const P = CAR_TYPES[type], f = (v) => v.toFixed(4);
-    const m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.5, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.6 });
+    // solid paints (white, red, beige) are dielectric; greys, silvers and dark blues are metallic flake paints
+    const c = new THREE.Color(color), hsl = c.getHSL({}), metallic = hsl.s < 0.25 && hsl.l > 0.12 && hsl.l < 0.85 || (hsl.h > 0.55 && hsl.h < 0.7);
+    if (hsl.l > 0.85) c.multiplyScalar(0.86); // real white paint is ~0.8 albedo, not paper white
+    const m = new THREE.MeshPhysicalMaterial({ color: c, metalness: metallic ? 0.65 : 0.0, roughness: metallic ? 0.38 : 0.42, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25 });
     // windows are painted procedurally in object space so their edges stay crisp and smooth
     m.onBeforeCompile = (sh) => {
       sh.vertexShader = 'varying vec3 vObj; varying vec3 vObjN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vObj = position; vObjN = normal;');
       sh.fragmentShader = `varying vec3 vObj; varying vec3 vObjN;
         float S(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+        float gTrim = 0.0;
         float winMask() {
           float x = vObj.x, y = vObj.y, z = vObj.z;
+          if (abs(x) > ${f(P.L - 0.02)}) return 0.0;
           float b = ${f(P.hood)} + ${f(P.beltR - P.hood)} * S(${f(P.L)}, ${f(P.L - 1.1)}, x);
           float t = b + 0.02 + S(${f(P.wf0)}, ${f(P.wf1)}, x) * (1.0 - S(${f(P.wb0)}, ${f(P.wb1)}, x)) * (${f(P.roof)} - b - 0.02);
-          if (t - b < 0.15 || abs(x) > ${f(P.L - 0.02)}) return 0.0;
           float wt = 0.8 * ${f(P.W)} * (1.0 - 0.22 * pow(abs(x) / ${f(P.L + 0.05)}, 5.0));
-          float e = 0.006;
-          float m = smoothstep(b + 0.06, b + 0.06 + e, y) * smoothstep(t - 0.035, t - 0.035 - e, y);
-          if (abs(vObjN.z) > 0.55) {
-            m *= smoothstep(${f(P.sideF)}, ${f(P.sideF - 0.006)}, x) * smoothstep(${f(P.sideB)}, ${f(P.sideB + 0.006)}, x) * smoothstep(0.05, 0.056, abs(x - ${f(P.pillar)})) * smoothstep(t - 0.075, t - 0.081, y);
-          } else {
-            m *= smoothstep(wt * 0.8, wt * 0.8 - e, abs(z));
+          float e = 0.006, m;
+          if (abs(vObjN.z) > 0.55) { // side glass: a band below the roof line, between the A and C pillars
+            if (t - b < 0.15) return 0.0;
+            m = S(b + 0.06, b + 0.06 + e, y) * S(t - 0.075, t - 0.081, y);
+            m *= S(${f(P.sideF)}, ${f(P.sideF - 0.006)}, x) * S(${f(P.sideB)}, ${f(P.sideB + 0.006)}, x);
+            // black B-pillar and a thin black seal around the side glass
+            float pil = 1.0 - S(0.05, 0.056, abs(x - ${f(P.pillar)}));
+            float seal = m * (1.0 - S(b + 0.075, b + 0.085, y) * S(t - 0.088, t - 0.098, y) * S(${f(P.sideF - 0.012)}, ${f(P.sideF - 0.02)}, x) * S(${f(P.sideB + 0.012)}, ${f(P.sideB + 0.02)}, x));
+            gTrim = max(m * pil, seal);
+            m *= 1.0 - pil;
+          } else { // windscreen and rear screen: the sloped spans of the roof line, inside the pillars
+            float fw = S(${f(P.wf0 - 0.04)}, ${f(P.wf0 - 0.046)}, x) * S(${f(P.wf1 + 0.035)}, ${f(P.wf1 + 0.029)}, x);
+            float rw = S(${f(P.wb0 - 0.035)}, ${f(P.wb0 - 0.041)}, x) * S(${f(P.wb1 + 0.03)}, ${f(P.wb1 + 0.024)}, x);
+            m = max(fw, rw) * S(b + 0.05, b + 0.056, y) * S(wt * 0.8, wt * 0.8 - e, abs(z));
+            // black ceramic frit band around the screen edge
+            gTrim = max(fw, rw) * S(b + 0.03, b + 0.036, y) * S(wt * 0.86, wt * 0.86 - e, abs(z)) * (1.0 - m);
           }
           return m;
         }
       ` + sh.fragmentShader
-        .replace('#include <color_fragment>', '#include <color_fragment>\n float wm = winMask(); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.014, 0.016), wm);')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.02, wm);')
-        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 0.2, wm);');
+        .replace('#include <color_fragment>', '#include <color_fragment>\n float wm = winMask(); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.014, 0.016), max(wm, gTrim)); wm = max(wm, gTrim * 0.6);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.06, wm);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 0.0, wm);')
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.clearcoat *= 1.0 - wm * 0.85; material.specularF90 = mix(material.specularF90, 0.45, wm);');
     };
     m.customProgramCacheKey = () => 'carpaint-' + type;
     return (this._carMats[key] = m);
@@ -1159,7 +1178,10 @@ export class World {
       rings0.forEach((r, i) => { if (i && r[4] !== rings0[i - 1][4]) { const d = r.slice(); d[4] = rings0[i - 1][4]; d[0] += 0.004; rings.push(d); } rings.push(r); });
       const N = 14, base = pos.length / 3;
       for (const [y, x, rx, rz, c, a, b, t, zo = 0] of rings) for (let k = 0; k < N; k++) {
-        const ang = k / N * Math.PI * 2; pos.push(x + Math.cos(ang) * rx, y, zo + Math.sin(ang) * rz); col.push(c.r, c.g, c.b);
+        const ang = k / N * Math.PI * 2, cxk = Math.cos(ang);
+        // occlusion: limb sides that face the body, and the torso flanks under the arms, are darker
+        const ao = x ? 1 - 0.22 * Math.max(0, -Math.sign(x) * cxk) : 1 - 0.12 * Math.pow(Math.abs(cxk), 3) * (y > 1.0 && y < 1.45 ? 1 : 0.3);
+        pos.push(x + cxk * rx, y, zo + Math.sin(ang) * rz); col.push(c.r * ao, c.g * ao, c.b * ao);
         si.push(idx[a], idx[b], 0, 0); sw4.push(1 - t, t, 0, 0);
       }
       for (let r = 0; r < rings.length - 1; r++) for (let k = 0; k < N; k++) {
@@ -1215,16 +1237,38 @@ export class World {
     const m = (c, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
     const mSkin = m(skin.getHex(), 0.55), mHair = m(hairC, 0.65);
     const hp = (geo2, mat, x, y, z) => { const p = new THREE.Mesh(geo2, mat); p.position.set(x, y - 1.62, z); p.castShadow = true; bones.head.add(p); return p; };
-    const head = hp(new THREE.SphereGeometry(0.098, 20, 16), mSkin, 0, 1.71, 0); head.scale.set(0.86, 1.1, 0.98);
-    hp(new THREE.SphereGeometry(0.06, 12, 10), mSkin, 0, 1.64, 0.028).scale.set(1.05, 0.75, 1);
-    const mEye = m(0x1a1410, 0.3), mWhite = m(0xf2efe8, 0.4);
-    for (const ex of [-0.032, 0.032]) { hp(new THREE.SphereGeometry(0.013, 8, 6), mWhite, ex, 1.718, 0.08); hp(new THREE.SphereGeometry(0.0075, 8, 6), mEye, ex, 1.718, 0.091); hp(new THREE.BoxGeometry(0.03, 0.006, 0.01), mHair, ex, 1.742, 0.088); }
-    hp(new THREE.ConeGeometry(0.014, 0.038, 6), mSkin, 0, 1.69, 0.094).rotation.x = Math.PI / 2;
-    hp(new THREE.BoxGeometry(0.032, 0.006, 0.01), m(female ? 0xa0505a : 0x8a5a50, 0.5), 0, 1.655, 0.088);
+    // head: an egg with a narrower jaw and chin, its face painted on (eyes, brows, lips, shading)
+    this._headGeo ||= (() => {
+      const hg = new THREE.SphereGeometry(0.098, 28, 20), q = hg.attributes.position;
+      for (let i = 0; i < q.count; i++) {
+        const y = q.getY(i) / 0.098, front = Math.max(0, q.getZ(i) / 0.098);
+        const jaw = y < 0 ? 1 - 0.28 * Math.pow(-y, 1.3) : 1 - 0.06 * y * y;
+        q.setX(i, q.getX(i) * jaw); q.setZ(i, q.getZ(i) * (y < -0.4 ? 1 - 0.18 * (-y - 0.4) * (1 - front) : 1));
+        if (y < -0.55) q.setY(i, q.getY(i) * (1 + (-y - 0.55) * 0.18)); // chin a little lower
+      }
+      hg.computeVertexNormals(); return hg;
+    })();
+    const mFace = m(0xffffff, 0.55); mFace.map = this.faceTexture(skin, hairC, female, R);
+    const head = hp(this._headGeo, mFace, 0, 1.71, 0); head.scale.set(0.86, 1.1, 0.98);
+    const nose = hp(this._noseGeo ||= (() => { const ng = new THREE.ConeGeometry(0.013, 0.036, 4); ng.rotateY(Math.PI / 4); ng.scale(0.8, 1, 0.75); return ng; })(), mSkin, 0, 1.692, 0.088); nose.rotation.x = Math.PI / 2 - 0.35;
     for (const ex of [-0.088, 0.088]) hp(new THREE.SphereGeometry(0.02, 8, 6), mSkin, ex, 1.705, 0).scale.set(0.5, 1, 1);
     const style = female ? pick(['long', 'long', 'pony', 'bob']) : pick(['short', 'short', 'short', 'bald', 'curly']);
-    if (style !== 'bald') hp(new THREE.SphereGeometry(style === 'curly' ? 0.11 : 0.103, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), mHair, 0, 1.722, -0.008).scale.set(0.91, 1.08, 1.03);
-    if (style === 'long') hp(new THREE.CapsuleGeometry(0.09, 0.2, 4, 10), mHair, 0, 1.6, -0.05).scale.set(1.1, 1, 0.55);
+    if (style !== 'bald') {
+      // hair cap with a real hairline: high over the forehead, down over the ears and the nape
+      const key = style === 'curly' ? 'c' : female ? 'f' : 'm';
+      this._hairGeo ||= {};
+      const hg = this._hairGeo[key] ||= (() => {
+        const r = style === 'curly' ? 0.11 : 0.103, g2 = new THREE.SphereGeometry(r, 24, 14, 0, Math.PI * 2, 0, Math.PI * (female ? 0.66 : 0.6)), q = g2.attributes.position, v = new THREE.Vector3();
+        for (let i = 0; i < q.count; i++) {
+          v.fromBufferAttribute(q, i); const th = Math.acos(THREE.MathUtils.clamp(v.y / r, -1, 1)), ph = Math.atan2(v.z, -v.x);
+          const front = Math.max(0, Math.sin(ph)), th2 = th * (1 - (female ? 0.5 : 0.56) * Math.pow(front, 1.4));
+          q.setXYZ(i, -r * Math.cos(ph) * Math.sin(th2), r * Math.cos(th2), r * Math.sin(ph) * Math.sin(th2));
+        }
+        g2.computeVertexNormals(); return g2;
+      })();
+      hp(hg, mHair, 0, 1.722, -0.006).scale.set(0.92, 1.08, 1.03);
+    }
+    if (style === 'long') hp(new THREE.CapsuleGeometry(0.09, 0.2, 4, 10), mHair, 0, 1.6, -0.06).scale.set(1.05, 1, 0.5);
     if (style === 'bob') hp(new THREE.CylinderGeometry(0.1, 0.11, 0.12, 14, 1, true), mHair, 0, 1.67, -0.01);
     if (style === 'pony') hp(new THREE.CapsuleGeometry(0.034, 0.15, 4, 8), mHair, 0, 1.64, -0.105).rotation.x = 0.35;
     if (!female && R() < 0.3) hp(new THREE.SphereGeometry(0.072, 12, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), mHair, 0, 1.665, 0.028).scale.set(1.05, 0.75, 1);
@@ -1240,6 +1284,41 @@ export class World {
     bones.foreR.userData.phone = phone;
     this.scene.add(g);
     return { g, hips: bones.hips, spine: bones.spine, armL: bones.upL, armR: bones.upR, foreL: bones.foreL, foreR: bones.foreR, legL: bones.thL, legR: bones.thR, shinL: bones.shL, shinR: bones.shR, footL: bones.ftL, footR: bones.ftR };
+  }
+  faceTexture(skin, hairC, female, R) {
+    const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'), sk = '#' + skin.getHexString(), cx = W * 0.25;
+    const shade = (k, a = 1) => { const c = skin.clone().multiplyScalar(k); return `rgba(${c.r * 255 | 0},${c.g * 255 | 0},${c.b * 255 | 0},${a})`; };
+    g.fillStyle = sk; g.fillRect(0, 0, W, H);
+    const blob = (x, y, rx, ry, col) => { const gr = g.createRadialGradient(x, y, 0, x, y, Math.max(rx, ry)); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.save(); g.translate(x, y); g.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry)); g.translate(-x, -y); g.fillStyle = gr; g.beginPath(); g.arc(x, y, Math.max(rx, ry), 0, 7); g.fill(); g.restore(); };
+    // soft modelling: warm cheeks, darker eye sockets, temples and under the jaw
+    for (const sx of [-1, 1]) {
+      blob(cx + sx * 34, H * 0.56, 18, 14, female ? 'rgba(205,110,100,0.28)' : 'rgba(190,105,90,0.18)');
+      blob(cx + sx * 31, H * 0.465, 17, 10, shade(0.78, 0.55));
+      blob(cx + sx * 62, H * 0.45, 22, 30, shade(0.88, 0.5));
+    }
+    blob(cx, H * 0.78, 60, 16, shade(0.75, 0.6));
+    blob(cx, H * 0.56, 7, 18, shade(0.86, 0.45)); // nose bridge / side shading
+    if (!female && R() < 0.45) blob(cx, H * 0.66, 50, 26, 'rgba(40,32,28,0.32)'); // stubble
+    // eyes: almond whites, iris, lash line
+    for (const sx of [-1, 1]) {
+      const ex = cx + sx * 31, ey = H * 0.47;
+      g.fillStyle = 'rgba(240,236,228,0.95)'; g.beginPath(); g.ellipse(ex, ey, 9, 3.6, 0, 0, 7); g.fill();
+      g.fillStyle = '#' + new THREE.Color([0x3a2a1c, 0x2a1d14, 0x4a3a22, 0x3d5a4a, 0x40607a][Math.floor(R() * 5)]).getHexString();
+      g.beginPath(); g.arc(ex + sx * 0.5, ey, 3.5, 0, 7); g.fill();
+      g.fillStyle = '#0b0806'; g.beginPath(); g.arc(ex + sx * 0.5, ey, 1.5, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(25,18,14,0.9)'; g.lineWidth = female ? 2.2 : 1.6; g.beginPath(); g.ellipse(ex, ey, 9.5, 4, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+      // brows
+      g.strokeStyle = '#' + new THREE.Color(hairC).getHexString(); g.lineWidth = female ? 2.2 : 3.4; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(ex - sx * 10, ey - 9); g.quadraticCurveTo(ex, ey - 13, ex + sx * 11, ey - 9); g.stroke();
+    }
+    // mouth and nostrils
+    g.fillStyle = female ? 'rgba(170,80,85,0.85)' : shade(0.72, 0.85);
+    g.beginPath(); g.ellipse(cx, H * 0.655, 12, 2.6, 0, 0, 7); g.fill();
+    g.strokeStyle = shade(0.45, 0.7); g.lineWidth = 1.2; g.beginPath(); g.moveTo(cx - 12, H * 0.655); g.quadraticCurveTo(cx, H * 0.662, cx + 12, H * 0.655); g.stroke();
+    g.fillStyle = shade(0.5, 0.6); for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(cx + sx * 5, H * 0.6, 2.4, 1.4, 0, 0, 7); g.fill(); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return t;
   }
   buildPeople() {
     const R = rnd(31);
