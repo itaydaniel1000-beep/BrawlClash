@@ -147,7 +147,7 @@ export function makeTextures(Q) {
     const streak = fbm(u * 1, v * 0.08, 24, 3, 14);
     const sDark = clamp((streak - 0.5) * 3) * clamp(1 - v * 0.6 + 0.2);
     const blotch = fbm(u, v, 3, 4, 15);
-    let c = 0.88 + n * 0.06 + bump * 0.03;
+    let c = 0.76 + n * 0.06 + bump * 0.03;
     c *= 1 - sDark * 0.22 - clamp(blotch - 0.6) * 0.2;
     o[0] = c; o[1] = c * 0.975; o[2] = c * 0.93;
     o[3] = n * 0.6 + bump * 0.4;
@@ -233,6 +233,18 @@ export function makeTextures(Q) {
     o[3] = wx * wy * 0.5 + n * 0.5; o[4] = 1;
   }, { normalStrength: 2 });
 
+  // Cloth folds for clothing: soft, mostly horizontal creases with drape noise (normal map only)
+  T.cloth = build(256, (u, v, o) => {
+    const warp = fbm(u, v, 3, 3, 52);
+    const crease = Math.pow(Math.sin((v * 5 + warp * 1.8 + Math.sin(u * 6.283 * 2) * 0.15) * Math.PI * 2) * 0.5 + 0.5, 3);
+    const n = fbm(u, v, 6, 4, 51);
+    o[0] = o[1] = o[2] = 1; o[3] = crease * 0.55 + n * 0.45; o[4] = 0.9;
+  }, { normalStrength: 2.5 });
+  // Hair: fine strands running along v, grouped into locks (normal + roughness only; colour comes from the material)
+  T.hair = build(256, (u, v, o) => {
+    const lock = fbm(u, v * 0.15, 8, 3, 61), strand = hash(Math.floor(u * 256), 0, 62);
+    o[0] = o[1] = o[2] = 0.85 + strand * 0.15; o[3] = lock * 0.6 + strand * 0.4; o[4] = 0.45 + strand * 0.25;
+  }, { normalStrength: 3 });
   T.windows = [0, 1, 2, 3].map(makeWindowTexture);
   T.hedge = makeHedgeTexture();
   T.leaves = makeLeafTexture(Q, 'broad');
@@ -270,7 +282,7 @@ function makeHedgeTexture() {
   return { map: mk(col, true), normalMap: mk(nrm, false), roughnessMap: mk(rough, false) };
 }
 
-function makeLeafTexture(Q, kind) {
+export function makeLeafTexture(Q, kind, atlas) {
   const S = kind === 'broad' ? 1024 : 512;
   const cv = document.createElement('canvas'); cv.width = cv.height = S;
   const g = cv.getContext('2d');
@@ -286,7 +298,18 @@ function makeLeafTexture(Q, kind) {
       gr.addColorStop(0, 'rgba(22,38,14,0.95)'); gr.addColorStop(0.75, 'rgba(28,46,18,0.9)'); gr.addColorStop(1, 'rgba(28,46,18,0)');
       g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rr, 0, 7); g.fill();
     }
-    for (let i = 0; i < 300; i++) {
+    if (atlas) { // photographed leaves (8 cells of 128x256 in the atlas), tinted and shaded per leaf
+      for (let i = 0; i < 260; i++) {
+        const rr2 = Math.sqrt(R()) * 0.42, aa = R() * 6.283, edge = rr2 / 0.42;
+        const cx = S * (0.5 + Math.cos(aa) * rr2), cy = S * (0.5 + Math.sin(aa) * rr2);
+        const len = 70 + R() * 50, k = Math.floor(R() * 8);
+        g.save(); g.translate(cx, cy); g.rotate(R() * Math.PI * 2);
+        g.filter = `brightness(${(0.36 + edge * 0.3 + R() * 0.18).toFixed(2)}) saturate(${(1.3 + R() * 0.4).toFixed(2)}) hue-rotate(${(8 + R() * 18).toFixed(0)}deg)`;
+        g.drawImage(atlas, k * 128, 0, 128, 256, -len * 0.25, -len * 0.08, len * 0.5, len);
+        g.restore();
+      }
+      g.filter = 'none';
+    } else for (let i = 0; i < 300; i++) {
       const rr2 = Math.sqrt(R()) * 0.42, aa = R() * 6.283;
       const cx = S * (0.5 + Math.cos(aa) * rr2), cy = S * (0.5 + Math.sin(aa) * rr2);
       const ang = R() * Math.PI * 2, len = 54 + R() * 40, w = len * 0.4;
@@ -301,18 +324,22 @@ function makeLeafTexture(Q, kind) {
       g.restore();
     }
   } else {
-    // palm frond: central rib with many narrow leaflets, drawn along the width
-    g.strokeStyle = '#6b6a3a'; g.lineWidth = 6;
+    // palm frond: a stiff rachis with many narrow, separate leaflets (gaps between them), lighter at the tips
+    g.strokeStyle = '#7a7442'; g.lineWidth = 7;
     g.beginPath(); g.moveTo(0, S / 2); g.lineTo(S, S / 2); g.stroke();
-    for (let i = 0; i < 70; i++) {
-      const x = (i / 70) * S;
-      const L = S * 0.46 * Math.sin(Math.min(1, (i / 70) * 1.15) * Math.PI) + 10;
+    g.lineCap = 'round';
+    for (let i = 0; i < 120; i++) {
+      const x = (i / 120) * S * 0.97 + 8;
+      const L = S * 0.44 * Math.pow(Math.sin(Math.min(1, (i / 120) * 1.1) * Math.PI), 0.7) + 14;
       for (const side of [-1, 1]) {
-        const hue = 70 + R() * 25, light = 22 + R() * 14;
-        g.strokeStyle = `hsl(${hue},40%,${light}%)`;
-        g.lineWidth = 4 + R() * 2;
+        if (R() < 0.08) continue; // a few missing leaflets
+        const hue = 62 + R() * 22, light = 20 + R() * 12, sat = 28 + R() * 18;
+        const tx = x + 18 + R() * 26, ty = S / 2 + side * L * (0.9 + R() * 0.12);
+        const gr = g.createLinearGradient(x, S / 2, tx, ty);
+        gr.addColorStop(0, `hsl(${hue},${sat}%,${light}%)`); gr.addColorStop(1, `hsl(${hue - 6},${sat - 6}%,${light + 14}%)`);
+        g.strokeStyle = gr; g.lineWidth = 2.2 + R() * 1.4;
         g.beginPath(); g.moveTo(x, S / 2);
-        g.quadraticCurveTo(x + 10, S / 2 + side * L * 0.5, x + 22 + R() * 8, S / 2 + side * L);
+        g.quadraticCurveTo(x + 6, S / 2 + side * L * 0.45, tx, ty);
         g.stroke();
       }
     }
@@ -387,4 +414,25 @@ function makeWindowTexture(kind) {
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
+}
+
+// Photo-scanned PBR sets (CC0, Poly Haven - see assets/tex/CREDITS.txt). Each set swaps in for the procedural one
+// of the same role; if a file fails to load, the procedural texture stays.
+export async function loadPhotoTextures(T, onProgress) {
+  const names = ['asphalt', 'pavers', 'stone', 'plaster', 'lawn', 'bark'];
+  const atlas = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'assets/tex/leaf_atlas.png'; });
+  if (atlas) { T.leaves.dispose(); T.leaves = makeLeafTexture(null, 'broad', atlas); }
+  const role = { pavers: 'sidewalk' };
+  const loader = new THREE.TextureLoader();
+  const get = (url) => new Promise((res) => loader.load(url, res, undefined, () => res(null)));
+  let done = 0;
+  await Promise.all(names.map(async (n) => {
+    const [d, nm, r] = await Promise.all(['d', 'n', 'r'].map((s) => get(`assets/tex/${n}_${s}.jpg`)));
+    onProgress?.(++done / names.length);
+    if (!d || !nm || !r) return;
+    for (const t of [d, nm, r]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
+    d.colorSpace = THREE.SRGBColorSpace;
+    T[role[n] || n] = { map: d, normalMap: nm, roughnessMap: r, photo: true };
+  }));
+  return T;
 }

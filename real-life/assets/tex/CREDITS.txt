@@ -1,0 +1,9 @@
+Photo-scanned textures from Poly Haven (https://polyhaven.com), licensed CC0 (public domain).
+asphalt_*  - asphalt_02
+pavers_*   - patterned_concrete_pavers
+stone_*    - white_sandstone_blocks_02
+plaster_*  - white_plaster_rough_01
+lawn_*     - leafy_grass
+bark_*     - eucalyptus_bark
+leaf_atlas.png - leaves cut out of the island_tree_01 leaf texture
+Files were resized/re-encoded for the web (diffuse 1k, normal 512, roughness 256).

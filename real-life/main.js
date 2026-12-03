@@ -6,7 +6,8 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { makeTextures, rnd } from './textures.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { makeTextures, loadPhotoTextures, rnd } from './textures.js';
 import { World, HOME, G } from './world.js';
 import { Life } from './life.js';
 import { Sound } from './sound.js';
@@ -69,10 +70,14 @@ scene.fog = new THREE.FogExp2(0xc9d3dc, 0.0034);
 // sky
 const sky = new Sky(); sky.scale.setScalar(3000); scene.add(sky);
 const skyU = sky.material.uniforms;
-skyU.skyGain = { value: 0.42 };
-sky.material.fragmentShader = 'uniform float skyGain;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4( retColor * skyGain, 1.0 );');
+skyU.skyGain = { value: 0.42 }; skyU.skyNight = { value: 0 };
+// night: a deep blue sky with a faint city glow at the horizon instead of the model's muddy brown
+sky.material.fragmentShader = 'uniform float skyGain; uniform float skyNight;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'vec3 nightCol = mix(vec3(0.085, 0.06, 0.045), vec3(0.008, 0.012, 0.026), smoothstep(0.0, 0.4, direction.y)); // city light pollution at the horizon\n gl_FragColor = vec4( mix(retColor * skyGain, nightCol, skyNight), 1.0 );');
 skyU.turbidity.value = 4.5; skyU.rayleigh.value = 1.4; skyU.mieCoefficient.value = 0.004; skyU.mieDirectionalG.value = 0.82;
 const envScene = new THREE.Scene(); const envSky = new Sky(); envSky.scale.setScalar(50); envSky.material = sky.material; envScene.add(envSky);
+// the ground in the reflection probe: shiny things (car paint, glass, tiles) reflect a dark street below the horizon, not more sky
+const envGround = new THREE.Mesh(new THREE.CircleGeometry(48, 48), new THREE.MeshBasicMaterial({ color: 0x404040, fog: false }));
+envGround.rotation.x = -Math.PI / 2; envGround.position.y = -1.6; envScene.add(envGround);
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envRT = null;
 
@@ -103,6 +108,8 @@ const player = { x: HOME.x - 5, z: HOME.z + 3, y: G, yaw: Math.PI * 0.62, pitch:
 async function init() {
   setLoad(5, 'מייצר טקסטורות (אבן, אספלט, אריחים)…'); await frame();
   const T = makeTextures(Q);
+  setLoad(22, 'טוען טקסטורות מצולמות…'); await frame();
+  await loadPhotoTextures(T, (f) => setLoad(22 + f * 12, 'טוען טקסטורות מצולמות…'));
   setLoad(35, 'בונה את השכונה…'); await frame();
   world = new World(scene, T, Q);
   life = new Life(ui);
@@ -126,9 +133,11 @@ async function init() {
     const gr = gtao.render.bind(gtao);
     gtao.render = (...a) => { world.noAO.forEach((o) => (o.visible = false)); gr(...a); world.noAO.forEach((o) => (o.visible = true)); };
   }
-  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.12, 0.35, 0.95);
+  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.1, 0.22, 0.95);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  // morphological AA on the final image smooths the alpha-cut edges of leaves, fronds and grass that MSAA leaves jagged
+  composer.addPass(new SMAAPass(innerWidth * Q.ratio, innerHeight * Q.ratio));
   grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uWarm: { value: 0 }, uVig: { value: 0.32 }, uGrain: { value: 0.035 }, uRes: { value: new THREE.Vector2(innerWidth, innerHeight) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -184,7 +193,7 @@ function updateSky(force) {
   skyU.turbidity.value = 4.5 + golden * 5.5; skyU.rayleigh.value = 1.4 + golden * 1.2;
   // sun light
   sun.intensity = 3.4 * THREE.MathUtils.smoothstep(elev, -2, 4);
-  sun.color.setRGB(1, 0.95 - golden * 0.45, 0.88 - golden * 0.7);
+  sun.color.setRGB(1, 0.95 - golden * 0.5, 0.88 - golden * 0.76);
   sun.visible = elev > -1;
   // moon opposite-ish
   const md = new THREE.Vector3(-sunDir.x * 0.8 + 0.2, Math.max(0.25, -sunDir.y), -sunDir.z * 0.8).normalize();
@@ -192,11 +201,11 @@ function updateSky(force) {
   moon.position.copy(md).multiplyScalar(100);
   moonDisc.position.copy(md).multiplyScalar(2400);
   moonDisc.material.opacity = nightF;
-  ambientNight.intensity = 0.35 * nightF;
-  starMat.opacity = nightF * 0.03;
+  ambientNight.intensity = 0.16 * nightF; skyU.skyNight.value = Math.min(1, nightF * 1.1);
+  starMat.opacity = nightF * 0.015;
   if (grade) grade.uniforms.uWarm.value = golden * 0.85;
   // fog / haze colour follows the horizon
-  const fogDay = new THREE.Color(0xbfcbd6), fogGold = new THREE.Color(0xd9a77c), fogNight = new THREE.Color(0x1d1813);
+  const fogDay = new THREE.Color(0xbfcbd6), fogGold = new THREE.Color(0xd9a77c), fogNight = new THREE.Color(0x0e141f);
   const fc = fogDay.clone().lerp(fogGold, golden * 0.7).lerp(fogNight, nightF);
   scene.fog.color.copy(fc);
   // clouds lit by the sun
@@ -205,9 +214,11 @@ function updateSky(force) {
     clouds.material.color.copy(cc);
   }
   // street lights + windows at night
+  if (world.lampPoolMat) world.lampPoolMat.opacity = nightF * 0.24;
   for (const n of world.nightMats) n.mat.emissiveIntensity = (n.day || 0) + (n.base - (n.day || 0)) * nightF;
   if (force || Math.abs(hour - lastEnvUpdate) > 0.12) {
     lastEnvUpdate = hour;
+    envGround.material.color.copy(fc).multiply(new THREE.Color(0.42, 0.41, 0.38)).multiplyScalar(1.4 * (1 - nightF * 0.6));
     if (envRT) envRT.dispose();
     envRT = pmrem.fromScene(envScene, 0, 0.1, 100);
     scene.environment = envRT.texture;
@@ -383,11 +394,11 @@ function move(dt) {
 }
 
 // ---------- street-light pool & indoor lights ----------
-const lampPool = Array.from({ length: isMobile ? 4 : 8 }, () => { const l = new THREE.PointLight(0xffc98a, 0, 26, 1.7); scene.add(l); return l; });
+const lampPool = Array.from({ length: isMobile ? 4 : 8 }, () => { const l = new THREE.PointLight(0xffc98a, 0, 15, 2.0); scene.add(l); return l; });
 function updateLights(indoor) {
   if (nightF > 0.02) {
     const near = world.lampSpots.map((p) => [p, (p.x - player.x) ** 2 + (p.z - player.z) ** 2]).sort((a, b) => a[1] - b[1]);
-    lampPool.forEach((l, i) => { if (near[i]) { l.position.copy(near[i][0]); l.intensity = 520 * nightF; } });
+    lampPool.forEach((l, i) => { if (near[i]) { l.position.copy(near[i][0]); l.intensity = 300 * nightF; } });
   } else lampPool.forEach((l) => (l.intensity = 0));
   const homeIn = inside(world.homeBounds);
   const want = homeIn ? (dayF > 0.6 ? 1.2 : 6) : nightF > 0.5 ? 3 : 0;
@@ -418,7 +429,7 @@ function loop(now) {
   moon.target.position.copy(dummy);
   clouds.rotation.y += dt * 0.0012;
   // simple eye adaptation: brighter indoors and at night
-  const target = (ctx.indoor ? 1.35 : 1.0) * (1 + nightF * 0.45);
+  const target = (ctx.indoor ? 1.35 : 1.0) * (1 + nightF * 0.2);
   exposure += (target - exposure) * Math.min(1, dt * 1.2);
   renderer.toneMappingExposure = exposure;
   grade.uniforms.uTime.value = t;
