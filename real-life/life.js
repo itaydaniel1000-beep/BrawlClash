@@ -76,6 +76,7 @@ export class Life {
     s.hygiene -= 2.6 * h * run;
     s.bladder -= 7 * h;
     s.social -= 2.2 * h;
+    if (ctx.sitting) { s.energy = Math.min(100, s.energy + 6 * h); s.fun = Math.min(100, s.fun + 1.5 * h); } // sitting down is restful
     s.fun -= 2.5 * h * (s.social < 25 ? 1.6 : 1); // loneliness drains your mood faster
     if (ctx.running) { // running builds fitness; fit people tire less
       const before = Math.floor(s.skills.fit);

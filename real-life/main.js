@@ -118,6 +118,7 @@ async function init() {
   world.onSound = (n) => sound.play(n);
   world.onDrive = enterCar;
   restoreCar();
+  world.onSit = sit; world.onKick = kick; world.playerRef = player;
   setLoad(62, 'מפעיל פיזיקה…'); await frame();
   try { physics = new Physics(); await physics.init(world, scene, sound); } catch (e) { console.error('physics', e); physics = null; }
   setLoad(70, 'שמיים, עננים ותאורה…'); await frame();
@@ -236,7 +237,7 @@ let locked = false, started = false, phoneOpen = false;
 addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (!started) return;
-  if (e.code === 'KeyE') { if (drive) exitCar(); else if (physics?.held) physics.drop(); else tryInteract(); }
+  if (e.code === 'KeyE') { if (drive) exitCar(); else if (seat) stand(); else if (physics?.held) physics.drop(); else tryInteract(); }
   if (e.code === 'KeyF' && !drive) useThing();
   if (e.code === 'KeyR' && physics?.held) physics.held.rotY += Math.PI / 2;
   if (e.code === 'KeyH' && drive) sound.horn?.();
@@ -389,7 +390,49 @@ function collide() {
 }
 function inside(b) { return b && player.x > b.x0 && player.x < b.x1 && player.z > b.z0 && player.z < b.z1; }
 
+// ---------- sitting (chairs anywhere they've been moved to, park benches) ----------
+let seat = null;
+function sit(o) {
+  if (life.busy || seat) return;
+  if (o.prop) {
+    const p = o.prop; if (physics?.held === p) physics.drop();
+    const r = p.body.rotation(), q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+    if (new THREE.Vector3(0, 1, 0).applyQuaternion(q).y < 0.85) return ui.toast('הכיסא הפוך — צריך להעמיד אותו קודם.');
+    const f = new THREE.Vector3(0, 0, 1).applyQuaternion(q), t = p.body.translation();
+    seat = { prop: p, y: t.y - p.size.y / 2 + 0.47, yaw: Math.atan2(f.x, f.z) + Math.PI };
+  } else seat = { ...o.seat, yaw: o.seat.yaw + Math.PI };
+  seat.from = { x: player.x, z: player.z };
+  player.yaw = seat.yaw; player.pitch = -0.05; player.vx = player.vz = 0;
+  ui.toast('יושב 🪑 · W או E – לקום');
+}
+function stand() {
+  if (!seat) return;
+  const sx = seat.prop ? seat.prop.body.translation().x : seat.x, sz = seat.prop ? seat.prop.body.translation().z : seat.z;
+  const fx = -Math.sin(seat.yaw), fz = -Math.cos(seat.yaw);
+  player.x = sx + fx * 0.65; player.z = sz + fz * 0.65; collide();
+  if (Math.hypot(player.x - sx - fx * 0.65, player.z - sz - fz * 0.65) > 0.3) { player.x = seat.from.x; player.z = seat.from.z; }
+  seat = null;
+}
+function kick(p) {
+  if (physics?.held === p) physics.drop();
+  const d = camera.getWorldDirection(new THREE.Vector3()); d.y = 0; d.normalize();
+  p.body.setLinvel({ x: d.x * 9, y: 2.2, z: d.z * 9 }, true);
+  p.body.setAngvel({ x: d.z * 25, y: 0, z: -d.x * 25 }, true);
+  sound.knock(0.6, 'ball');
+}
+
 function move(dt) {
+  if (seat) {
+    let wantUp = !phoneOpen && (keys.KeyW || keys.ArrowUp || keys.KeyS || keys.ArrowDown || Math.abs(stick.dx) + Math.abs(stick.dy) > 0.4);
+    if (wantUp) stand();
+    else {
+      let sx = seat.x, sz = seat.z, sy = seat.y;
+      if (seat.prop) { const t = seat.prop.body.translation(); sx = t.x; sz = t.z; sy = t.y - seat.prop.size.y / 2 + 0.47; }
+      camera.position.set(sx, sy + 0.72, sz);
+      camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+      return { running: false, moving: false, sitting: true, indoor: inside(world.homeBounds) || inside(world.shopBounds) };
+    }
+  }
   let f = 0, s = 0;
   if (!phoneOpen && !$('menu').classList.contains('on') && !life.busy) {
     if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1;
@@ -571,7 +614,7 @@ function updateLights(indoor) {
     lampPool.forEach((l, i) => { if (near[i]) { l.position.copy(near[i][0]); l.intensity = 300 * nightF; } });
   } else lampPool.forEach((l) => (l.intensity = 0));
   const homeIn = inside(world.homeBounds);
-  const want = homeIn ? (dayF > 0.6 ? 1.2 : 6) : nightF > 0.5 ? 3 : 0;
+  const want = world.lightsOff ? 0 : homeIn ? (dayF > 0.6 ? 1.2 : 6) : nightF > 0.5 ? 3 : 0;
   world.indoorLights.forEach((l) => { const w = l.userData.fill ? want * 0.12 : want; l.intensity += (w - l.intensity) * 0.08; });
   world.gasLight.intensity = 150 * nightF; world.gasPanel.emissiveIntensity = 1.4 + nightF * 3;
   world.ceilLampMat.emissiveIntensity = world.indoorLights[0].intensity * 0.12;
@@ -619,6 +662,6 @@ addEventListener('resize', () => {
 });
 
 // debug hooks for automated screenshots
-window.__rl = { player, get physics() { return physics; }, get drive() { return drive; }, enterCar: () => enterCar(), exitCar: () => exitCar(), keys, driveStep: (dt) => drive && driveStep(dt), get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick() };
+window.__rl = { player, get seat() { return seat; }, stand: () => stand(), get physics() { return physics; }, get drive() { return drive; }, enterCar: () => enterCar(), exitCar: () => exitCar(), keys, driveStep: (dt) => drive && driveStep(dt), get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick() };
 
 init().catch((e) => { $('loadtext').textContent = 'שגיאה: ' + e.message; console.error(e); });
