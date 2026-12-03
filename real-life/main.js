@@ -69,8 +69,9 @@ scene.fog = new THREE.FogExp2(0xc9d3dc, 0.0034);
 // sky
 const sky = new Sky(); sky.scale.setScalar(3000); scene.add(sky);
 const skyU = sky.material.uniforms;
-skyU.skyGain = { value: 0.42 };
-sky.material.fragmentShader = 'uniform float skyGain;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'gl_FragColor = vec4( retColor * skyGain, 1.0 );');
+skyU.skyGain = { value: 0.42 }; skyU.skyNight = { value: 0 };
+// night: a deep blue sky with a faint city glow at the horizon instead of the model's muddy brown
+sky.material.fragmentShader = 'uniform float skyGain; uniform float skyNight;\n' + sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'vec3 nightCol = mix(vec3(0.045, 0.05, 0.065), vec3(0.006, 0.011, 0.026), smoothstep(0.0, 0.35, direction.y));\n gl_FragColor = vec4( mix(retColor * skyGain, nightCol, skyNight), 1.0 );');
 skyU.turbidity.value = 4.5; skyU.rayleigh.value = 1.4; skyU.mieCoefficient.value = 0.004; skyU.mieDirectionalG.value = 0.82;
 const envScene = new THREE.Scene(); const envSky = new Sky(); envSky.scale.setScalar(50); envSky.material = sky.material; envScene.add(envSky);
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -184,7 +185,7 @@ function updateSky(force) {
   skyU.turbidity.value = 4.5 + golden * 5.5; skyU.rayleigh.value = 1.4 + golden * 1.2;
   // sun light
   sun.intensity = 3.4 * THREE.MathUtils.smoothstep(elev, -2, 4);
-  sun.color.setRGB(1, 0.95 - golden * 0.45, 0.88 - golden * 0.7);
+  sun.color.setRGB(1, 0.95 - golden * 0.5, 0.88 - golden * 0.76);
   sun.visible = elev > -1;
   // moon opposite-ish
   const md = new THREE.Vector3(-sunDir.x * 0.8 + 0.2, Math.max(0.25, -sunDir.y), -sunDir.z * 0.8).normalize();
@@ -192,11 +193,11 @@ function updateSky(force) {
   moon.position.copy(md).multiplyScalar(100);
   moonDisc.position.copy(md).multiplyScalar(2400);
   moonDisc.material.opacity = nightF;
-  ambientNight.intensity = 0.35 * nightF;
+  ambientNight.intensity = 0.35 * nightF; skyU.skyNight.value = Math.min(1, nightF * 1.1);
   starMat.opacity = nightF * 0.03;
   if (grade) grade.uniforms.uWarm.value = golden * 0.85;
   // fog / haze colour follows the horizon
-  const fogDay = new THREE.Color(0xbfcbd6), fogGold = new THREE.Color(0xd9a77c), fogNight = new THREE.Color(0x1d1813);
+  const fogDay = new THREE.Color(0xbfcbd6), fogGold = new THREE.Color(0xd9a77c), fogNight = new THREE.Color(0x0e141f);
   const fc = fogDay.clone().lerp(fogGold, golden * 0.7).lerp(fogNight, nightF);
   scene.fog.color.copy(fc);
   // clouds lit by the sun

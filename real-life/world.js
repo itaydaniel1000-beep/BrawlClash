@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { rnd } from './textures.js';
+import { rnd, fbm } from './textures.js';
 
 export const G = 0.15;                // kerb / block level
 const ROADS = [-200, -120, -40, 40, 120, 200];
@@ -788,7 +788,20 @@ export class World {
     const S = Q.grass > 20000 ? 36 : 26;
     const rects = this.grassPatches.map(([x, z, hw, hd]) => new THREE.Vector4(x - hw, z - hd, x + hw, z + hd));
     for (const [x, z, hw, hd] of this.grassPatches) {
-      const g = this.mesh(planeM(hw * 2, hd * 2), this.grassGroundMat ||= (() => { const m = this.M.ground.clone(); m.color.set(0x6f8a3e); return m; })(), { cast: false });
+      const g = this.mesh(planeM(hw * 2, hd * 2), this.grassGroundMat ||= (() => {
+        const m = this.M.ground.clone(); m.color.set(0x6f8a3e);
+        // ragged, soft lawn edges blending into the dirt instead of a hard rectangle
+        const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d'), img = c.createImageData(N, N);
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+          const u = x / N, v = y / N, e = Math.min(u, 1 - u, v, 1 - v);
+          const a = Math.max(0, Math.min(1, (e - 0.01 + (fbm(u, v, 9, 3, 61) - 0.5) * 0.09) / 0.07));
+          const i = (y * N + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255 * a; img.data[i + 3] = 255;
+        }
+        c.putImageData(img, 0, 0); m.alphaMap = new THREE.CanvasTexture(cv); m.transparent = true; m.depthWrite = false;
+        return m;
+      })(), { cast: false });
+      // the plane's UVs are in metres: give each patch its own alpha transform so the edge mask spans it once
+      g.material = g.material.clone(); g.material.alphaMap = g.material.alphaMap.clone(); g.material.alphaMap.repeat.set(1 / (hw * 2), 1 / (hd * 2)); g.material.alphaMap.needsUpdate = true;
       g.position.set(x, G + 0.006, z);
     }
     const blades = [];
@@ -819,12 +832,12 @@ export class World {
         vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
         vec2 wp = uCenter.xz + mod(ip.xz - uCenter.xz + uSize * 0.5, uSize) - uSize * 0.5;
         float on = 0.0;
-        for (int i = 0; i < ${Math.max(1, rects.length)}; i++) { if (i >= uCount) break; vec4 r = uRects[i]; if (wp.x > r.x && wp.x < r.z && wp.y > r.y && wp.y < r.w) on = 1.0; }
+        for (int i = 0; i < ${Math.max(1, rects.length)}; i++) { if (i >= uCount) break; vec4 r = uRects[i]; float e = min(min(wp.x - r.x, r.z - wp.x), min(wp.y - r.y, r.w - wp.y)); on = max(on, smoothstep(0.0, 2.2, e + (gh(floor(wp * 3.0)) - 0.5) * 1.6)); }
         float d = length(wp - uCenter.xz);
         float fade = smoothstep(uSize * 0.5, uSize * 0.5 - 6.0, d);
         float rnd = gh(floor(wp * 7.0));
         float pch = sin(wp.x * 0.31 + sin(wp.y * 0.23) * 2.0) * sin(wp.y * 0.27 + sin(wp.x * 0.19) * 2.0) + sin(wp.x * 1.3 + wp.y * 0.9) * 0.3;
-        float sc = on * fade * (0.75 + rnd * 0.5) * smoothstep(-0.9, -0.7, pch);
+        float sc = on * fade * (0.75 + rnd * 0.5) * smoothstep(-0.95, -0.35, pch + (rnd - 0.5) * 0.4);
         float a = rnd * 6.2831;
         transformed = vec3(cos(a) * transformed.x - sin(a) * transformed.z, transformed.y, sin(a) * transformed.x + cos(a) * transformed.z) * sc;
         float wv = sin(uTime * 1.6 + wp.x * 0.35 + wp.y * 0.2) * 0.6 + sin(uTime * 3.3 + wp.x * 1.7 + wp.y) * 0.25;

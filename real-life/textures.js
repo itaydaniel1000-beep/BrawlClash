@@ -147,7 +147,7 @@ export function makeTextures(Q) {
     const streak = fbm(u * 1, v * 0.08, 24, 3, 14);
     const sDark = clamp((streak - 0.5) * 3) * clamp(1 - v * 0.6 + 0.2);
     const blotch = fbm(u, v, 3, 4, 15);
-    let c = 0.88 + n * 0.06 + bump * 0.03;
+    let c = 0.76 + n * 0.06 + bump * 0.03;
     c *= 1 - sDark * 0.22 - clamp(blotch - 0.6) * 0.2;
     o[0] = c; o[1] = c * 0.975; o[2] = c * 0.93;
     o[3] = n * 0.6 + bump * 0.4;
