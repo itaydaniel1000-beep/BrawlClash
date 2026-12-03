@@ -314,6 +314,33 @@ export class World {
       }
     }
     this.mesh(merge(sw), M.sidewalk, { cast: false });
+    { // asphalt repair patches (darker, fresher tar) and oil stains where cars park
+      const ragged = (round) => this.canvasTex(256, (g, S) => {
+        const R = rnd(round ? 81 : 82), img = g.createImageData(S, S);
+        for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+          const u = x / S, v = y / S, e = round ? 0.5 - Math.hypot(u - 0.5, v - 0.5) : Math.min(u, 1 - u, v, 1 - v);
+          const a = Math.max(0, Math.min(1, (e - 0.05 + (fbm(u, v, 6, 3, round ? 91 : 92) - 0.5) * 0.25) / 0.04)) * (round ? 0.55 + fbm(u, v, 4, 3, 93) * 0.45 : 1);
+          const i = (y * S + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255 * a; img.data[i + 3] = 255;
+        }
+        g.putImageData(img, 0, 0);
+      });
+      const patchMat = new THREE.MeshStandardMaterial({ map: this.T.asphalt.map, normalMap: this.T.asphalt.normalMap, color: 0x77777a, roughness: 0.85, alphaMap: ragged(false), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+      const oilMat = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.35, alphaMap: ragged(true), transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+      const R = rnd(83), pg = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2);
+      const mk = (mat, n, sz) => {
+        const im = new THREE.InstancedMesh(pg, mat, n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+        let k = 0;
+        while (k < n) {
+          const x = (R() - 0.5) * 260, z = (R() - 0.5) * 260;
+          if (this.inBlock(x, z)) continue;
+          const [w, d] = sz(); q.setFromAxisAngle(up, Math.floor(R() * 4) * Math.PI / 2 + (R() - 0.5) * 0.1);
+          im.setMatrixAt(k++, m.compose(new THREE.Vector3(x, 0.006, z), q, new THREE.Vector3(w, 1, d)));
+        }
+        im.receiveShadow = true; this.scene.add(im); this.noAO.push(im);
+      };
+      mk(patchMat, 320, () => [1 + R() * 3.5, 0.6 + R() * 2.5]);
+      mk(oilMat, 520, () => { const r = 0.4 + R() * 0.9; return [r, r * (0.7 + R() * 0.6)]; });
+    }
     this.mesh(merge(kerbs), M.kerbRW, { cast: false });
 
     // road markings: dashed centre lines and zebra crossings
