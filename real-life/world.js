@@ -1645,7 +1645,7 @@ export class World {
       this.mesh(at(rb(0.44, 0.04, 0.42, 0.01), 0, 0.45, 0), M.wood, { parent: ch });
       this.mesh(at(rb(0.44, 0.45, 0.03, 0.01), 0, 0.7, -0.2), M.wood, { parent: ch });
       for (const [a, b] of [[-0.19, -0.18], [0.19, -0.18], [-0.19, 0.18], [0.19, 0.18]]) this.mesh(at(new THREE.CylinderGeometry(0.015, 0.015, 0.45, 6), a, 0.225, b), M.darkMetal, { parent: ch });
-      this.prop(ch, 'כיסא', 4.5, { mat: 'wood' });
+      this.prop(ch, 'כיסא', 4.5, { mat: 'wood', use: { label: 'לשבת', run: (p) => this.onSit?.({ prop: p }) } });
     }
     C(-10.4, 1.3, -8.6, 2.3);
     this.looseThings(grp, add);
@@ -1682,6 +1682,7 @@ export class World {
     this._seamMat ||= new THREE.MeshStandardMaterial({ color: 0x77756f, roughness: 0.8 });
     add(merge(seams), this._seamMat); // thin shadowed door gaps, not black stripes
     // sink + tap under the window
+    this.sinkPos = { x: HOME.x - 9.75, z: HOME.z - 5.5 };
     add(at(boxM(0.6, 0.02, 0.42), -9.75, 0.9, -5.5), M.steel);
     add(merge([at(cylM(0.015, 0.015, 0.3, 8), -9.75, 1.05, -5.75), at(cylM(0.012, 0.012, 0.2, 8), -9.75, 1.2, -5.66, 0, Math.PI / 2)]), M.chrome);
     act(this.mesh(at(boxM(0.6, 0.05, 0.42), -9.75, 0.91, -5.5), M.steel, { parent: grp }), () => 'לשתות מים', () => L.do('drink'));
@@ -1700,15 +1701,47 @@ export class World {
     add(at(boxM(0.6, 0.02, 0.55), -8.2, 0.91, -5.5), M.black);
     for (const [x, z] of [[-8.35, -5.65], [-8.05, -5.65], [-8.35, -5.38], [-8.05, -5.38]]) add(at(cylM(0.08, 0.08, 0.02, 14), x, 0.925, z), M.darkMetal);
     act(this.mesh(at(boxM(0.6, 0.6, 0.02), -8.2, 0.45, -5.24), M.black, { parent: grp }), () => 'לבשל ארוחה', () => L.do('cook'));
-    // fridge on the kitchen's east wall
-    const fr = add(at(rb(0.7, 1.85, 0.7, 0.03), -7.45, 0.93, -2.0), new THREE.MeshStandardMaterial({ color: 0xe4e4e0, roughness: 0.32, metalness: 0.05 })); // white enamel fridge
-    add(merge([at(boxM(0.02, 0.35, 0.03), -7.85, 1.3, -1.75), at(boxM(0.02, 0.25, 0.03), -7.85, 0.55, -1.75)]), M.chrome);
-    act(fr, () => `לאכול מהמקרר (${L.s.food} ארוחות)`, () => L.do('eat'));
+    { // a pot and a frying pan on the hob
+      const pot = new THREE.Group(); grp.add(pot);
+      this.mesh(at(cylM(0.11, 0.1, 0.14, 20), -8.05, 1.0, -5.65), M.steel, { parent: pot });
+      this.mesh(at(cylM(0.115, 0.115, 0.015, 20), -8.05, 1.08, -5.65), M.steel, { parent: pot });
+      this.prop(pot, 'סיר', 1.4, { mat: 'metal' });
+      const pan = new THREE.Group(); grp.add(pan);
+      this.mesh(at(cylM(0.13, 0.11, 0.04, 20), -8.35, 0.955, -5.4), M.darkMetal, { parent: pan });
+      this.mesh(at(boxM(0.2, 0.02, 0.03), -8.53, 0.97, -5.25, 0.7), M.black, { parent: pan });
+      this.prop(pan, 'מחבת', 1.1, { mat: 'metal' });
+    }
+    // fridge on the kitchen's east wall: a hollow cabinet with shelves and a hinged door
+    const enamel = new THREE.MeshStandardMaterial({ color: 0xe4e4e0, roughness: 0.32, metalness: 0.05 });
+    const inner = new THREE.MeshStandardMaterial({ color: 0xf4f6f6, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 });
+    const fr = add(merge([at(boxM(0.05, 1.85, 0.7), -7.125, 0.93, -2.0), at(boxM(0.7, 1.85, 0.05), -7.45, 0.93, -2.325), at(boxM(0.7, 1.85, 0.05), -7.45, 0.93, -1.675), at(boxM(0.7, 0.05, 0.7), -7.45, 1.83, -2.0), at(boxM(0.7, 0.08, 0.7), -7.45, 0.04, -2.0)]), enamel);
+    add(merge([at(boxM(0.6, 0.02, 0.6), -7.43, 0.55, -2.0), at(boxM(0.6, 0.02, 0.6), -7.43, 1.0, -2.0), at(boxM(0.6, 0.02, 0.6), -7.43, 1.42, -2.0), at(boxM(0.01, 1.7, 0.6), -7.16, 0.93, -2.0)]), inner, { cast: false });
+    const fm = (c, r) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+    const foodM = [fm(0xd9c9a3, 0.6), fm(0x9c2f25, 0.5), fm(0x3f7d3a, 0.6), fm(0xf0f0ec, 0.3), fm(0xd18a2c, 0.5)];
+    const foods = [];
+    for (let i = 0; i < 10; i++) { const sh = [0.58, 1.03, 1.45][i % 3], z = -2.22 + Math.floor(i / 3) * 0.14; const f = add(at(boxM(0.14, 0.1 + (i % 2) * 0.05, 0.1), -7.4, sh + 0.06 + (i % 2) * 0.025, z), foodM[i % 5], { cast: false }); foods.push(f); }
+    const doorPv = new THREE.Group(); doorPv.position.set(-7.8, 0, -2.34); grp.add(doorPv);
+    const door = this.mesh(at(rb(0.05, 1.83, 0.69, 0.02), 0, 0.93, 0.345), enamel, { parent: doorPv });
+    const hnd = this.mesh(merge([at(boxM(0.02, 0.35, 0.03), -0.05, 1.3, 0.59), at(boxM(0.02, 0.25, 0.03), -0.05, 0.55, 0.59)]), M.chrome, { parent: doorPv });
+    door.userData.noPhys = hnd.userData.noPhys = true;
+    this._fridgeDoor = doorPv; this._fridgeDoorMesh = door;
+    const fst = { open: false, a: 0 };
+    act(door, () => fst.open ? 'לסגור את המקרר' : `לפתוח את המקרר (${L.s.food} ארוחות)`, () => { fst.open = !fst.open; this.onSound?.('door'); });
+    hnd.userData.action = door.userData.action; this.interact.push(hnd);
+    const eatAct = { label: () => L.s.food > 0 ? `לאכול מהמקרר (${L.s.food} ארוחות)` : 'המקרר ריק', run: () => L.do('eat') };
+    [fr, ...foods].forEach((m) => { m.userData.action = eatAct; this.interact.push(m); });
+    this.updaters.push((dt) => {
+      fst.a += ((fst.open ? 1 : 0) - fst.a) * Math.min(1, dt * 6);
+      doorPv.rotation.y = -fst.a * 1.75;
+      inner.emissiveIntensity = fst.a * 0.6;
+      foods.forEach((f, i) => (f.visible = i < (this.life?.s.food || 0)));
+    });
     C(-11.85, -5.85, -7.3, -5.2); C(-11.85, -5.3, -11.2, -2.6); C(-7.8, -2.35, -7.06, -1.65);
     // kitchen light pendant
     // --- bathroom ---
     const toilet = add(merge([at(rb(0.38, 0.4, 0.5, 0.08), -5.4, 0.2, -5.45), at(rb(0.4, 0.4, 0.2, 0.04), -5.4, 0.6, -5.78)]), M.ceramic);
     act(toilet, () => 'שירותים', () => L.do('toilet'));
+    this.prop(add(at(cylM(0.055, 0.055, 0.1, 16), -5.25, 0.86, -5.78), M.whiteGloss || M.ceramic), 'נייר טואלט', 0.12, { shape: 'cyl', mat: 'soft' });
     add(at(rb(0.5, 0.15, 0.4, 0.05), -6.67, 0.85, -2.6), M.ceramic);
     add(at(cylM(0.06, 0.08, 0.8, 10), -6.82, 0.4, -2.6), M.ceramic);
     add(at(boxM(0.02, 0.7, 0.5), -6.93, 1.5, -2.6), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.02 }));
@@ -1727,9 +1760,10 @@ export class World {
     bm(at(boxM(2.1, 0.3, 1.7), 0, 0.2, 0), M.woodDark);
     bm(at(rb(2.0, 0.25, 1.6, 0.06), 0, 0.47, 0), M.fabricBed);
     bm(at(rb(1.5, 0.08, 1.66, 0.04), -0.25, 0.62, 0), M.fabricBlue);
-    bm(at(rb(0.4, 0.14, 0.65, 0.06), 0.72, 0.66, 0.38), M.fabricBed); bm(at(rb(0.4, 0.14, 0.65, 0.06), 0.72, 0.66, -0.38), M.fabricBed);
+    const pillows = [bm(at(rb(0.4, 0.14, 0.65, 0.06), 0.72, 0.66, 0.38), M.fabricBed), bm(at(rb(0.4, 0.14, 0.65, 0.06), 0.72, 0.66, -0.38), M.fabricBed)];
     bm(at(boxM(0.06, 1.0, 1.75), 1.04, 0.5, 0), M.woodDark);
     act(bed.children[1], () => 'ללכת לישון', () => L.do('sleep'));
+    pillows.forEach((pl) => this.prop(pl, 'כרית', 0.6, { mat: 'soft' }));
     C(-3.15, -4.35, -1.06, -2.65);
     // nightstand + lamp
     add(at(boxM(0.45, 0.5, 0.4), -1.35, 0.25, -2.25), M.woodDark);
@@ -1770,8 +1804,9 @@ export class World {
     add(merge([at(boxM(0.4, 0.02, 0.3), -9.15, 0.91, -5.5), ...[0, 1, 2, 3, 4].map((k) => at(cylM(0.1, 0.1, 0.012, 16), -9.3 + k * 0.07, 1.0, -5.55, 0, 0, Math.PI / 2))]), M.ceramic);
     add(merge([at(cylM(0.06, 0.06, 0.26, 12), -11.6, 1.04, -2.75), at(cylM(0.012, 0.012, 0.3, 6), -11.6, 1.05, -2.75)]), mm(0xf2f2ee, 0.9));
     // fridge magnets + note
-    for (let k = 0; k < 4; k++) add(at(boxM(0.005, 0.06, 0.05), -7.81, 1.4 + PRM() * 0.3, -2.2 + PRM() * 0.4), mm([0xe63946, 0x457b9d, 0xf4a261, 0x2a9d8f][k], 0.4));
-    add(at(boxM(0.003, 0.14, 0.1), -7.808, 1.15, -1.95), mm(0xfffbe6, 0.9));
+    { const dp = this._fridgeDoor, on = (g, m) => { const x = this.mesh(g, m, { parent: dp }); x.userData.action = this._fridgeDoorMesh.userData.action; x.userData.noPhys = true; this.interact.push(x); };  // they ride on the fridge door
+      for (let k = 0; k < 4; k++) on(at(boxM(0.005, 0.06, 0.05), -0.03, 1.4 + PRM() * 0.3, 0.14 + PRM() * 0.4), mm([0xe63946, 0x457b9d, 0xf4a261, 0x2a9d8f][k], 0.4));
+      on(at(boxM(0.003, 0.14, 0.1), -0.029, 1.15, 0.39), mm(0xfffbe6, 0.9)); }
     // small breakfast table for two against the east wall, clock, calendar, bin, microwave, kettle, towel
     add(merge([at(boxM(0.62, 0.03, 0.8), -7.33, 0.74, -3.75), ...[[-7.08, -4.1], [-7.08, -3.4], [-7.58, -4.1], [-7.58, -3.4]].map(([x, z]) => at(cylM(0.018, 0.018, 0.73, 8), x, 0.365, z))]), M.wood);
     for (const [z, r] of [[-4.45, 0.2], [-3.05, Math.PI - 0.15]]) {
@@ -1834,10 +1869,10 @@ export class World {
     // light switches by the doors, a shoe rack by the entrance, a wall shelf with things on it
     const sw = [];
     for (const [x, y, z] of [[-3.45, 1.1, 5.83], [-6.45, 1.1, 0.07], [-3.55, 1.1, 0.07], [-11.65, 1.1, 0.07]]) sw.push(at(boxM(0.08, 0.12, 0.012), x, y, z));
-    add(merge(sw), M.whiteGloss, { cast: false });
+    act(add(merge(sw), M.whiteGloss, { cast: false }), () => this.lightsOff ? 'להדליק את האור' : 'לכבות את האור', () => { this.lightsOff = !this.lightsOff; this.onSound?.('tap'); });
     add(at(boxM(0.8, 0.5, 0.3), -1.65, 0.25, 5.65), M.woodDark);
-    const shoes = []; for (let k = 0; k < 4; k++) shoes.push(at(rb(0.1, 0.07, 0.25, 0.03), -1.95 + k * 0.2, 0.535, 5.62));
-    add(merge(shoes), mm(0x2b2622, 0.7));
+    const shoeM = mm(0x2b2622, 0.7), sneakM = mm(0xe9e7e2, 0.6);
+    for (let k = 0; k < 4; k++) this.prop(add(at(rb(0.1, 0.07, 0.25, 0.03), -1.95 + k * 0.2, 0.54, 5.62), k < 2 ? shoeM : sneakM), 'נעל', 0.4, { mat: 'soft' });
     add(at(boxM(1.2, 0.03, 0.22), -1.24, 1.9, 1.2, Math.PI / 2), M.woodDark);
     const deco = []; for (let k = 0; k < 5; k++) deco.push(at(boxM(0.12, 0.12 + PRM() * 0.15, 0.12), -1.24, 1.98, 0.75 + k * 0.22));
     add(merge(deco), mm(0xb8a58c, 0.6));
@@ -1985,13 +2020,13 @@ export class World {
     }
     const bottle = add(at(cylM(0.035, 0.035, 0.24, 14), -9.75, 0.89, 2.05), mat(0x9fd3ff, 0.05, 0, { transparent: true, opacity: 0.55 }));
     bottle.userData.full = 1;
-    this.prop(bottle, 'בקבוק מים', 0.6, { shape: 'cyl', mat: 'plastic', use: { label: 'לשתות', run: () => { const s = L().s; if (bottle.userData.full <= 0) { L().ui.toast('הבקבוק ריק. אפשר למלא בברז במטבח.'); return; } bottle.userData.full -= 0.5; s.thirst = Math.min(100, s.thirst + 35); L().ui.sound('water'); L().ui.toast('שתית מים.'); } } });
+    this.prop(bottle, 'בקבוק מים', 0.6, { shape: 'cyl', mat: 'plastic', use: { label: 'לשתות', run: () => { const s = L().s; const sk = this.sinkPos, pl = this.playerRef; if (bottle.userData.full <= 0 && sk && pl && Math.hypot(pl.x - sk.x, pl.z - sk.z) < 1.6) { bottle.userData.full = 1; L().ui.sound('water'); L().ui.toast('מילאת את הבקבוק בברז.'); return; } if (bottle.userData.full <= 0) { L().ui.toast('הבקבוק ריק. אפשר למלא בברז במטבח (להחזיק אותו ליד הכיור וללחוץ F).'); return; } bottle.userData.full -= 0.5; s.thirst = Math.min(100, s.thirst + 35); L().ui.sound('water'); L().ui.toast('שתית מים.'); } } });
     const book = add(at(boxM(0.16, 0.035, 0.23), -8.95, 0.79, 1.55), mat(0x2d4f7c, 0.7));
     this.prop(book, 'ספר', 0.5, { mat: 'wood', use: { label: 'לקרוא', run: () => { L().readBook(); } } });
     // a remote on the coffee table, a football on the living-room floor
     this.prop(add(at(boxM(0.05, 0.02, 0.17), -4.35, 0.45, 3.3), mat(0x151515, 0.4)), 'שלט', 0.15, { mat: 'plastic', use: { label: 'להדליק/לכבות טלוויזיה', run: () => { this.tvOn = !this.tvOn; this.tvMat.emissive.setHex(this.tvOn ? 0x6688aa : 0); this.onSound?.('tap'); } } });
     const ball = add(new THREE.SphereGeometry(0.11, 24, 16), new THREE.MeshStandardMaterial({ map: this.ballTex(), roughness: 0.45 })); ball.position.set(-3.2, 0.12, 4.6);
-    this.prop(ball, 'כדורגל', 0.43, { shape: 'ball', mat: 'ball' });
+    this.prop(ball, 'כדורגל', 0.43, { shape: 'ball', mat: 'ball', use: { label: 'לבעוט', run: (p) => this.onKick?.(p) } });
     // a cardboard box in the bedroom
     const box = add(at(boxM(0.5, 0.35, 0.4), -1.5, 0.18, -3.2), mat(0xb08a5a, 0.9));
     this.prop(box, 'קרטון', 1.5, { mat: 'wood' });
@@ -2111,7 +2146,14 @@ export class World {
       for (let k = 0; k < 3; k++) bench.push(at(boxM(1.8, 0.09, 0.03), 0, 0.6 + k * 0.12, -0.24, 0, -0.15).applyMatrix4(new THREE.Matrix4().makeRotationY(r)).translate(bx + x, G, bz + z));
       for (const s of [-0.75, 0.75]) legs.push(at(boxM(0.06, 0.45, 0.45), s, 0.225, 0).applyMatrix4(new THREE.Matrix4().makeRotationY(r)).translate(bx + x, G, bz + z));
       this.box(bx + x - 1, bz + z - 1, bx + x + 1, bz + z + 1);
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.5, 0.5), new THREE.MeshBasicMaterial({ visible: false }));
+      hit.position.set(bx + x, G + 0.55, bz + z); hit.rotation.y = r; hit.userData.noPhys = true; this.scene.add(hit);
+      // the bench's seat faces local +z (rotated by r): sit 0.1 m in front of the middle
+      const seat = { x: bx + x + Math.sin(r) * 0.05, z: bz + z + Math.cos(r) * 0.05, y: G + 0.45, yaw: r };
+      hit.userData.action = { label: () => 'לשבת על הספסל', run: () => this.onSit?.({ seat }) }; this.interact.push(hit);
     }
+    { const ball = this.mesh(new THREE.SphereGeometry(0.11, 24, 16), new THREE.MeshStandardMaterial({ map: this.ballTex(), roughness: 0.45 })); ball.position.set(bx + 8, G + 0.12, bz + 8);
+      this.prop(ball, 'כדורגל', 0.43, { shape: 'ball', mat: 'ball', use: { label: 'לבעוט', run: (p) => this.onKick?.(p) } }); }
     this.mesh(merge(bench), M.wood); this.mesh(merge(legs), M.darkMetal);
     // playground: slide + swing frame + sand
     const sand = this.mesh(planeM(12, 10), new THREE.MeshStandardMaterial({ color: 0xd8c39a, roughness: 1, normalMap: this.T.ground.normalMap }), { cast: false });
