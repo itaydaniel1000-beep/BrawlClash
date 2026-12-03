@@ -14,6 +14,8 @@
   #topbar { position: absolute; top: 14px; right: 16px; display: flex; gap: 8px; font-size: 13px; text-shadow: 0 1px 2px #000; opacity: 0.85; }
   #topbar span { background: rgba(0,0,0,0.25); padding: 4px 9px; border-radius: 99px; }
   #phonebtn { pointer-events: auto; position: absolute; bottom: 18px; left: 18px; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--glass); color: var(--fg); font-size: 20px; cursor: pointer; }
+  #credit { display: none; position: absolute; bottom: 6px; right: 10px; max-width: 60vw; font-size: 10px; color: #fff; text-shadow: 0 1px 2px #000; direction: ltr; opacity: .85; }
+  .pbtn { display: block; width: 100%; margin: 6px 0 0; padding: 9px; border-radius: 10px; border: 1px solid #31363d; background: #23272d; color: var(--fg); font: inherit; cursor: pointer; }
   #prompt { position: absolute; left: 50%; top: 56%; transform: translateX(-50%); background: var(--glass); border: 1px solid var(--line); padding: 7px 14px; border-radius: 10px; font-size: 15px; opacity: 0; transition: opacity .15s; white-space: nowrap; }
   #prompt.on { opacity: 1; }
   #hint { display: none; position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); background: var(--glass); padding: 8px 14px; border-radius: 10px; font-size: 14px; }
@@ -78,7 +80,7 @@
   @media (pointer: coarse) { #phonebtn { display: none; } }
 </style>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/", "three/examples/jsm/": "./vendor/addons/" } }
 </script>
 </head>
 <body>
@@ -89,6 +91,7 @@
   <div id="prompt"></div>
   <div id="toasts"></div>
   <div id="hint">לחץ על המסך כדי להמשיך</div>
+  <div id="credit"></div>
   <button id="phonebtn" title="טלפון (Tab)">📱</button>
 </div>
 <div id="touch">
@@ -107,6 +110,6 @@
   <div class="keys">WASD – הליכה · Shift – ריצה · E – פעולה · Tab – טלפון · C – כריעה · Space – קפיצה</div>
 </div></div>
 <div id="loading"><div class="box"><h1>חיים אמיתיים</h1><div class="track"><div id="loadbar"></div></div><div id="loadtext">טוען…</div></div></div>
-<script type="module" src="./main.js?v=1"></script>
+<script type="module" src="./main.js?v=2"></script>
 </body>
 </html>

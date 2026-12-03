@@ -10,6 +10,7 @@ import { makeTextures, rnd } from './textures.js';
 import { World, HOME, G } from './world.js';
 import { Life } from './life.js';
 import { Sound } from './sound.js';
+import { GOOGLE_MAPS_KEY, CITY } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -49,7 +50,7 @@ const ui = {
     const c = document.createElement('button'); c.className = 'close'; c.textContent = 'סגור'; c.onclick = () => { m.classList.remove('on'); }; m.appendChild(c);
     m.classList.add('on');
   },
-  teleportHome() { player.x = HOME.x - 2.7; player.z = HOME.z - 3.5; },
+  teleportHome() { inCity = false; player.x = HOME.x - 2.7; player.z = HOME.z - 3.5; player.y = G; },
 };
 
 // ---------- renderer / scene ----------
@@ -98,6 +99,31 @@ scene.add(moonDisc);
 
 // world
 let world, life, clouds, composer, gtao, bloom, grade;
+// ---------- real city (Google Photorealistic 3D Tiles) ----------
+let city = null, inCity = false, cityBusy = false;
+const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { return null; } return null; };
+const cityKey = () => params.get('gkey') || ls('real-life-gkey') || GOOGLE_MAPS_KEY;
+const cityOn = () => ls('real-life-city') !== 'off';
+async function goCity() {
+  if (!city || cityBusy) return; cityBusy = true;
+  const f = $('fade'); $('fadetext').textContent = `יוצאים לרחוב ב${CITY.name}…`; f.classList.add('on'); sound.play('door');
+  try {
+    if (!city.ready) {
+      inCity = true; player.x = city.root.position.x; player.z = city.root.position.z; player.y = 120; // look down from here while streaming
+      const pitch = player.pitch; player.pitch = -1.45;
+      camera.position.set(player.x, 60, player.z);
+      const spot = await city.settle((st) => { $('fadetext').textContent = `טוען את ${CITY.name} בתלת-ממד… (${st.downloading + st.parsing})`; });
+      city.spawn = spot; player.pitch = pitch;
+    }
+    inCity = true; player.x = city.spawn.x; player.z = city.spawn.z; player.vx = player.vz = 0;
+    player.y = city.heightAt(player.x, player.z, 200) ?? 0;
+    ui.toast(`ברוך הבא ל${CITY.name}. הביתה חוזרים דרך הטלפון (Tab).`);
+  } catch (e) {
+    inCity = false; ui.teleportHome(); ui.toast('העיר האמיתית לא נטענה: ' + e.message); console.error(e);
+  }
+  setTimeout(() => f.classList.remove('on'), 300); cityBusy = false;
+}
+
 const player = { x: HOME.x - 5, z: HOME.z + 3, y: G, yaw: Math.PI * 0.62, pitch: -0.05, vx: 0, vz: 0, bob: 0, stepD: 0, crouch: 0, vy: 0, jumpY: 0 };
 
 async function init() {
@@ -108,6 +134,10 @@ async function init() {
   life = new Life(ui);
   world.life = life;
   world.onSound = (n) => sound.play(n);
+  if (cityKey() && cityOn()) {
+    const { RealCity } = await import('./google3d.js');
+    city = new RealCity(scene, camera, renderer, cityKey(), CITY);
+  }
   setLoad(70, 'שמיים, עננים ותאורה…'); await frame();
   clouds = new THREE.Mesh(new THREE.SphereGeometry(2200, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: T.cloud, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false }));
   clouds.material.map.repeat.set(3, 1);
@@ -167,7 +197,7 @@ async function init() {
 // ---------- sun position (Tel Aviv-ish, spring) ----------
 const LAT = 32.08 * Math.PI / 180, DEC = 12 * Math.PI / 180;
 const sunDir = new THREE.Vector3();
-let lastEnvUpdate = -999, nightF = 0, dayF = 1;
+let lastEnvUpdate = -999, nightF = 0, dayF = 1, goldenF = 0;
 function updateSky(force) {
   const hour = life.hour;
   const H = (hour - 12.3) * 15 * Math.PI / 180;
@@ -180,7 +210,7 @@ function updateSky(force) {
   const elev = e * 180 / Math.PI;
   dayF = THREE.MathUtils.smoothstep(elev, -4, 8);
   nightF = 1 - THREE.MathUtils.smoothstep(elev, -10, 1);
-  const golden = THREE.MathUtils.smoothstep(elev, -2, 6) * (1 - THREE.MathUtils.smoothstep(elev, 6, 22));
+  const golden = THREE.MathUtils.smoothstep(elev, -2, 6) * (1 - THREE.MathUtils.smoothstep(elev, 6, 22)); goldenF = golden;
   skyU.turbidity.value = 4.5 + golden * 5.5; skyU.rayleigh.value = 1.4 + golden * 1.2;
   // sun light
   sun.intensity = 3.4 * THREE.MathUtils.smoothstep(elev, -2, 4);
@@ -295,12 +325,19 @@ function renderPhone() {
       <div class="sub">ארוחות בבית: ${s.food} · שעות עבודה היום: ${s.workedToday}/9</div></div>
     <div class="card">${bar('רעב', s.hunger)}${bar('צמא', s.thirst)}${bar('אנרגיה', s.energy)}${bar('שירותים', s.bladder)}${bar('היגיינה', s.hygiene)}${bar('הנאה', s.fun)}${bar('בריאות', s.health)}</div>
     <div class="card msgs"><div class="lbl">הודעות</div>${s.msgs.slice(0, 6).map((m) => `<div class="m"><b>${esc(m.from)}</b> <small>${esc(m.t)}</small><br>${esc(m.text)}</div>`).join('')}</div>
+    ${city ? `<div class="card"><div class="lbl">${CITY.name} האמיתית</div>${inCity ? '<button id="gohome" class="pbtn">🏠 לחזור הביתה</button>' : '<div class="sub">יוצאים מדלת הדירה כדי להגיע לרחוב</div>'}<button id="deliv" class="pbtn">🛒 משלוח מהמכולת</button></div>` : ''}
     <div class="card set"><div class="lbl">הגדרות</div>
+      <label>מפתח Google Maps (עיר אמיתית) <input id="gk" type="password" placeholder="AIza…" value="${ls('real-life-gkey') ? '••••' : ''}" style="width:110px"></label>
+      ${cityKey() ? `<label><input type="checkbox" id="cy" ${cityOn() ? 'checked' : ''}> ${CITY.name} האמיתית (Google 3D)</label>` : ''}
       <label><input type="checkbox" id="rt" ${s.realtime ? 'checked' : ''}> זמן אמיתי 1:1 (השעון של המכשיר)</label>
       <label>איכות גרפיקה <select id="ql"><option value="high" ${qualityName === 'high' ? 'selected' : ''}>גבוהה</option><option value="low" ${qualityName === 'low' ? 'selected' : ''}>נמוכה (טלפון)</option></select></label>
       <button id="rs">להתחיל חיים מחדש</button></div>
     <div class="help">WASD / חצים – הליכה · Shift – ריצה · E – פעולה · Tab – טלפון</div>`;
   $('rt').onchange = (e) => { s.realtime = e.target.checked; life.save(); };
+  $('gk').onchange = (e) => { const v = e.target.value.trim(); if (v === '••••') return; ls('real-life-gkey', v || null); location.reload(); };
+  if ($('cy')) $('cy').onchange = (e) => { ls('real-life-city', e.target.checked ? 'on' : 'off'); location.reload(); };
+  if ($('gohome')) $('gohome').onclick = () => { togglePhone(); ui.fade(() => ui.teleportHome(), 'הביתה…', 'door'); };
+  if ($('deliv')) $('deliv').onclick = () => { togglePhone(); life.openShop(); };
   $('ql').onchange = (e) => { try { localStorage.setItem('real-life-q', e.target.value); } catch { /* */ } location.reload(); };
   $('rs').onclick = () => { if (confirm('למחוק את כל ההתקדמות?')) { life.reset(); location.reload(); } };
 }
@@ -361,11 +398,23 @@ function move(dt) {
   const tx = (-sin * f + cos * s) * speed, tz = (-cos * f - sin * s) * speed;
   const acc = 1 - Math.exp(-dt * 9);
   player.vx += (tx - player.vx) * acc; player.vz += (tz - player.vz) * acc;
-  player.x += player.vx * dt; player.z += player.vz * dt;
-  collide();
+  let gy;
+  if (inCity && !city.ready) gy = player.y; // still streaming: hover above the city
+  else if (inCity) { // walk on the real surface; real walls stop you
+    const ox = player.x, oz = player.z, nx = ox + player.vx * dt, nz = oz + player.vz * dt;
+    const ok = (x, z) => { if (city.blocked(ox, oz, x, z, player.y)) return false; const h = city.heightAt(x, z, player.y + 1.2); return h === null || h < player.y + 0.6; };
+    if (ok(nx, nz)) { player.x = nx; player.z = nz; } else if (ok(nx, oz)) player.x = nx; else if (ok(ox, nz)) player.z = nz; else { player.vx *= 0.3; player.vz *= 0.3; }
+    const h = city.heightAt(player.x, player.z, player.y + 1.2);
+    gy = h ?? player.y;
+  } else {
+    player.x += player.vx * dt; player.z += player.vz * dt;
+    collide();
+    // walking out of the flat's front door leads to the real city
+    if (city && !cityBusy && player.z > HOME.z + 6.5 && Math.abs(player.x - (HOME.x - 2.7)) < 1.6) goCity();
+  }
   const sp = Math.hypot(player.vx, player.vz);
   // ground + kerb step smoothing
-  const gy = world.groundAt(player.x, player.z);
+  if (gy === undefined) gy = world.groundAt(player.x, player.z);
   player.y += (gy - player.y) * Math.min(1, dt * 14);
   player.vy -= 9.8 * dt; player.jumpY = Math.max(0, player.jumpY + player.vy * dt); if (player.jumpY === 0) player.vy = Math.max(player.vy, 0);
   player.crouch += ((crouch ? 1 : 0) - player.crouch) * Math.min(1, dt * 8);
@@ -374,7 +423,7 @@ function move(dt) {
   player.stepD += sp * dt;
   const stride = running ? 1.25 : 0.72;
   const indoor = inside(world.homeBounds) || inside(world.shopBounds);
-  if (player.stepD > stride && player.jumpY === 0) { player.stepD = 0; sound.step(indoor ? 'tile' : world.inBlock(player.x, player.z) ? 'stone' : 'asphalt', running); }
+  if (player.stepD > stride && player.jumpY === 0) { player.stepD = 0; sound.step(indoor ? 'tile' : inCity ? 'stone' : world.inBlock(player.x, player.z) ? 'stone' : 'asphalt', running); }
   const bobA = Math.min(1, sp / 1.4) * (running ? 0.045 : 0.028);
   const eye = 1.66 - player.crouch * 0.6;
   camera.position.set(player.x + Math.cos(player.bob) * bobA * 0.5 * Math.cos(player.yaw), player.y + eye + Math.abs(Math.sin(player.bob)) * bobA - bobA * 0.5 + player.jumpY, player.z - Math.cos(player.bob) * bobA * 0.5 * Math.sin(player.yaw));
@@ -409,6 +458,8 @@ function loop(now) {
   if (started) life.tick(dt, ctx);
   updateSky(false);
   world.update(dt, t, player, camera);
+  if (city && inCity) { city.update(camera, dayF, goldenF, nightF); if (Math.floor(t) !== Math.floor(t - dt)) $('credit').textContent = 'Google · ' + city.attributions(); }
+  $('credit').style.display = city && inCity ? 'block' : 'none';
   updateLights(ctx.indoor);
   // shadow camera follows the player, snapped to texels to stop shimmering
   const snap = (2 * SR) / Q.shadow;
@@ -422,7 +473,7 @@ function loop(now) {
   exposure += (target - exposure) * Math.min(1, dt * 1.2);
   renderer.toneMappingExposure = exposure;
   grade.uniforms.uTime.value = t;
-  if (started) { findFocus(); sound.update(dt, { indoor: ctx.indoor, night: nightF, cars: world.cars, player, tv: world.tvOn }); }
+  if (started) { findFocus(); sound.update(dt, { indoor: ctx.indoor, night: nightF, cars: inCity ? [] : world.cars, player, tv: world.tvOn }); }
   $('clock').textContent = `${life.clock()} · ${life.dayName()}`;
   $('money').textContent = `₪${Math.round(life.s.money).toLocaleString('he-IL')}`;
   if (phoneOpen && Math.floor(t * 2) !== Math.floor((t - dt) * 2)) renderPhone();
@@ -436,6 +487,6 @@ addEventListener('resize', () => {
 });
 
 // debug hooks for automated screenshots
-window.__rl = { player, get life() { return life; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick() };
+window.__rl = { get city() { return city; }, goCity: () => goCity(), player, get life() { return life; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick() };
 
 init().catch((e) => { $('loadtext').textContent = 'שגיאה: ' + e.message; console.error(e); });
