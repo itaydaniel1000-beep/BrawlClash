@@ -110,7 +110,7 @@ async function goCity() {
   try {
     if (!city.ready) {
       inCity = true; player.x = city.root.position.x; player.z = city.root.position.z; player.y = 120; // look down from here while streaming
-      const pitch = player.pitch; player.pitch = -1.45;
+      const pitch = player.pitch; player.pitch = -1.45; city.pitchBefore = pitch;
       camera.position.set(player.x, 60, player.z);
       const spot = await city.settle((st) => { $('fadetext').textContent = `טוען את ${CITY.name} בתלת-ממד… (${st.downloading + st.parsing})`; });
       city.spawn = spot; player.pitch = pitch;
@@ -119,7 +119,7 @@ async function goCity() {
     player.y = city.heightAt(player.x, player.z, 200) ?? 0;
     ui.toast(`ברוך הבא ל${CITY.name}. הביתה חוזרים דרך הטלפון (Tab).`);
   } catch (e) {
-    inCity = false; ui.teleportHome(); ui.toast('העיר האמיתית לא נטענה: ' + e.message); console.error(e);
+    inCity = false; if (city.pitchBefore !== undefined) player.pitch = city.pitchBefore; ui.teleportHome(); ui.toast('העיר האמיתית לא נטענה: ' + e.message); console.error(e);
   }
   setTimeout(() => f.classList.remove('on'), 300); cityBusy = false;
 }
