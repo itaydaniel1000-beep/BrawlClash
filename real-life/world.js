@@ -1559,6 +1559,19 @@ export class World {
     add(at(boxM(1.2, 0.03, 0.22), -1.24, 1.9, 1.2, Math.PI / 2), M.woodDark);
     const deco = []; for (let k = 0; k < 5; k++) deco.push(at(boxM(0.12, 0.12 + PRM() * 0.15, 0.12), -1.24, 1.98, 0.75 + k * 0.22));
     add(merge(deco), mm(0xb8a58c, 0.6));
+    // soft contact shadows where furniture meets the floor (ambient light can't reach under/behind it)
+    {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
+      c.filter = 'blur(12px)'; c.fillStyle = '#000'; c.fillRect(26, 26, 76, 76);
+      const tex = new THREE.CanvasTexture(cv);
+      const mat = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: tex, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+      const blobs = [[-5.8, 3.0, 1.0, 2.3], [-1.35, 3.0, 0.5, 2.1], [-9.5, 1.8, 1.9, 1.5, 0.35], [-11.65, 0.9, 0.45, 1.3], [-2.1, -3.5, 2.2, 1.8], [-1.35, -2.25, 0.5, 0.45],
+        [-4.42, -3.2, 0.7, 2.1], [-2.7, -5.5, 1.5, 0.7, 0.35], [-3.6, 4.9, 0.95, 0.95], [-7.45, -2.0, 0.8, 0.8], [-9.5, -5.55, 4.5, 0.7], [-11.55, -3.95, 0.7, 2.7], [-7.33, -3.75, 0.7, 0.9, 0.35]];
+      for (const [x, z, w, d, o] of blobs) {
+        const g = new THREE.PlaneGeometry((w + 0.3) * 1.68, (d + 0.3) * 1.68); g.rotateX(-Math.PI / 2); g.translate(x, 0.012, z);
+        const m = add(g, o ? mat.clone() : mat, { cast: false }); if (o) m.material.opacity = o; m.receiveShadow = false;
+      }
+    }
     // armchair, side table with a lamp, TV-unit things, coat hooks and a mirror by the door
     const arm = new THREE.Group(); arm.position.set(-3.6, 0, 4.9); arm.rotation.y = -2.4; grp.add(arm);
     const am = (g, m = M.fabric) => this.mesh(g, m, { parent: arm });
