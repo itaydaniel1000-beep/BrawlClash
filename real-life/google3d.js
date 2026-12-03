@@ -48,7 +48,7 @@ export class RealCity {
   }
   // height of the real surface below (x, z), or null if nothing is loaded there yet
   heightAt(x, z, from = 400) {
-    this.ray.set(this._v.set(x, from, z), this._d.set(0, -1, 0)); this.ray.far = 1200;
+    this.ray.set(this._v.set(x, from, z), this._d.set(0, -1, 0)); this.ray.far = from + 800; // must reach below street level even when cast from high up
     const h = this.ray.intersectObject(this.tiles.group, true)[0];
     return h ? h.point.y : null;
   }
