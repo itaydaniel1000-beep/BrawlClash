@@ -39,6 +39,8 @@ const CAR_TYPES = {
   hatch: { L: 2.0, W: 0.84, roof: 1.5, wf0: 0.98, wf1: 0.12, wb0: -1.45, wb1: -1.97, hood: 0.66, beltR: 0.94, bot: 0.27, wx: 1.27, wr: 0.325, sideF: 0.8, sideB: -1.66, pillar: -0.42 },
   suv: { L: 2.33, W: 0.93, roof: 1.76, wf0: 1.28, wf1: 0.45, wb0: -2.02, wb1: -2.36, hood: 0.88, beltR: 1.12, bot: 0.42, wx: 1.47, wr: 0.39, sideF: 1.06, sideB: -2.02, pillar: -0.44 },
 };
+const NAMES_M = ['יוסי', 'אבי', 'משה', 'דוד', 'רוני', 'עמית', 'איתי', 'אורי', 'שלומי', 'יעקב', 'נועם', 'אלון', 'גיל', 'מאיר', 'רפי', 'אריאל', 'עידו', 'חיים', 'דני', 'שמעון'];
+const NAMES_F = ['מירב', 'רחל', 'שירה', 'נועה', 'מיכל', 'אורית', 'יעל', 'תמר', 'ליאת', 'אסתר', 'דנה', 'הילה', 'רותי', 'סיגל', 'מאיה', 'גלית', 'אפרת', 'חן', 'ענבל', 'שושנה'];
 const at = (g, x, y, z, ry = 0, rx = 0, rz = 0) => {
   if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry);
   g.translate(x, y, z); return g;
@@ -1357,7 +1359,7 @@ export class World {
     for (const [hb, sx] of [[bones.handL, 1], [bones.handR, -1]]) { const th = new THREE.Mesh(this._thumbGeo, mSkin); th.position.set(sx * 0.008, -0.055, 0.034); th.rotation.set(-0.35, 0, sx * 0.25); hb.add(th); }
     bones.foreR.userData.phone = phone;
     this.scene.add(g);
-    return { g, hips: bones.hips, spine: bones.spine, armL: bones.upL, armR: bones.upR, foreL: bones.foreL, foreR: bones.foreR, legL: bones.thL, legR: bones.thR, shinL: bones.shL, shinR: bones.shR, footL: bones.ftL, footR: bones.ftR };
+    return { female, g, hips: bones.hips, spine: bones.spine, armL: bones.upL, armR: bones.upR, foreL: bones.foreL, foreR: bones.foreR, legL: bones.thL, legR: bones.thR, shinL: bones.shL, shinR: bones.shR, footL: bones.ftL, footR: bones.ftR };
   }
   faceTexture(skin, hairC, female, R) {
     const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -1403,6 +1405,12 @@ export class World {
       const pts = [[bx - o, bz - o], [bx + o, bz - o], [bx + o, bz + o], [bx - o, bz + o]];
       if (R() < 0.5) pts.reverse();
       const p = this.makePerson(R);
+      p.id = i; p.name = (p.female ? NAMES_F : NAMES_M)[i % (p.female ? NAMES_F : NAMES_M).length];
+      // invisible capsule so the player can talk to them (E)
+      this._hitMat ||= new THREE.MeshBasicMaterial({ visible: false });
+      const hit = new THREE.Mesh(this._hitGeo ||= new THREE.CylinderGeometry(0.3, 0.3, 1.8, 6).translate(0, 0.9, 0), this._hitMat);
+      p.g.add(hit); hit.userData.action = { label: () => `לדבר עם ${this.life.knows(p) ? p.name : 'השכן/ה'}`, run: () => { p.talkT = 7; this.life.talk(p); } };
+      this.interact.push(hit);
       p.pts = pts; p.seg = Math.floor(R() * 4); p.t = R(); p.speed = 1.1 + R() * 0.5; p.phase = R() * 6;
       p.len = 2 * o; p.pause = 0;
       this.people.push(p);
@@ -1418,10 +1426,11 @@ export class World {
       const ahead = (player.x - x) * fx + (player.z - z) * fz;
       let v = p.speed; if (v < 0.05) v = 0;
       if (near < 1.4 && ahead > 0) v = 0;
+      if (p.talkT > 0) { p.talkT -= dt; v = 0; } // stops for a chat
       p.t += (v * dt) / L;
       if (p.t >= 1) { p.t = 0; p.seg = (p.seg + 1) % 4; }
       p.g.position.set(x, G, z);
-      p.g.rotation.y = Math.atan2(fx, fz);
+      p.g.rotation.y = p.talkT > 0 ? Math.atan2(player.x - x, player.z - z) : Math.atan2(fx, fz);
       p.phase += dt * v * 3.6;
       const s = Math.sin(p.phase) * (v > 0 ? 0.45 : 0);
       p.legL.rotation.x = s; p.legR.rotation.x = -s; p.armL.rotation.x = -s * 0.7; p.armR.rotation.x = p.foreR.userData.phone ? -0.2 : s * 0.7;

@@ -1,12 +1,15 @@
 // The life simulation: time, money, body needs, the things you can do, and bills.
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const KEY = 'real-life-save-v1';
-const WAGE = 58; // ₪ per hour
+// career ladder: hours worked → title and hourly wage (₪)
+const RANKS = [[0, 'מפתח/ת ג׳וניור', 58], [40, 'מפתח/ת', 72], [120, 'מפתח/ת בכיר/ה', 92], [260, 'ראש/ת צוות', 118], [480, 'מנהל/ת פיתוח', 145]];
+const fmt = (n) => `₪${Math.round(n).toLocaleString('he-IL')}`;
 
 const fresh = () => ({
   day: 0, min: 7 * 60 + 30,     // day index (0 = Sunday) and minutes since midnight
   money: 2450, food: 2, water: 0,
-  hunger: 68, thirst: 72, energy: 82, hygiene: 60, bladder: 75, fun: 60, health: 100,
+  hunger: 68, thirst: 72, energy: 82, hygiene: 60, bladder: 75, fun: 60, health: 100, social: 65,
+  skills: { cook: 0, code: 0, fit: 0 }, friends: {}, bank: [], orders: [],
   workedToday: 0, totalWorked: 0, lastBillDay: 0,
   realtime: false,
   msgs: [{ from: 'בעל הבית', text: 'בוקר טוב! תזכורת: שכר הדירה (₪1,050) יורד כל יום ראשון.', t: 'ראשון 07:30' }],
@@ -17,6 +20,7 @@ export class Life {
     this.ui = ui;
     try { this.s = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || 'null') }; } catch { this.s = fresh(); }
     if (!this.s || typeof this.s.min !== 'number') this.s = fresh();
+    this.s.skills = { cook: 0, code: 0, fit: 0, ...(this.s.skills || {}) };
     this.busy = false;
     this.saveT = 0;
   }
@@ -46,6 +50,7 @@ export class Life {
       this.advance(gm, false);
     }
     this.decay(gm, ctx);
+    this.deliveries();
     this.saveT += dt;
     if (this.saveT > 8) { this.saveT = 0; this.save(); }
   }
@@ -66,8 +71,15 @@ export class Life {
     s.energy -= 4 * h * run * (ctx.asleep ? -3 : 1);
     s.hygiene -= 2.6 * h * run;
     s.bladder -= 7 * h;
-    s.fun -= 2.5 * h;
-    for (const k of ['hunger', 'thirst', 'energy', 'hygiene', 'bladder', 'fun']) s[k] = Math.max(0, Math.min(100, s[k]));
+    s.social -= 2.2 * h;
+    s.fun -= 2.5 * h * (s.social < 25 ? 1.6 : 1); // loneliness drains your mood faster
+    if (ctx.running) { // running builds fitness; fit people tire less
+      const before = Math.floor(s.skills.fit);
+      s.skills.fit = Math.min(10, s.skills.fit + h * 0.9);
+      if (Math.floor(s.skills.fit) > before) this.ui.toast(`הכושר שלך השתפר! (רמה ${Math.floor(s.skills.fit)})`);
+      s.energy += 4 * h * run * Math.min(0.5, s.skills.fit * 0.05);
+    }
+    for (const k of ['hunger', 'thirst', 'energy', 'hygiene', 'bladder', 'fun', 'social']) s[k] = Math.max(0, Math.min(100, s[k]));
     const crit = (s.hunger <= 0) + (s.thirst <= 0) + (s.energy <= 0);
     if (crit) s.health -= crit * 6 * h; else s.health = Math.min(100, s.health + 2 * h);
     if (s.bladder <= 0) { s.bladder = 60; s.hygiene = Math.max(0, s.hygiene - 50); s.fun -= 20; this.ui.toast('אופס... לא הספקת להגיע לשירותים.'); }
@@ -78,6 +90,7 @@ export class Life {
     this.warn('energy', 15, 'העיניים נעצמות לבד. צריך לישון.');
     this.warn('bladder', 20, 'צריך לשירותים, דחוף.');
     this.warn('hygiene', 15, 'מתחיל להריח... זמן למקלחת.');
+    this.warn('social', 20, 'מרגיש קצת בודד. אולי לדבר עם השכנים?');
   }
   warn(k, th, text) {
     this._w ||= {};
@@ -88,14 +101,14 @@ export class Life {
   payRent() {
     const s = this.s;
     s.lastBillDay = s.day;
-    s.money -= 1050 + 160;
+    this.pay(-1050, 'שכר דירה'); this.pay(-160, 'חשמל ומים');
     this.msg('בנק', `ירד מהחשבון: שכר דירה ₪1,050, חשמל ומים ₪160. יתרה: ₪${Math.round(s.money).toLocaleString('he-IL')}`);
     if (s.money < 0) this.msg('בנק', 'החשבון במינוס! כדאי לעבוד יותר שעות.');
   }
   faint() {
     const s = this.s;
     s.health = 60; s.hunger = Math.max(s.hunger, 40); s.thirst = Math.max(s.thirst, 50); s.energy = 60;
-    s.money -= 750;
+    this.pay(-750, 'בית חולים');
     this.ui.fade(() => { this.advance(14 * 60, false); this.ui.teleportHome(); }, 'התעלפת. התעוררת בבית חולים… חשבון של ₪750.');
   }
 
@@ -113,7 +126,11 @@ export class Life {
         return timed(15, 'אוכל ארוחה קרה מהמקרר…', () => { s.food--; s.hunger = Math.min(100, s.hunger + 40); s.thirst -= 3; });
       case 'cook':
         if (s.food <= 0) return ui.toast('אין מצרכים לבשל. צריך לקנות במכולת.');
-        return timed(40, 'מבשל ואוכל ארוחה חמה…', () => { s.food--; s.hunger = Math.min(100, s.hunger + 60); s.fun = Math.min(100, s.fun + 6); }, 'cook');
+        return timed(40, 'מבשל ואוכל ארוחה חמה…', () => {
+          const c = s.skills.cook; s.food--; s.hunger = Math.min(100, s.hunger + 55 + c * 4); s.fun = Math.min(100, s.fun + 4 + c);
+          s.skills.cook = Math.min(10, c + 0.5);
+          if (Math.floor(s.skills.cook) > Math.floor(c)) ui.toast(`השתפרת בבישול! (רמה ${Math.floor(s.skills.cook)}) הארוחות משביעות יותר.`);
+        }, 'cook');
       case 'drink':
         s.thirst = 100; s.bladder = Math.max(0, s.bladder - 6); if (!s.realtime) this.advance(1);
         ui.sound('water'); return ui.toast('שתית מים קרים.');
@@ -136,19 +153,77 @@ export class Life {
       case 'work': {
         if (s.workedToday >= 9) return ui.toast('עבדת מספיק היום. מחר עוד יום.');
         if (s.energy < 15) return ui.toast('אתה עייף מדי בשביל לעבוד.');
-        if (s.hour < 6 || s.hour > 22) return ui.toast('השעה מאוחרת מדי לעבוד.');
+        if (this.hour < 6 || this.hour > 22) return ui.toast('השעה מאוחרת מדי לעבוד.');
+        if (s.day % 7 === 6) return ui.toast('שבת היום — המשרד סגור. לנוח!');
         const h = Math.min(2, 9 - s.workedToday);
         return timed(h * 60, `עובד מהבית ${h} שעות…`, () => {
-          const pay = Math.round(h * WAGE);
-          s.money += pay; s.workedToday += h; s.totalWorked += h;
-          s.energy -= 8 * h; s.fun -= 5 * h;
-          ui.toast(`הרווחת ₪${pay}. היום עבדת ${s.workedToday} שעות.`);
-          if (s.totalWorked % 20 === 0) this.msg('המנהלת', 'עבודה טובה השבוע 👍');
+          const rank = this.rank(), pay = Math.round(h * this.wage());
+          this.pay(pay, 'משכורת'); s.workedToday += h; s.totalWorked += h;
+          s.skills.code = Math.min(10, s.skills.code + h * 0.06);
+          // tired, hungry or unwashed workers get less done and enjoy it less
+          s.energy -= 8 * h; s.fun -= (s.fun < 30 ? 7 : 5) * h;
+          ui.toast(`הרווחת ${fmt(pay)}. היום עבדת ${s.workedToday} שעות.`);
+          const now = this.rank();
+          if (now[1] !== rank[1]) this.msg('המנהלת', `מזל טוב! קיבלת קידום ל${now[1]}. השכר עולה ל-${fmt(this.wage())} לשעה 🎉`);
         }, 'keys');
       }
     }
   }
+  // ---------- money, career, social ----------
+  pay(amount, what) {
+    const s = this.s; s.money += amount;
+    s.bank.unshift({ what, amount: Math.round(amount), t: `${this.dayName()} ${this.clock()}` }); s.bank = s.bank.slice(0, 20);
+  }
+  rank() { let r = RANKS[0]; for (const k of RANKS) if (this.s.totalWorked >= k[0]) r = k; return r; }
+  nextRank() { return RANKS.find((k) => k[0] > this.s.totalWorked); }
+  wage() { return this.rank()[2] * (1 + this.s.skills.code * 0.03); }
+  abs() { return this.s.day * 1440 + this.s.min; }
+  shopOpen() {
+    const d = this.s.day % 7, h = this.hour;
+    if (d === 6) return [false, 'המכולת סגורה בשבת. אפשר להזמין משלוח… אחרי צאת שבת.'];
+    if (d === 5) return h >= 7 && h < 14 ? [true] : [false, 'בשישי המכולת פתוחה רק עד 14:00.'];
+    return h >= 7 && h < 22 ? [true] : [false, 'המכולת פתוחה בין 07:00 ל-22:00.'];
+  }
+  orderDelivery() {
+    const s = this.s;
+    if (s.day % 7 === 6) return this.ui.toast('אין משלוחים בשבת.');
+    if (this.hour < 8 || this.hour > 23) return this.ui.toast('שירות המשלוחים פעיל בין 08:00 ל-23:00.');
+    if (s.orders.length) return this.ui.toast('יש כבר הזמנה בדרך.');
+    if (s.money < 245) return this.ui.toast('אין מספיק כסף בחשבון.');
+    this.pay(-245, 'משלוח סופר (כולל ₪35 דמי משלוח)');
+    const eta = 35 + Math.floor(Math.random() * 25);
+    s.orders.push({ at: this.abs() + eta, food: 7 });
+    this.msg('משלוחים', `ההזמנה התקבלה! השליח יגיע בעוד כ-${eta} דקות.`); this.save();
+  }
+  deliveries() {
+    const s = this.s; if (!s.orders.length) return;
+    const due = s.orders.filter((o) => this.abs() >= o.at); if (!due.length) return;
+    s.orders = s.orders.filter((o) => this.abs() < o.at);
+    for (const o of due) s.food += o.food;
+    this.msg('משלוחים', 'השליח הגיע והכניס את הקניות למקרר. בתיאבון!'); this.save();
+  }
+  knows(p) { return (this.s.friends[p.id] || 0) > 0; }
+  talk(p) {
+    const s = this.s, k = s.friends[p.id] || 0, h = this.hour, he = !p.female;
+    const hi = h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : h < 21 ? 'ערב טוב' : 'לילה טוב';
+    if (s.friends._day?.[p.id] === s.day) return this.ui.toast(`${p.name}: כבר דיברנו היום, נדבר מחר 🙂`);
+    const lines = k === 0
+      ? [`${hi}! אני ${p.name}, ${he ? 'גר' : 'גרה'} פה בשכונה. נעים מאוד!`]
+      : k < 3
+        ? [`${hi}! מה נשמע?`, 'ראית כמה חם היום? יאללה שיגיע כבר החורף.', 'שמעת שפותחים גינה חדשה ליד המכולת?', 'אני רץ לסופר לפני שסוגרים.', 'הבן של השכנים שוב שם מוזיקה בשתיים בלילה...']
+        : [`${hi} ${he ? 'אחי' : 'מותק'}! תבוא לקפה מתישהו.`, 'אם אתה צריך משהו מהסופר תגיד לי, אני הולך עכשיו.', 'שמעתי שקיבלת קידום? כל הכבוד!', 'בשישי אני עושה על האש, אתה מוזמן!'];
+    const line = lines[Math.floor(Math.random() * lines.length)];
+    s.friends[p.id] = k + 1; (s.friends._day ||= {})[p.id] = s.day;
+    s.social = Math.min(100, s.social + 18 + Math.min(k, 5) * 2); s.fun = Math.min(100, s.fun + 4);
+    this.ui.notify(p.name, line);
+    if (k + 1 === 3) this.ui.toast(`${p.name} ${he ? 'הפך' : 'הפכה'} לחבר/ה שלך בשכונה.`);
+    // a good friend sometimes helps out
+    if (k >= 4 && Math.random() < 0.25) { s.food += 1; this.msg(p.name, 'השארתי לך עוגה ליד הדלת 🍰 (+1 ארוחה)'); }
+    this.save();
+  }
   openShop() {
+    const [open, why] = this.shopOpen();
+    if (!open) return this.ui.toast(why);
     const items = [
       { name: 'סל קניות שבועי (7 ארוחות)', price: 210, run: () => (this.s.food += 7) },
       { name: 'לחם, גבינה וירקות (3 ארוחות)', price: 68, run: () => (this.s.food += 3) },
@@ -160,7 +235,7 @@ export class Life {
       label: `${it.name} — ₪${it.price}`,
       run: () => {
         if (this.s.money < it.price) return this.ui.toast('אין מספיק כסף בחשבון.');
-        this.s.money -= it.price; it.run(); this.ui.sound('coin'); this.ui.toast(`קנית: ${it.name}`); this.save();
+        this.pay(-it.price, 'מכולת: ' + it.name); it.run(); this.ui.sound('coin'); this.ui.toast(`קנית: ${it.name}`); this.save();
       },
     })));
   }

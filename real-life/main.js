@@ -292,8 +292,8 @@ function togglePhone() {
   $('phone').classList.toggle('on', phoneOpen);
   if (phoneOpen) { exitLook(); renderPhone(); sound.play('tap'); }
 }
-function bar(label, v) {
-  const c = v < 20 ? '#e5484d' : v < 45 ? '#f5a524' : '#46a758';
+function bar(label, v, skill) {
+  const c = skill ? '#4c8dff' : v < 20 ? '#e5484d' : v < 45 ? '#f5a524' : '#46a758';
   return `<div class="need"><span>${label}</span><div class="b"><i style="width:${Math.max(0, v).toFixed(0)}%;background:${c}"></i></div></div>`;
 }
 function renderPhone() {
@@ -304,13 +304,19 @@ function renderPhone() {
     <div class="ph-date">יום ${life.dayName()} · יום ${s.day + 1} בחיים החדשים</div>
     <div class="card bank"><div class="lbl">בנק · עו"ש</div><div class="amt ${s.money < 0 ? 'neg' : ''}">₪${Math.round(s.money).toLocaleString('he-IL')}</div>
       <div class="sub">ארוחות בבית: ${s.food} · שעות עבודה היום: ${s.workedToday}/9</div></div>
-    <div class="card">${bar('רעב', s.hunger)}${bar('צמא', s.thirst)}${bar('אנרגיה', s.energy)}${bar('שירותים', s.bladder)}${bar('היגיינה', s.hygiene)}${bar('הנאה', s.fun)}${bar('בריאות', s.health)}</div>
+    <div class="card">${bar('רעב', s.hunger)}${bar('צמא', s.thirst)}${bar('אנרגיה', s.energy)}${bar('שירותים', s.bladder)}${bar('היגיינה', s.hygiene)}${bar('הנאה', s.fun)}${bar('חברה', s.social)}${bar('בריאות', s.health)}</div>
+    <div class="card"><div class="lbl">עבודה</div><div class="sub"><b>${life.rank()[1]}</b> · ₪${Math.round(life.wage())} לשעה<br>${life.nextRank() ? `עוד ${Math.max(0, life.nextRank()[0] - s.totalWorked)} שעות עבודה לקידום ל${life.nextRank()[1]}` : 'הגעת לתפקיד הבכיר ביותר!'}</div></div>
+    <div class="card"><div class="lbl">כישורים</div>${bar('בישול', s.skills.cook * 10, 1)}${bar('תכנות', s.skills.code * 10, 1)}${bar('כושר', s.skills.fit * 10, 1)}
+      <div class="sub">חברים בשכונה: ${Object.entries(s.friends).filter(([k, v]) => k !== '_day' && v >= 3).length}</div></div>
+    <div class="card"><div class="lbl">משלוחים מהסופר</div><div class="sub">${s.orders.length ? 'ההזמנה בדרך אלייך 🛵' : 'סל שבועי (7 ארוחות) עד הבית — ₪245'}</div>${s.orders.length ? '' : '<button id="order">להזמין משלוח</button>'}</div>
+    <div class="card msgs"><div class="lbl">תנועות בחשבון</div>${(s.bank || []).slice(0, 5).map((b) => `<div class="m">${esc(b.what)} <b style="color:${b.amount < 0 ? '#e5484d' : '#46a758'}">${b.amount < 0 ? '-' : '+'}₪${Math.abs(b.amount).toLocaleString('he-IL')}</b> <small>${esc(b.t)}</small></div>`).join('') || '<div class="m">אין עדיין תנועות.</div>'}</div>
     <div class="card msgs"><div class="lbl">הודעות</div>${s.msgs.slice(0, 6).map((m) => `<div class="m"><b>${esc(m.from)}</b> <small>${esc(m.t)}</small><br>${esc(m.text)}</div>`).join('')}</div>
     <div class="card set"><div class="lbl">הגדרות</div>
       <label><input type="checkbox" id="rt" ${s.realtime ? 'checked' : ''}> זמן אמיתי 1:1 (השעון של המכשיר)</label>
       <label>איכות גרפיקה <select id="ql"><option value="high" ${qualityName === 'high' ? 'selected' : ''}>גבוהה</option><option value="low" ${qualityName === 'low' ? 'selected' : ''}>נמוכה (טלפון)</option></select></label>
       <button id="rs">להתחיל חיים מחדש</button></div>
     <div class="help">WASD / חצים – הליכה · Shift – ריצה · E – פעולה · Tab – טלפון</div>`;
+  if ($('order')) $('order').onclick = () => { life.orderDelivery(); renderPhone(); };
   $('rt').onchange = (e) => { s.realtime = e.target.checked; life.save(); };
   $('ql').onchange = (e) => { try { localStorage.setItem('real-life-q', e.target.value); } catch { /* */ } location.reload(); };
   $('rs').onclick = () => { if (confirm('למחוק את כל ההתקדמות?')) { life.reset(); location.reload(); } };
