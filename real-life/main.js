@@ -126,7 +126,7 @@ async function init() {
     const gr = gtao.render.bind(gtao);
     gtao.render = (...a) => { world.noAO.forEach((o) => (o.visible = false)); gr(...a); world.noAO.forEach((o) => (o.visible = true)); };
   }
-  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.18, 0.55, 0.92);
+  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.12, 0.35, 0.95);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   grade = new ShaderPass({

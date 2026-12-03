@@ -215,10 +215,11 @@ export function makeTextures(Q) {
 
   // Palm trunk: stacked leaf-base rings
   T.palm = build(256, (u, v, o) => {
-    const ring = (v * 12) % 1;
+    const rows = 14, r = Math.floor(v * rows), off = (r % 2) * 0.5;
+    const cu = (u * 6 + off) % 1, cv2 = (v * rows) % 1;
     const n = fbm(u, v, 8, 4, 37);
-    const d = Math.abs(ring - 0.5) * 2 + (fbm(u, v, 4, 3, 38) - 0.5) * 0.4;
-    const c = 0.30 + (1 - d) * 0.18 + n * 0.1;
+    const d = Math.min(1, Math.hypot(cu - 0.5, (cv2 - 0.65) * 1.4) * 1.6) + (fbm(u, v, 8, 3, 38) - 0.5) * 0.5;
+    const c = 0.26 + (1 - d) * 0.14 + n * 0.14;
     o[0] = c * 1.1; o[1] = c * 0.95; o[2] = c * 0.75;
     o[3] = 1 - d; o[4] = 0.95;
   }, { normalStrength: 6 });

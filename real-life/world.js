@@ -153,7 +153,7 @@ export class World {
     M.tank = new THREE.MeshStandardMaterial({ color: 0xe6e6e2, roughness: 0.35, metalness: 0.3 });
     M.lampHead = new THREE.MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.3 });
     this.nightMats.push({ mat: M.lampHead, base: 3.5 });
-    M.kerbRW = this.stripeMat('#c4302b', '#eeeeea');
+    M.kerbRW = this.stripeMat('#a8473c', '#d9d6cc');
     M.kerbBW = this.stripeMat('#1f4fa0', '#eeeeea');
     M.kerb = this.stripeMat('#b9b6ad', '#a9a69e');
     M.paintLine = new THREE.MeshStandardMaterial({ color: 0xe8e8e0, roughness: 0.7 });
@@ -385,6 +385,7 @@ export class World {
     } else {
       this.addInst('frame', m);
       this.addInst('sill', m);
+      this.addInst('reveal', m);
     }
     this.addInst(`win${Math.floor(R() * 4)}${R() < 0.38 ? 'L' : ''}`, m, { balcony });
     if (R() < 0.55) this.addInst('grime', m);
@@ -410,6 +411,7 @@ export class World {
     // window (1.4 wide x 1.45 tall), local +z faces outward, origin at window centre on the wall surface
     tpl.frame = [merge([at(boxM(1.5, 0.07, 0.08), 0, 0.72, 0.04), at(boxM(1.5, 0.07, 0.08), 0, -0.72, 0.04), at(boxM(0.07, 1.5, 0.08), -0.72, 0, 0.04), at(boxM(0.07, 1.5, 0.08), 0.72, 0, 0.04), at(boxM(0.04, 1.4, 0.06), 0, 0, 0.04)]), M.frame];
     tpl.sill = [at(boxM(1.7, 0.06, 0.2), 0, -0.79, 0.08), M.stone];
+    tpl.reveal = [merge([at(boxM(1.62, 0.08, 0.16), 0, 0.77, 0.08), at(boxM(0.08, 1.62, 0.16), -0.77, 0, 0.08), at(boxM(0.08, 1.62, 0.16), 0.77, 0, 0.08)]), M.plinth];
     for (let k = 0; k < 4; k++) {
       tpl[`win${k}`] = [at(new THREE.PlaneGeometry(1.4, 1.4), 0, 0, 0.02), this.winMats[k][0]];
       tpl[`win${k}L`] = [at(new THREE.PlaneGeometry(1.4, 1.4), 0, 0, 0.02), this.winMats[k][1]];
@@ -948,7 +950,7 @@ export class World {
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(cv);
   }
   carColor(R) {
-    const pal = [0xf0f0ee, 0xf0f0ee, 0xf0f0ee, 0xb8bcc0, 0xb8bcc0, 0x7d8186, 0x2a2c30, 0x111214, 0x1d2f4f, 0x7a1515, 0x9fa6ab, 0x4a4f3c];
+    const pal = [0xf0f0ee, 0xf0f0ee, 0xb8bcc0, 0xa9adb1, 0x7d8186, 0x55595e, 0x2a2c30, 0x111214, 0x1d2f4f, 0x2c4a6e, 0x7a1515, 0x9b8c74, 0x4a4f3c, 0x6e2a2a, 0x2f3d33];
     return pal[Math.floor(R() * pal.length)];
   }
   makeParkedCars() {
