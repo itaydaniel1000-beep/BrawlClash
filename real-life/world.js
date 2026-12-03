@@ -228,7 +228,7 @@ export class World {
   buildGround() {
     const M = this.M;
     const far = this.mesh(planeM(3000, 3000), M.ground, { cast: false });
-    far.position.y = -0.02;
+    far.position.y = -0.25; // well below the asphalt so the two never z-fight at a distance
     const asphalt = this.mesh(planeM(420, 420), M.asphalt, { cast: false }); asphalt.position.y = 0;
 
     const kerbs = [], sw = [], dashes = [], zebra = [], stopLines = [];
