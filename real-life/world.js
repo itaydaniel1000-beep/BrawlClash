@@ -11,6 +11,7 @@ const CENTERS = [-160, -80, 0, 80, 160];
 const BLOCK_HALF = 36.5;              // slab half size incl. sidewalk
 const INNER_HALF = 33;                // inside the sidewalk
 export const HOME = { x: 0, z: -14 }; // centre of the home building
+export const GAS = { x: 74, z: -25 };              // fuel station, north part of the grocery block
 export const MYCAR = { x: -7.5, z: 37.55, ry: 0 }; // the player's parking spot on the street south of home
 
 // ---------- geometry helpers ----------
@@ -92,6 +93,7 @@ export class World {
       this.homeGroup.traverse((o) => { const m = o.material; if (m && m.isMeshStandardMaterial && !shared.has(m) && m.envMapIntensity === 1) m.envMapIntensity = 0.3; });
     }
     this.buildGrocery();
+    this.buildGasStation();
     this.buildPark();
     this.makeTrees();
     this.streetProps();
@@ -1151,6 +1153,7 @@ export class World {
     for (const [x, z, ry] of this.parked) {
       if (Math.abs(x) > 130 || Math.abs(z) > 130) continue;
       if (Math.hypot(x - MYCAR.x, z - MYCAR.z) < 9) continue; // keep the player's own spot free
+      if (Math.abs(x - GAS.x) < 13 && Math.abs(z - (GAS.z - 12.5)) < 3) continue; // station driveway
       const c = this.makeCar(this.carColor(R), true, this.carType(R));
       c.position.set(x, 0, z); c.rotation.y = ry;
       const along = Math.abs(Math.cos(ry)) > 0.5; // length along x
@@ -1961,6 +1964,73 @@ export class World {
     this.apartment(bx + 12, bz - 16, 18, 12, 5, Math.PI / 2);
     this.apartment(bx + 12, bz + 18, 18, 12, 4, Math.PI / 2);
     this.grassPatches.push([bx + 2, bz + 2, 4, 10]);
+  }
+
+  // ---------- fuel station ----------
+  buildGasStation() {
+    const M = this.M, { x: gx, z: gz } = GAS;
+    const add = (geo, m, o) => this.mesh(geo, m, o);
+    // concrete forecourt + asphalt driveway over the sidewalk
+    const slab = add(planeM(22, 21), new THREE.MeshStandardMaterial({ color: 0x8e8c86, roughness: 0.92, normalMap: this.T.asphalt.normalMap, normalScale: new THREE.Vector2(0.3, 0.3) }), { cast: false });
+    slab.position.set(gx, G + 0.006, gz - 0.5);
+    const drive = add(planeM(12, 4), M.asphalt, { cast: false }); drive.position.set(gx, G + 0.007, gz - 12.5);
+    // canopy on four columns, with light panels underneath
+    const white = new THREE.MeshStandardMaterial({ color: 0xf1f1ee, roughness: 0.45 });
+    const band = new THREE.MeshStandardMaterial({ color: 0x1f7a4d, roughness: 0.4 });
+    add(at(boxM(15, 0.55, 10), gx, G + 5.0, gz), white);
+    add(merge([at(boxM(15.05, 0.3, 0.02), gx, G + 5.05, gz - 5.01), at(boxM(15.05, 0.3, 0.02), gx, G + 5.05, gz + 5.01), at(boxM(0.02, 0.3, 10.05), gx - 7.51, G + 5.05, gz), at(boxM(0.02, 0.3, 10.05), gx + 7.51, G + 5.05, gz)]), band, { cast: false });
+    const panel = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4e2, emissiveIntensity: 1.4 });
+    const pans = []; for (const px of [-4.5, -1.5, 1.5, 4.5]) for (const pz of [-2.5, 2.5]) pans.push(at(boxM(1.6, 0.04, 0.9), gx + px, G + 4.71, gz + pz));
+    add(merge(pans), panel, { cast: false });
+    this.gasPanel = panel;
+    this.gasLight = new THREE.PointLight(0xfff4e2, 0, 22, 1.6); this.gasLight.position.set(gx, G + 4.4, gz); this.scene.add(this.gasLight);
+    const cols = [];
+    for (const cx of [-6.2, 6.2]) for (const cz of [-3.2, 3.2]) { cols.push(at(boxM(0.4, 4.75, 0.4), gx + cx, G + 2.37, gz + cz)); this.box(gx + cx - 0.25, gz + cz - 0.25, gx + cx + 0.25, gz + cz + 0.25); }
+    add(merge(cols), white);
+    // two pump islands (cars stop alongside), a pump on each
+    const kerbM = new THREE.MeshStandardMaterial({ color: 0xc9c6bd, roughness: 0.8 });
+    const pumpTex = textTexture([{ text: 'תחנת הדקלים', font: 'bold 64px Arial' }, { text: '95 · 98 · סולר', font: 'bold 54px Arial' }], { w: 512, h: 256, bg: '#1f7a4d', fg: '#fff' });
+    const pumpFace = new THREE.MeshStandardMaterial({ map: pumpTex, roughness: 0.5 });
+    const screen = new THREE.MeshStandardMaterial({ color: 0x0b1410, emissive: 0x4fe08a, emissiveIntensity: 0.6, roughness: 0.2 });
+    this.pumps = [];
+    for (const ix of [-2.4, 2.4]) {
+      const x = gx + ix;
+      add(at(boxM(1.0, 0.18, 5.2), x, G + 0.09, gz), kerbM);
+      this.box(x - 0.55, gz - 2.65, x + 0.55, gz + 2.65);
+      const pump = add(at(boxM(0.55, 1.75, 0.9), x, G + 0.18 + 0.875, gz), M.steel);
+      for (const sx of [-1, 1]) {
+        const face = add(new THREE.PlaneGeometry(0.85, 0.42), pumpFace, { cast: false });
+        face.position.set(x + sx * 0.28, G + 1.6, gz); face.rotation.y = sx * Math.PI / 2;
+        const scr = add(new THREE.PlaneGeometry(0.4, 0.22), screen, { cast: false });
+        scr.position.set(x + sx * 0.28, G + 1.15, gz); scr.rotation.y = sx * Math.PI / 2;
+        scr.userData.action = pump.userData.action; this.interact.push(face, scr);
+        face.userData.action = scr.userData.action = { label: () => this.life.fuelLabel(), run: () => this.refuelAt(x, gz) };
+      }
+      add(merge([at(cylM(0.035, 0.035, 0.9, 8), x + 0.32, G + 0.9, gz + 0.3), at(cylM(0.035, 0.035, 0.9, 8), x - 0.32, G + 0.9, gz - 0.3)]), M.black);
+      pump.userData.action = { label: () => this.life.fuelLabel(), run: () => this.refuelAt(x, gz) }; this.interact.push(pump);
+      this.pumps.push([x, gz]);
+    }
+    // the kiosk / convenience store behind the pumps
+    const kx = gx, kz = gz + 10;
+    add(at(boxM(9, 3.4, 4.5), kx, G + 1.7, kz), M.plasterCream);
+    add(at(boxM(9.3, 0.5, 4.8), kx, G + 3.6, kz), band);
+    const glass = add(new THREE.PlaneGeometry(6.5, 2.2), M.glass, { cast: false }); glass.position.set(kx, G + 1.3, kz - 2.26); glass.rotation.y = Math.PI;
+    const shopSign = add(new THREE.PlaneGeometry(5, 0.45), new THREE.MeshStandardMaterial({ map: textTexture('מרכול 24/7 · קפה', { w: 1024, h: 92, bg: '#1f7a4d', fg: '#fff', font: 'bold 70px Arial' }), emissive: 0xffffff, emissiveIntensity: 0.25 }), { cast: false });
+    shopSign.position.set(kx, G + 3.6, kz - 2.42); shopSign.rotation.y = Math.PI;
+    this.box(kx - 4.5, kz - 2.25, kx + 4.5, kz + 2.25);
+    const win = add(new THREE.PlaneGeometry(1.4, 1.0), new THREE.MeshStandardMaterial({ map: textTexture(['קפה ומאפה', 'פתוח 24 שעות'], { w: 512, h: 360, bg: '#f5efe2', fg: '#1f4a35', font: 'bold 70px Arial' }) }), { cast: false });
+    win.position.set(kx + 3.6, G + 1.25, kz - 2.27); win.rotation.y = Math.PI;
+    glass.userData.action = win.userData.action = { label: () => 'לקנות במרכול של התחנה', run: () => this.life.kiosk() };
+    this.interact.push(glass, win);
+    // price pylon by the driveway
+    const pyl = add(new THREE.PlaneGeometry(1.6, 3.4), new THREE.MeshStandardMaterial({ map: textTexture([{ text: 'תחנת הדקלים', font: 'bold 70px Arial' }, { text: '95  7.62', font: 'bold 96px Arial' }, { text: '98  8.31', font: 'bold 96px Arial' }, { text: 'סולר  7.48', font: 'bold 90px Arial' }], { w: 512, h: 1088, bg: '#1f7a4d', fg: '#fff' }), emissive: 0xffffff, emissiveIntensity: 0.15 }), { cast: false });
+    pyl.position.set(gx + 9, G + 2.6, gz - 10.3); pyl.rotation.y = Math.PI;
+    add(at(boxM(1.8, 4.4, 0.25), gx + 9, G + 2.2, gz - 10.15), M.darkMetal);
+    this.box(gx + 8.1, gz - 10.3, gx + 9.9, gz - 10.0);
+  }
+  refuelAt(x, z) {
+    const c = this.myCar.g.position;
+    this.life.refuel(!this.myCar.driving && Math.hypot(c.x - x, c.z - z) < 4.5);
   }
 
   // ---------- park ----------

@@ -312,6 +312,8 @@ function renderPhone() {
     <div class="card"><div class="lbl">עבודה</div><div class="sub"><b>${life.rank()[1]}</b> · ₪${Math.round(life.wage())} לשעה<br>${life.nextRank() ? `עוד ${Math.max(0, life.nextRank()[0] - s.totalWorked)} שעות עבודה לקידום ל${life.nextRank()[1]}` : 'הגעת לתפקיד הבכיר ביותר!'}</div></div>
     <div class="card"><div class="lbl">כישורים</div>${bar('בישול', s.skills.cook * 10, 1)}${bar('תכנות', s.skills.code * 10, 1)}${bar('כושר', s.skills.fit * 10, 1)}
       <div class="sub">חברים בשכונה: ${Object.entries(s.friends).filter(([k, v]) => k !== '_day' && v >= 3).length}</div></div>
+    <div class="card"><div class="lbl">יעדי השבוע</div>${life.goalRows().map((g) => `<div class="goal ${g.done ? 'done' : ''}"><span>${g.done ? '✓ ' : ''}${esc(g.text)}</span><small>₪${g.reward}</small><i><b style="width:${(g.p * 100).toFixed(0)}%"></b></i></div>`).join('') || '<div class="sub">היעדים יגיעו בקרוב.</div>'}</div>
+    <div class="card"><div class="lbl">הרכב שלי</div>${bar('דלק', s.fuel / 40 * 100)}<div class="sub">${s.fuel.toFixed(1)} ליטר מתוך 40 · נסעת ${(s.odo / 1000).toFixed(1)} ק״מ<br>תחנת הדלק: ליד המכולת, ₪7.62 לליטר</div>${s.fuel < 8 ? '<button id="jerry">ג׳ריקן 6 ליטר עד הרכב — ₪95</button>' : ''}</div>
     <div class="card"><div class="lbl">משלוחים מהסופר</div><div class="sub">${s.orders.length ? 'ההזמנה בדרך אלייך 🛵' : 'סל שבועי (7 ארוחות) עד הבית — ₪245'}</div>${s.orders.length ? '' : '<button id="order">להזמין משלוח</button>'}</div>
     <div class="card msgs"><div class="lbl">תנועות בחשבון</div>${(s.bank || []).slice(0, 5).map((b) => `<div class="m">${esc(b.what)} <b style="color:${b.amount < 0 ? '#e5484d' : '#46a758'}">${b.amount < 0 ? '-' : '+'}₪${Math.abs(b.amount).toLocaleString('he-IL')}</b> <small>${esc(b.t)}</small></div>`).join('') || '<div class="m">אין עדיין תנועות.</div>'}</div>
     <div class="card msgs"><div class="lbl">הודעות</div>${s.msgs.slice(0, 6).map((m) => `<div class="m"><b>${esc(m.from)}</b> <small>${esc(m.t)}</small><br>${esc(m.text)}</div>`).join('')}</div>
@@ -321,6 +323,7 @@ function renderPhone() {
       <button id="rs">להתחיל חיים מחדש</button></div>
     <div class="help">WASD / חצים – הליכה · Shift – ריצה · E – פעולה · Tab – טלפון</div>`;
   if ($('order')) $('order').onclick = () => { life.orderDelivery(); renderPhone(); };
+  if ($('jerry')) $('jerry').onclick = () => { life.jerrycan(); renderPhone(); };
   $('rt').onchange = (e) => { s.realtime = e.target.checked; life.save(); };
   $('ql').onchange = (e) => { try { localStorage.setItem('real-life-q', e.target.value); } catch { /* */ } location.reload(); };
   $('rs').onclick = () => { if (confirm('למחוק את כל ההתקדמות?')) { life.reset(); location.reload(); } };
@@ -434,8 +437,6 @@ function exitCar() {
     if (Math.hypot(player.x - x, player.z - z) < 0.05) break;
   }
   player.yaw = ry - Math.PI / 2; player.pitch = -0.05; player.y = world.groundAt(player.x, player.z);
-  const cost = Math.round(d.dist / 1000 * 0.9 * 10) / 10;
-  if (cost >= 1) life.pay(-cost, `דלק (${(d.dist / 1000).toFixed(1)} ק״מ)`);
   life.s.car = { x: my.g.position.x, z: my.g.position.z, ry };
   my.driving = false; my.speed = 0; my.setLights(false, false);
   drive = null; $('speedo').classList.remove('on');
@@ -477,6 +478,8 @@ function driveStep(dt) {
     thr -= stick.dy; st -= stick.dx;
   }
   thr = Math.max(-1, Math.min(1, thr)); st = Math.max(-1, Math.min(1, st));
+  if (life.s.fuel <= 0 && thr !== 0 && Math.abs(d.v) < 0.3) thr = 0; // empty tank: you can only coast
+  if (life.s.fuel <= 0 && thr > 0) thr = 0;
   const kerb = world.inBlock(g.position.x, g.position.z);
   const vmax = kerb ? 4 : 19.5, vrev = 4.5;
   let braking = false;
@@ -505,7 +508,7 @@ function driveStep(dt) {
     } else d.v *= 1 - Math.min(1, dt * 3); // scraping along a wall
   }
   d.hitT -= dt;
-  d.dist += Math.hypot(x - g.position.x, z - g.position.z);
+  const moved = Math.hypot(x - g.position.x, z - g.position.z); d.dist += moved; life.burn(moved);
   const gy = world.groundAt(x, z) * 0.6; // tyres climb the kerb
   g.position.set(x, g.position.y + (gy - g.position.y) * Math.min(1, dt * 10), z); g.rotation.y = ry;
   g.rotation.z += ((thr > 0 && d.v >= 0 ? 0.008 : braking ? -0.014 : 0) - g.rotation.z) * Math.min(1, dt * 6); // pitch under load
@@ -517,7 +520,7 @@ function driveStep(dt) {
   const kmh = Math.abs(d.v) * 3.6;
   d.overT = kmh > 70 ? d.overT + dt : 0;
   if (d.overT > 2.5 && t - d.finedAt > 90) { d.finedAt = t; life.pay(-250, 'דו״ח מהירות (מצלמה)'); life.msg('משטרת ישראל', `נקלטת במצלמת מהירות: ${Math.round(kmh)} קמ״ש באזור 50. קנס: ₪250.`); }
-  $('speedo').innerHTML = `${Math.round(kmh)}<small>קמ״ש</small>`;
+  $('speedo').innerHTML = `${Math.round(kmh)}<small>קמ״ש</small><i class="fuel ${life.s.fuel < 5 ? 'low' : ''}"><b style="width:${(life.s.fuel / 40 * 100).toFixed(0)}%"></b></i>`;
   $('speedo').classList.toggle('fast', kmh > 55);
   // headlight beam at night
   headLamp.intensity = nightF > 0.15 ? 60 * nightF : 0;
@@ -552,6 +555,7 @@ function updateLights(indoor) {
   const homeIn = inside(world.homeBounds);
   const want = homeIn ? (dayF > 0.6 ? 1.2 : 6) : nightF > 0.5 ? 3 : 0;
   world.indoorLights.forEach((l) => { const w = l.userData.fill ? want * 0.12 : want; l.intensity += (w - l.intensity) * 0.08; });
+  world.gasLight.intensity = 150 * nightF; world.gasPanel.emissiveIntensity = 1.4 + nightF * 3;
   world.ceilLampMat.emissiveIntensity = world.indoorLights[0].intensity * 0.12;
   world.bedLampMat.emissiveIntensity = nightF * (homeIn ? 1.5 : 0.8);
   world.pcMat.emissive.setHex(homeIn ? 0x2d4a6a : 0x000000); world.pcMat.emissiveIntensity = homeIn ? 1.2 : 0;

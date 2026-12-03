@@ -10,6 +10,7 @@ const fresh = () => ({
   money: 2450, food: 2, water: 0,
   hunger: 68, thirst: 72, energy: 82, hygiene: 60, bladder: 75, fun: 60, health: 100, social: 65,
   skills: { cook: 0, code: 0, fit: 0 }, friends: {}, bank: [], orders: [],
+  fuel: 16, odo: 0, talks: 0, goals: null,
   workedToday: 0, totalWorked: 0, lastBillDay: 0,
   realtime: false,
   msgs: [{ from: 'בעל הבית', text: 'בוקר טוב! תזכורת: שכר הדירה (₪1,050) יורד כל יום ראשון.', t: 'ראשון 07:30' }],
@@ -21,8 +22,9 @@ export class Life {
     try { this.s = { ...fresh(), ...JSON.parse(localStorage.getItem(KEY) || 'null') }; } catch { this.s = fresh(); }
     if (!this.s || typeof this.s.min !== 'number') this.s = fresh();
     this.s.skills = { cook: 0, code: 0, fit: 0, ...(this.s.skills || {}) };
+    if (typeof this.s.fuel !== 'number') Object.assign(this.s, { fuel: 16, odo: 0, talks: 0, goals: null });
     this.busy = false;
-    this.saveT = 0;
+    this.saveT = 0; this.goalT = 0;
   }
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.s)); } catch { /* storage blocked */ } }
   reset() { this.s = fresh(); this.save(); }
@@ -51,6 +53,7 @@ export class Life {
     }
     this.decay(gm, ctx);
     this.deliveries();
+    this.goalT += dt; if (this.goalT > 1) { this.goalT = 0; this.goals(); }
     this.saveT += dt;
     if (this.saveT > 8) { this.saveT = 0; this.save(); }
   }
@@ -213,13 +216,96 @@ export class Life {
         ? [`${hi}! מה נשמע?`, 'ראית כמה חם היום? יאללה שיגיע כבר החורף.', 'שמעת שפותחים גינה חדשה ליד המכולת?', 'אני רץ לסופר לפני שסוגרים.', 'הבן של השכנים שוב שם מוזיקה בשתיים בלילה...']
         : [`${hi} ${he ? 'אחי' : 'מותק'}! תבוא לקפה מתישהו.`, 'אם אתה צריך משהו מהסופר תגיד לי, אני הולך עכשיו.', 'שמעתי שקיבלת קידום? כל הכבוד!', 'בשישי אני עושה על האש, אתה מוזמן!'];
     const line = lines[Math.floor(Math.random() * lines.length)];
-    s.friends[p.id] = k + 1; (s.friends._day ||= {})[p.id] = s.day;
+    s.friends[p.id] = k + 1; (s.friends._day ||= {})[p.id] = s.day; s.talks = (s.talks || 0) + 1;
     s.social = Math.min(100, s.social + 18 + Math.min(k, 5) * 2); s.fun = Math.min(100, s.fun + 4);
     this.ui.notify(p.name, line);
     if (k + 1 === 3) this.ui.toast(`${p.name} ${he ? 'הפך' : 'הפכה'} לחבר/ה שלך בשכונה.`);
     // a good friend sometimes helps out
     if (k >= 4 && Math.random() < 0.25) { s.food += 1; this.msg(p.name, 'השארתי לך עוגה ליד הדלת 🍰 (+1 ארוחה)'); }
     this.save();
+  }
+  // ---------- car: fuel ----------
+  burn(metres) {
+    const s = this.s, before = s.fuel;
+    s.fuel = Math.max(0, s.fuel - metres * 0.004); s.odo += metres; // ~4 L per km: the city is small
+    if (before >= 5 && s.fuel < 5) this.ui.toast('נורת דלק נדלקה ⛽ תחנת הדלק נמצאת ליד המכולת (צפון-מזרח לבית).');
+    if (before > 0 && s.fuel <= 0) this.ui.toast('נגמר הדלק! אפשר להזמין ג׳ריקן מהטלפון.');
+  }
+  fuelLabel() { return this.s.fuel > 39.5 ? 'המיכל מלא' : `לתדלק עד הסוף (₪${(7.62 * (40 - this.s.fuel)).toFixed(0)})`; }
+  refuel(carNear) {
+    const s = this.s;
+    if (!carNear) return this.ui.toast('צריך להביא את הרכב לעמדה, לכבות ולצאת ממנו.');
+    const litres = 40 - s.fuel;
+    if (litres < 0.5) return this.ui.toast('המיכל כבר מלא.');
+    const can = Math.min(litres, Math.max(0, s.money) / 7.62);
+    if (can < 1) return this.ui.toast('אין מספיק כסף בחשבון לתדלוק.');
+    this.busy = true;
+    this.ui.fade(() => {
+      if (!s.realtime) this.advance(5);
+      s.fuel += can; this.pay(-can * 7.62, `תדלוק ${can.toFixed(1)} ליטר (95)`);
+      this.busy = false; this.save();
+    }, `מתדלק ${can.toFixed(1)} ליטר…`);
+  }
+  jerrycan() {
+    const s = this.s;
+    if (s.fuel > 30) return this.ui.toast('יש מספיק דלק במיכל.');
+    if (s.money < 95) return this.ui.toast('אין מספיק כסף בחשבון.');
+    this.pay(-95, 'שירותי דרך: ג׳ריקן 6 ליטר'); s.fuel += 6;
+    this.msg('שירותי דרך', 'הטכנאי הגיע ומילא 6 ליטר דלק. סע לתחנה לתדלק עד הסוף.'); this.save();
+  }
+  kiosk() {
+    const items = [
+      { name: 'קפה הפוך גדול', price: 14, run: () => { this.s.energy = Math.min(100, this.s.energy + 14); this.s.fun = Math.min(100, this.s.fun + 3); this.s.thirst = Math.min(100, this.s.thirst + 10); } },
+      { name: 'קרואסון חמאה', price: 12, run: () => (this.s.hunger = Math.min(100, this.s.hunger + 20)) },
+      { name: 'כריך טונה', price: 26, run: () => (this.s.hunger = Math.min(100, this.s.hunger + 38)) },
+      { name: 'שתייה קרה', price: 9, run: () => (this.s.thirst = 100) },
+      { name: 'כרטיס גירוד (₪10)', price: 10, run: () => { const w = Math.random(); const prize = w < 0.02 ? 500 : w < 0.1 ? 50 : w < 0.3 ? 10 : 0; if (prize) { this.pay(prize, 'זכייה בכרטיס גירוד'); this.ui.toast(`זכית ב-₪${prize}! 🎉`); this.s.fun = Math.min(100, this.s.fun + 10); } else this.ui.toast('לא זכית הפעם.'); } },
+    ];
+    this.ui.menu('המרכול של תחנת הדקלים', items.map((it) => ({
+      label: `${it.name} — ₪${it.price}`,
+      run: () => {
+        if (this.s.money < it.price) return this.ui.toast('אין מספיק כסף בחשבון.');
+        this.pay(-it.price, 'תחנת דלק: ' + it.name); this.ui.sound('coin'); it.run(); this.save();
+      },
+    })));
+  }
+
+  // ---------- weekly goals ----------
+  friendCount() { return Object.entries(this.s.friends).filter(([k, v]) => k !== '_day' && v >= 3).length; }
+  snapshot() { const s = this.s; return { money: s.money, work: s.totalWorked, friends: this.friendCount(), cook: s.skills.cook, fit: s.skills.fit, code: s.skills.code, odo: s.odo, talks: s.talks || 0 }; }
+  goalDefs() {
+    return {
+      work: { text: (n) => `לעבוד ${n} שעות השבוע`, opts: [16, 24, 30], val: (b) => this.s.totalWorked - b.work, unit: 'ש׳' },
+      save: { text: (n) => `לחסוך ₪${n.toLocaleString('he-IL')} השבוע`, opts: [500, 900, 1400], val: (b) => this.s.money - b.money, unit: '₪' },
+      talk: { text: (n) => `לשוחח עם ${n} שכנים`, opts: [4, 6, 8], val: (b) => (this.s.talks || 0) - b.talks, unit: '' },
+      friend: { text: (n) => n === 1 ? 'להכיר חבר/ה חדש/ה בשכונה' : `להכיר ${n} חברים חדשים בשכונה`, opts: [1, 2], val: (b) => this.friendCount() - b.friends, unit: '' },
+      cook: { text: () => 'לעלות רמה בבישול', opts: [1], val: (b) => Math.floor(this.s.skills.cook) - Math.floor(b.cook), unit: '' },
+      fit: { text: () => 'לעלות רמה בכושר (ריצה)', opts: [1], val: (b) => Math.floor(this.s.skills.fit) - Math.floor(b.fit), unit: '' },
+      drive: { text: (n) => `לנהוג ${n} ק״מ`, opts: [2, 4], val: (b) => (this.s.odo - b.odo) / 1000, unit: 'ק״מ' },
+    };
+  }
+  goals() {
+    const s = this.s, week = Math.floor(s.day / 7), defs = this.goalDefs();
+    if (!s.goals || s.goals.week !== week) {
+      const keys = Object.keys(defs).sort(() => Math.random() - 0.5).slice(0, 3);
+      s.goals = { week, base: this.snapshot(), list: keys.map((k) => { const d = defs[k], n = d.opts[Math.floor(Math.random() * d.opts.length)]; return { k, n, reward: 120 + Math.round(Math.random() * 6) * 30, done: false }; }) };
+      this.msg('יעדים', 'יעדי השבוע: ' + s.goals.list.map((g) => defs[g.k].text(g.n)).join(' · '));
+      return;
+    }
+    for (const g of s.goals.list) {
+      if (g.done) continue;
+      if (defs[g.k].val(s.goals.base) >= g.n) {
+        g.done = true; this.pay(g.reward, 'בונוס יעד שבועי'); s.fun = Math.min(100, s.fun + 10);
+        this.ui.sound('coin'); this.msg('יעדים', `🎯 השלמת יעד: ${defs[g.k].text(g.n)}! קיבלת ₪${g.reward}.`);
+        if (s.goals.list.every((x) => x.done)) { this.pay(300, 'בונוס: כל יעדי השבוע'); this.msg('יעדים', '🏆 השלמת את כל יעדי השבוע! בונוס ₪300.'); }
+        this.save();
+      }
+    }
+  }
+  goalRows() {
+    const s = this.s; if (!s.goals) return [];
+    const defs = this.goalDefs();
+    return s.goals.list.map((g) => ({ text: defs[g.k].text(g.n), reward: g.reward, done: g.done, p: g.done ? 1 : Math.max(0, Math.min(1, defs[g.k].val(s.goals.base) / g.n)) }));
   }
   openShop() {
     const [open, why] = this.shopOpen();
