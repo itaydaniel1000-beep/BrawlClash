@@ -43,11 +43,12 @@ const at = (g, x, y, z, ry = 0, rx = 0, rz = 0) => {
   if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry);
   g.translate(x, y, z); return g;
 };
-function strip(g) { // keep only position/normal/uv so geometries merge
-  for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+function strip(g, keep = ['position', 'normal', 'uv']) { // keep only shared attributes so geometries merge
+  for (const k of Object.keys(g.attributes)) if (!keep.includes(k)) g.deleteAttribute(k);
   return g.index ? g.toNonIndexed() : g;
 }
-const merge = (list) => mergeGeometries(list.map(strip), false);
+// vertex colours survive the merge when every part has them
+const merge = (list) => { const keep = ['position', 'normal', 'uv']; if (list.every((g) => g.attributes.color)) keep.push('color'); return mergeGeometries(list.map((g) => strip(g, keep)), false); };
 
 function textTexture(lines, { w = 1024, h = 256, bg = '#ffffff', fg = '#111', font = 'bold 120px Arial', border = null } = {}) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
@@ -158,7 +159,17 @@ export class World {
     this.nightMats.push({ mat: M.taillight, base: 2.5, day: 0.3 });
     M.headOff = new THREE.MeshStandardMaterial({ color: 0xd8dde2, roughness: 0.05, metalness: 0.5 });
     M.tailOff = new THREE.MeshStandardMaterial({ color: 0x6a0c0c, roughness: 0.15 });
-    M.plate = new THREE.MeshStandardMaterial({ color: 0xf2c400, roughness: 0.4 });
+    // Israeli number plates: yellow, black digits, blue IL band; a few different numbers
+    M.plates = [0, 1, 2, 3, 4, 5].map((k) => {
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 56; const g = cv.getContext('2d'), PR = rnd(900 + k);
+      g.fillStyle = '#f2c400'; g.fillRect(0, 0, 256, 56); g.strokeStyle = '#111'; g.lineWidth = 4; g.strokeRect(2, 2, 252, 52);
+      g.fillStyle = '#1d4fa8'; g.fillRect(4, 4, 34, 48); g.fillStyle = '#fff'; g.font = 'bold 13px sans-serif'; g.fillText('IL', 12, 46);
+      const d = () => Math.floor(PR() * 10); g.fillStyle = '#111'; g.font = 'bold 38px Arial, sans-serif'; g.textBaseline = 'middle';
+      g.fillText(`${d()}${d()}-${d()}${d()}${d()}-${d()}${d()}`, 48, 30);
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      return new THREE.MeshStandardMaterial({ map: t, roughness: 0.4 });
+    });
+    M.plate = M.plates[0];
     M.carGlass = new THREE.MeshStandardMaterial({ color: 0x0e1216, roughness: 0.03, metalness: 0.9 });
     M.solarPanel = new THREE.MeshStandardMaterial({ color: 0x14202e, roughness: 0.15, metalness: 0.7 });
     M.tank = new THREE.MeshStandardMaterial({ color: 0xe6e6e2, roughness: 0.35, metalness: 0.3 });
@@ -756,19 +767,25 @@ export class World {
       g.translate(Math.sin(k / 8 * 1.2) * 0.4, y0 + H / 16, 0); ptrunk.push(g);
     }
     const topX = Math.sin(1.2) * 0.4;
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + R() * 0.2, droop = 0.3 + (i % 3) * 0.35;
-      const seg = 6, L = 3.6, geo = new THREE.PlaneGeometry(L, 1.6, seg, 1);
-      const p = geo.attributes.position;
+    // date-palm crown: three tiers of keeled (V-folded) fronds, the lowest a skirt of dry brown ones
+    const frond = (a, lift, droop, L, dead) => {
+      const geo = new THREE.PlaneGeometry(L, 1.5, 14, 2), p = geo.attributes.position;
       for (let j = 0; j < p.count; j++) {
-        const x = p.getX(j) + L / 2; // 0..L along frond
-        const t = x / L;
-        p.setXYZ(j, x, -t * t * droop * 3 + t * 0.8, p.getY(j) * (1 - t * 0.5));
+        const t = (p.getX(j) + L / 2) / L, w = p.getY(j) * (1 - t * 0.6);
+        const along = t * L;
+        p.setXYZ(j, along, lift * along - t * t * droop * L * 0.85 + Math.abs(w) * 0.35, w);
       }
       geo.computeVertexNormals();
-      geo.rotateX(0.35 * (i % 2 ? 1 : -1)); geo.rotateY(a); geo.translate(topX, H, 0);
-      fronds.push(geo);
-    }
+      const c = dead ? [1.25, 0.82, 0.42] : [1, 1, 1], col = new Float32Array(p.count * 3);
+      for (let j = 0; j < p.count; j++) col.set(c, j * 3);
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.rotateY(a); geo.translate(topX, H - (dead ? 0.35 : 0), 0);
+      return geo;
+    };
+    for (let i = 0; i < 12; i++) fronds.push(frond(i / 12 * Math.PI * 2 + R() * 0.3, 0.75, 0.35 + R() * 0.2, 3.4, false)); // upper, rising
+    for (let i = 0; i < 12; i++) fronds.push(frond((i + 0.5) / 12 * Math.PI * 2 + R() * 0.3, 0.25, 0.75 + R() * 0.3, 3.7, false)); // middle, arching
+    for (let i = 0; i < 9; i++) fronds.push(frond(i / 9 * Math.PI * 2 + R() * 0.4, -1.4, 0.1, 2.4, true)); // dry skirt hanging down
+    M.frond.vertexColors = true; M.frond.needsUpdate = true;
     const ptG = merge(ptrunk), frG = merge(fronds);
     const pl = this.palmSpots;
     const ptIM = new THREE.InstancedMesh(ptG, M.palm, pl.length), frIM = new THREE.InstancedMesh(frG, M.frond, pl.length);
@@ -899,11 +916,15 @@ export class World {
       trim.push(at(boxM(1.9, 0.04, 0.04), -0.55, P.roof + 0.03, W * 0.62), at(boxM(1.9, 0.04, 0.04), -0.55, P.roof + 0.03, -W * 0.62));
       for (const x of [wx, -wx]) for (const s of [1, -1]) { const a = new THREE.RingGeometry(wr + 0.06, wr + 0.13, 20, 1, 0, Math.PI); if (s < 0) a.rotateY(Math.PI); a.translate(x, wr - 0.02, s * (W + 0.008)); trim.push(a); }
     }
+    // windscreen wipers resting at the base of the windscreen
+    for (const z of [0.05, -W * 0.5]) { const wp = boxM(0.025, 0.018, W * 0.55); wp.rotateY(0.12); wp.translate(P.wf0 - 0.06, beltR + 0.035, z); trim.push(wp); }
     const hY = beltR - 0.1;
     const handles = [pillar + 0.68, pillar - 0.62].flatMap((x) => [at(boxM(0.14, 0.025, 0.02), x, hY, sz), at(boxM(0.14, 0.025, 0.02), x, hY, -sz)]);
     const head = merge([hug(0, 0.08, 0.05, W * 0.42, W * 0.72, hood - 0.04, 1, 0.0), hug(0, 0.08, 0.05, -W * 0.72, -W * 0.42, hood - 0.04, 1, 0.0)]);
     const tail = merge([hug(0, 0.11, 0.05, W * 0.46, W * 0.78, beltR - 0.13, -1, 0.0), hug(0, 0.11, 0.05, -W * 0.78, -W * 0.46, beltR - 0.13, -1, 0.0)]);
-    const plates = merge([hug(0, 0.11, 0.02, -0.26, 0.26, yb + 0.14, 1), hug(0, 0.11, 0.02, -0.26, 0.26, yb + 0.27, -1)]);
+    const plate = (sg, y) => { const g = new THREE.PlaneGeometry(0.52, 0.114); g.rotateY(sg * Math.PI / 2); g.translate(surfX(0.26, sg) + sg * 0.012, y, 0); return g; };
+    trim.push(hug(0, 0.13, 0.02, -0.28, 0.28, yb + 0.14, 1), hug(0, 0.13, 0.02, -0.28, 0.28, yb + 0.27, -1));
+    const plates = merge([plate(1, yb + 0.14), plate(-1, yb + 0.27)]);
     const under = at(boxM(2 * L - 0.5, 0.12, 2 * W - 0.22), 0, yb - 0.01, 0);
     const shadow = new THREE.PlaneGeometry(2 * L + 0.1, 2 * W + 0.28); shadow.rotateX(-Math.PI / 2); shadow.translate(0, 0.015, 0);
     return (this._carTpl[type] = { bodyG, wells, tires: merge(tires), rims: merge(rims), hubs: merge(hubs), trim: merge(trim), handles: merge(handles), head, tail, plates, under, shadow });
@@ -1008,7 +1029,7 @@ export class World {
     const t = this.carTemplate(type), M = this.M, g = new THREE.Group();
     const add = (geo, m, cast = true) => { const x = new THREE.Mesh(geo, m); x.castShadow = cast; x.receiveShadow = true; g.add(x); return x; };
     add(t.bodyG, this.carMat(color, type)); add(t.tires, M.rubber); add(t.rims, M.alloy); add(t.hubs, M.alloyDark); add(t.trim, M.plastic); add(t.handles, M.chrome, false);
-    add(t.wells, M.black, false); add(t.head, parked ? M.headOff : M.headlight, false); add(t.tail, parked ? M.tailOff : M.taillight, false); add(t.plates, M.plate, false); add(t.under, M.black, false);
+    add(t.wells, M.black, false); add(t.head, parked ? M.headOff : M.headlight, false); add(t.tail, parked ? M.tailOff : M.taillight, false); add(t.plates, M.plates[(this._plateK = ((this._plateK || 0) + 1) % M.plates.length)], false); add(t.under, M.black, false);
     this._shadowMat ||= new THREE.MeshBasicMaterial({ map: this.blobTex(), transparent: true, depthWrite: false, opacity: 0.85 });
     add(t.shadow, this._shadowMat, false).receiveShadow = false;
     this.scene.add(g); return g;
