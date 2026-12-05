@@ -619,7 +619,7 @@ function updateLights(indoor) {
   world.gasLight.intensity = 150 * nightF; world.gasPanel.emissiveIntensity = 1.4 + nightF * 3;
   world.ceilLampMat.emissiveIntensity = world.indoorLights[0].intensity * 0.12;
   world.bedLampMat.emissiveIntensity = nightF * (homeIn ? 1.5 : 0.8);
-  world.pcMat.emissive.setHex(homeIn ? 0x2d4a6a : 0x000000); world.pcMat.emissiveIntensity = homeIn ? 1.2 : 0;
+  // monitors stay dark (no screen content)
 }
 
 // ---------- main loop ----------
