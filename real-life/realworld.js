@@ -18,6 +18,7 @@ import { TilesFadePlugin } from './vendor/3d-tiles-renderer/plugins/three/fade/T
 import { FAILED } from './vendor/3d-tiles-renderer/base/constants.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
+import { buildOsmCity, osmOffset } from './osmcity.js';
 
 import { REAL_OX, ls, placeId, K_SPOTS } from './realconfig.js';
 const NEAR_R = 32;                        // tile meshes within this distance get a BVH for player collisions
@@ -97,8 +98,10 @@ function label(text, bg) {
 }
 
 export class RealWorld {
-  constructor({ scene, renderer, camera, key, place, mobile, mock }) {
-    this.scene = scene; this.renderer = renderer; this.camera = camera; this.key = key; this.mock = !!mock;
+  // source: 'google' (Photorealistic 3D Tiles, needs key) | 'osm' (OpenStreetMap neighbourhood, data file) | 'mock' (tests)
+  constructor({ scene, renderer, camera, key, place, mobile, mock, osm, world }) {
+    this.scene = scene; this.renderer = renderer; this.camera = camera; this.key = key; this.mock = !!mock; this.world = world;
+    this.kind = mock ? 'mock' : osm ? 'osm' : 'google';
     this.place = place; this.mobile = mobile; this.paused = false;
     this.root = new THREE.Group(); this.root.name = 'real-root';
     this.root.position.set(REAL_OX, 0, 0); this.root.rotation.y = Math.PI; // ReorientationPlugin gives X=west, Z=north -> turn to X=east, -Z=north
@@ -108,7 +111,7 @@ export class RealWorld {
     this.markerGroup = new THREE.Group(); scene.add(this.markerGroup);
     const lat = place.lat * D, m1 = 111132.92 - 559.82 * Math.cos(2 * lat) + 1.175 * Math.cos(4 * lat), m2 = 111412.84 * Math.cos(lat) - 93.5 * Math.cos(3 * lat);
     this.mLat = m1; this.mLon = m2;
-    if (this.mock) this.buildMock(); else this.buildTiles();
+    if (this.kind === 'mock') this.buildMock(); else if (this.kind === 'osm') this.buildOsm(osm); else this.buildTiles();
   }
 
   // ---------- geo <-> local ----------
@@ -156,13 +159,24 @@ export class RealWorld {
     this.mockScenes = [...g.children].map((m) => { const s = new THREE.Group(); g.add(s); s.add(m); return s; });
   }
 
-  scenes() { return this.mock ? this.mockScenes : this.tiles.group.children; }
+  // the real neighbourhood from OpenStreetMap: lit like the rest of the game, collisions through the same BVH/Rapier path
+  buildOsm(data) {
+    const holder = new THREE.Group(); holder.rotation.y = Math.PI; // cancel the root's turn: holder axes = world axes, origin = REAL_OX
+    const city = buildOsmCity(data, this.world, osmOffset(data, this.place));
+    holder.add(city.group); this.root.add(holder); this.root.updateMatrixWorld(true);
+    this.osmScenes = city.scenes; this.osmStats = city.stats; this.osmDate = (data.ts || '').slice(0, 10);
+    this.lampHint = city.lampSpots.map((p) => p.clone().setX(p.x + REAL_OX));
+    this.streetHint = (x, z, h) => { const r = city.streetSpot(x - REAL_OX, z, h); return r && { ...r, x: r.x + REAL_OX }; };
+    this.shopHint = (x, z) => { const r = city.shopNear(x - REAL_OX, z); return r && { ...r, x: r.x + REAL_OX }; };
+  }
+
+  scenes() { return this.kind === 'mock' ? this.mockScenes : this.kind === 'osm' ? this.osmScenes : this.tiles.group.children; }
 
   // ---------- start: wait for the street, find the ground, settle the spawn ----------
   async start(physics, onP = () => {}) {
     this.physics = physics;
     const cam = this.camera, t0 = performance.now();
-    const step = async () => { cam.updateMatrixWorld(); this.root.updateMatrixWorld(true); if (this.tiles) this.tiles.update(); await sleep(this.mock ? 0 : 40); };
+    const step = async () => { cam.updateMatrixWorld(); this.root.updateMatrixWorld(true); if (this.tiles) this.tiles.update(); await sleep(this.tiles ? 40 : 0); };
     // 1) from 350 m up, looking down at the origin, until something under the origin is loaded
     cam.position.set(REAL_OX, 350, 60); cam.lookAt(REAL_OX, 0, 0);
     let samples = null;
@@ -171,8 +185,12 @@ export class RealWorld {
       const el = (performance.now() - t0) / 1000;
       if (this.tiles?.rootLoadingState === FAILED) throw new Error('root tileset failed (key / network / Map Tiles API not enabled)');
       if (el > 35) throw new Error('timeout loading tiles');
-      onP(Math.min(0.45, el / 20), 'מוריד את הרחוב האמיתי מ-Google…');
+      onP(Math.min(0.45, el / 20), this.tiles ? 'מוריד את הרחוב האמיתי מ-Google…' : 'בונה את השכונה האמיתית…');
       if (this.scenes().length === 0 || (this.tiles && this.tiles.stats.downloading > 4 && el < 12)) continue;
+      if (this.streetHint) { // OSM: flat ground at y = 0, start on the pavement in front of the address
+        const h = this.streetHint(REAL_OX, 0, this.place.heading || 0);
+        if (h) { this.place = { ...this.place, heading: h.heading }; samples = [{ x: h.x, z: h.z, y: 0, r: 0 }]; break; }
+      }
       samples = this.sampleRing(0, 0, 45, 3000);
     }
     // 2) street level = the lowest surface around the address; the spawn is the open spot closest to it
@@ -191,8 +209,7 @@ export class RealWorld {
       if (calm > 8 || el > 16) break;
     }
     // 4) refine with the fine tiles: re-sample closer, then ground exactly under the spawn
-    const fine = this.pickSpawn(this.sampleRing(sp.x - REAL_OX, sp.z, 14, 120), sp);
-    sp = fine; place();
+    if (!this.streetHint) { sp = this.pickSpawn(this.sampleRing(sp.x - REAL_OX, sp.z, 14, 120), sp); place(); }
     this.refreshNear(sp.x, sp.z); this.buildBVHs(Infinity);
     const gy = this.groundAt(sp.x, sp.z, sp.y + 1.2); if (gy !== null) sp.y = gy;
     this.spawn = sp;
@@ -220,10 +237,11 @@ export class RealWorld {
     if (!s.length) { if (prev) return prev; throw new Error('no ground under the address'); }
     // "open ground" = within 0.8 m of the lowest surface around it (8 m), so roofs and treetops drop out even on a sloping street;
     // big flat roofs are excluded by staying near the low part of the whole sample
-    const ys = s.map((p) => p.y).sort((a, b) => a - b), lowish = ys[Math.floor(ys.length * 0.3)] + 3;
+    // street level ~ the lowest 10% of the hits; allow for a slope (6%) further out. Roofs are metres above that.
+    const ys = s.map((p) => p.y).sort((a, b) => a - b), street = ys[Math.floor(ys.length * 0.1)];
     let best = null;
     for (const p of s) {
-      if (p.y > lowish || (best && p.r >= best.r)) continue;
+      if (p.y > street + 1.5 + 0.06 * p.r || (best && p.r >= best.r)) continue;
       let lo = p.y; for (const q of s) if ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 < 64 && q.y < lo) lo = q.y;
       if (p.y - lo < 0.8) best = p;
     }
@@ -370,6 +388,7 @@ export class RealWorld {
 
   // ---------- street lamps (warm pools on the tiles + the point-light pool for props) ----------
   buildLamps() {
+    if (this.lampHint) { this.lampSpots = this.lampHint; return; }
     const sp = this.spawn, h = (this.place.heading || 0) * D;
     const fx = Math.sin(h), fz = -Math.cos(h), rx = -fz, rz = fx; // forward along the street, and across it
     this.lampSpots = [];
@@ -392,7 +411,7 @@ export class RealWorld {
       const dist = this.rayDist(eye, new THREE.Vector3(a, 0, b), far);
       if (dist < far && dist < bestD) { bestD = dist; const k = Math.max(0, dist - 0.7); door = { x: sp.x + a * k, z: sp.z + b * k }; if (far > 25) break; }
     }
-    const def = { home: door, shop: { x: sp.x + fx * 30, z: sp.z + fz * 30 }, fuel: { x: sp.x - fx * 55, z: sp.z - fz * 55 } };
+    const def = { home: door, shop: this.shopHint?.(sp.x, sp.z) || { x: sp.x + fx * 30, z: sp.z + fz * 30 }, fuel: { x: sp.x - fx * 55, z: sp.z - fz * 55 } };
     for (const k of ['home', 'shop', 'fuel']) {
       const s = saved[k];
       this.spots[k] = s && isFinite(s.lat) ? this.toLocal(s.lat, s.lon) : def[k];
@@ -412,6 +431,7 @@ export class RealWorld {
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false, fog: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; g.add(ring);
     this.markerGroup.add(g); this.markers[k] = { g, grounded: false };
+    this.world?.noAO?.push(s, ring); // GTAO's normal pass would paint sprites black
     this.placeMarker(k);
   }
   placeMarker(k) {
@@ -443,7 +463,7 @@ export class RealWorld {
       const p = mk.g.position; if (Math.hypot(p.x - player.x, p.z - player.z) > NEAR_R) continue;
       const y = this.groundNear(p.x, p.z, player.y); if (y !== null) { p.y = y; mk.grounded = true; }
     }
-    if (this.attrT <= 0) { this.attrT = 1; this.attrText = this.mock ? 'נתוני בדיקה (לא Google)' : this.tiles.getAttributions().filter((a) => a.type === 'string').map((a) => a.value).join(' ') || 'Google'; }
+    if (this.attrT <= 0) { this.attrT = 1; this.attrText = this.kind === 'mock' ? 'נתוני בדיקה (לא Google)' : this.kind === 'osm' ? `© OpenStreetMap contributors${this.osmDate ? ` · ${this.osmDate}` : ''}` : this.tiles.getAttributions().filter((a) => a.type === 'string').map((a) => a.value).join(' ') || 'Google'; }
   }
   setTint(c, exposure) { U.uTileTint.value.copy(c); U.uTileExp.value = exposure; }
   resize() { if (this.tiles) this.tiles.setResolutionFromRenderer(this.camera, this.renderer); }

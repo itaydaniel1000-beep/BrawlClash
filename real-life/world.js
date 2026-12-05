@@ -821,6 +821,7 @@ export class World {
     };
     branch(0, -0.2, 0, 0, 1, 0, 2.6, 0.2, 3);
     const trunkGeo = merge(trunk), leafGeo = merge(leaves);
+    this.treeGeo = { trunkGeo, leafGeo }; // reused by the OpenStreetMap neighbourhood (osmcity.js)
     // leaf normals point away from crown centre for soft, rounded lighting
     const pos = leafGeo.attributes.position, nrm = leafGeo.attributes.normal;
     for (let i = 0; i < pos.count; i++) {

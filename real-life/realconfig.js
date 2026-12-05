@@ -32,3 +32,8 @@ export function readPlace() {
 export function savePlace(pl) { ls.set(K_PLACE, pl ? JSON.stringify(pl) : null); }
 export const placeId = (pl) => `${(+pl.lat).toFixed(5)},${(+pl.lon).toFixed(5)}`;
 
+
+// which outdoor world to use without a Google key: 'osm' (the real neighbourhood from OpenStreetMap, default) or 'proc' (the invented city)
+const K_WORLD = 'real-life-world';
+export function readWorldPref() { const q = new URLSearchParams(location.search).get('world'); if (q === 'osm' || q === 'proc') return q; return ls.get(K_WORLD) === 'proc' ? 'proc' : 'osm'; }
+export function saveWorldPref(v) { ls.set(K_WORLD, v === 'proc' ? 'proc' : null); }

@@ -12,7 +12,7 @@ import { World, HOME, G, MYCAR } from './world.js';
 import { Physics } from './physics.js';
 import { Life } from './life.js';
 import { Sound } from './sound.js';
-import { readKey, saveKey, readPlace, savePlace, REAL_PLACE } from './realconfig.js';
+import { readKey, saveKey, readPlace, savePlace, REAL_PLACE, readWorldPref, saveWorldPref } from './realconfig.js';
 
 const $ = (id) => document.getElementById(id);
 const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -24,7 +24,7 @@ const QUALITY = {
 };
 const Q = QUALITY[qualityName] || QUALITY.high;
 // real world (Google Photorealistic 3D Tiles): only when a key is set (phone settings / ?gkey=); ?realmock=1 = synthetic test tiles
-const gkey = readKey(), place = readPlace(), realMock = params.get('realmock') === '1';
+const gkey = readKey(), place = readPlace(), realMock = params.get('realmock') === '1', worldPref = readWorldPref();
 let real = null, realFail = null, area = 'proc', procObjs = [], leaving = false; // area: 'proc' (no real world) | 'out' (real street) | 'in' (the flat)
 
 const setLoad = (p, text) => { $('loadbar').style.width = `${p}%`; if (text) $('loadtext').textContent = text; };
@@ -176,11 +176,20 @@ async function init() {
       }`,
   });
   composer.addPass(grade);
-  if (gkey || realMock) {
-    setLoad(91, 'מתחבר ל-Google 3D Tiles…'); await frame();
+  // outdoor world: Google 3D Tiles with a key; otherwise the real neighbourhood from OpenStreetMap (when the place is covered)
+  let osm = null;
+  if (!gkey && !realMock && worldPref === 'osm') {
+    try {
+      const { OSM_DATA_URL, osmCovers } = await import('./osmcity.js');
+      const data = await (await fetch(OSM_DATA_URL)).json();
+      if (osmCovers(data, place)) osm = data;
+    } catch (e) { console.warn('OSM data unavailable:', e); }
+  }
+  if (gkey || realMock || osm) {
+    setLoad(91, osm ? 'בונה את השכונה האמיתית…' : 'מתחבר ל-Google 3D Tiles…'); await frame();
     try {
       const { RealWorld } = await import('./realworld.js');
-      real = new RealWorld({ scene, renderer, camera, key: gkey, place, mobile: isMobile, mock: realMock });
+      real = new RealWorld({ scene, renderer, camera, key: gkey, place, mobile: isMobile, mock: realMock, osm, world });
       await real.start(physics, (p, txt) => setLoad(91 + p * 8, txt));
       enterRealWorld();
     } catch (e) {
@@ -273,7 +282,7 @@ const canvas = renderer.domElement;
 function exitLook() { if (document.pointerLockElement) document.exitPointerLock(); }
 $('startbtn').onclick = () => {
   started = true; $('start').classList.remove('on'); sound.init();
-  if (realFail) ui.toast('לא הצלחתי לטעון את הרחוב האמיתי מ-Google — משחקים בעיר המדומה. בדוק את המפתח בהגדרות הטלפון.');
+  if (realFail) ui.toast(gkey ? 'לא הצלחתי לטעון את הרחוב האמיתי מ-Google — משחקים בעיר המדומה. בדוק את המפתח בהגדרות הטלפון.' : 'לא הצלחתי לבנות את השכונה האמיתית — משחקים בעיר המדומה.');
   if (!isMobile) canvas.requestPointerLock();
   else $('touch').classList.add('on');
 };
@@ -355,7 +364,8 @@ function renderPhone() {
       <label>איכות גרפיקה <select id="ql"><option value="high" ${qualityName === 'high' ? 'selected' : ''}>גבוהה</option><option value="low" ${qualityName === 'low' ? 'selected' : ''}>נמוכה (טלפון)</option></select></label>
       <button id="rs">להתחיל חיים מחדש</button></div>
     <div class="card set"><div class="lbl">רחוב אמיתי · Google 3D</div>
-      <div class="sub">${real ? `פעיל: ${esc(place.name || `${place.lat}, ${place.lon}`)}${real.mock ? ' (בדיקה)' : ''}` : gkey ? 'המפתח לא עבד — מוצגת העיר המדומה' : 'אין מפתח — מוצגת העיר המדומה'}</div>
+      <div class="sub">${real ? `פעיל: ${esc(place.name || `${place.lat}, ${place.lon}`)} · ${real.kind === 'osm' ? 'שכונה מ-OpenStreetMap' : real.kind === 'mock' ? 'בדיקה' : 'Google 3D'}` : gkey ? 'המפתח לא עבד — מוצגת העיר המדומה' : worldPref === 'proc' ? 'מוצגת העיר המדומה' : 'אין נתוני OpenStreetMap למקום הזה — מוצגת העיר המדומה'}</div>
+      ${!gkey ? `<button id="gworld" class="ok">${worldPref === 'proc' ? 'לעבור לשכונה האמיתית (OpenStreetMap)' : 'לעבור לעיר המדומה'}</button>` : ''}
       <form onsubmit="return false"><label>מפתח Google Maps <input id="gk" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…"></label>
       <label>קו רוחב (lat) <input id="glat" type="text" inputmode="decimal"></label>
       <label>קו אורך (lon) <input id="glon" type="text" inputmode="decimal"></label>
@@ -367,7 +377,7 @@ function renderPhone() {
       <button id="sp-home" class="ok">🏠 דלת הבית כאן</button><button id="sp-shop" class="ok">🛒 המכולת כאן</button><button id="sp-fuel" class="ok">⛽ תחנת הדלק כאן</button>
       <button id="sp-reset" class="ok">מיקומי ברירת מחדל</button>` : ''}
       ${gkey ? '<button id="gdel">למחוק את המפתח</button>' : ''}
-      <div class="sub">המפתח נשמר רק בדפדפן הזה (localStorage). אפשר גם ‎?gkey=… בכתובת.</div></div>
+      <div class="sub">בלי מפתח: השכונה האמיתית מ-OpenStreetMap (רק סביב אהרון אייזנברג). עם מפתח: Google 3D. המפתח נשמר רק בדפדפן הזה (localStorage), אפשר גם ‎?gkey=… בכתובת.</div></div>
     <div class="help">WASD / חצים – הליכה · Shift – ריצה · E – פעולה · Tab – טלפון${real ? ' · 🏠 הבית / 🛒 / ⛽ – שלטים ברחוב' : ''}</div>`;
   // the phone re-renders twice a second: keep what's being typed in a draft
   for (const [id, k] of [['gk', 'key'], ['glat', 'lat'], ['glon', 'lon'], ['ghd', 'heading'], ['gnm', 'name']]) {
@@ -379,6 +389,7 @@ function renderPhone() {
     saveKey(gDraft.key); savePlace({ lat, lon, heading, name: gDraft.name.trim() || `${lat}, ${lon}` }); location.reload();
   };
   $('gdef').onclick = () => { savePlace(null); location.reload(); };
+  if ($('gworld')) $('gworld').onclick = () => { saveWorldPref(worldPref === 'proc' ? 'osm' : 'proc'); location.reload(); };
   if ($('gdel')) $('gdel').onclick = () => { if (confirm('למחוק את מפתח Google מהדפדפן?')) { saveKey(''); location.reload(); } };
   for (const k of ['home', 'shop', 'fuel']) if ($(`sp-${k}`)) $(`sp-${k}`).onclick = () => { real.moveSpot(k, player.x, player.z); ui.toast('נשמר ✓'); };
   if ($('sp-reset')) $('sp-reset').onclick = () => { real.resetSpots(); ui.toast('חזרה למיקומי ברירת המחדל'); };
@@ -711,9 +722,10 @@ function setArea(a) {
   for (const o of procObjs) o.visible = !out;
   real.root.visible = out; real.markerGroup.visible = out; real.paused = !out;
   world.npcOff = out;
-  scene.fog.density = out ? 0.0011 : 0.0034;      // real streets: see further
-  if (gtao) gtao.enabled = !out;                    // the tiles' lighting already has its occlusion baked in
-  if (bloom) bloom.threshold = out ? 4 : 1;         // inverse-tone-mapped white walls must not glow
+  const tiles = out && real.kind !== 'osm';        // Google tiles are unlit photos; the OSM neighbourhood is lit like the rest
+  scene.fog.density = !out ? 0.0034 : tiles ? 0.0011 : 0.0024; // real streets: see further (OSM data ends ~330 m out)
+  if (gtao) gtao.enabled = !tiles;                  // the tiles' lighting already has its occlusion baked in
+  if (bloom) bloom.threshold = tiles ? 4 : 1;       // inverse-tone-mapped white walls must not glow
   if (out) { real.refreshNear(player.x, player.z); real.buildBVHs(Infinity); }
 }
 function goInside() {
@@ -735,7 +747,7 @@ function goOutside() {
   }, '', 'door');
 }
 function enterRealWorld() {
-  const sp = real.spawn, H = (place.heading || 0) * Math.PI / 180;
+  const sp = real.spawn, H = (real.place.heading || 0) * Math.PI / 180; // OSM may have turned it to run along the street
   const fx = Math.sin(H), fz = -Math.cos(H), rx = Math.cos(H), rz = Math.sin(H); // along / across the street
   player.x = sp.x; player.z = sp.z; player.y = sp.y; player.yaw = real.yaw; player.pitch = -0.05;
   const I = world.interact;
@@ -765,7 +777,7 @@ function enterRealWorld() {
     ball.position.set(bx, by + 0.5, bz); scene.add(ball);
     physics.addProp({ obj: ball, name: 'כדורגל', mass: 0.43, shape: 'ball', mat: 'ball', use: { label: 'לבעוט', run: (p) => kick(p) } });
   }
-  $('gattr').classList.add('on');
+  $('gattr').classList.add('on'); $('gattr').classList.toggle('nologo', real.kind !== 'google');
   $('startsub').textContent = `${place.name || 'הרחוב האמיתי'} · העולם האמיתי, 1:1. עבודה, קניות, שינה, חשבונות.`;
   setArea('out');
 }
