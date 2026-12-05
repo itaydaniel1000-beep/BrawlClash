@@ -66,6 +66,9 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1;
+// which GPU the browser gave us: software rendering (hardware acceleration off) makes everything crawl
+const gpuName = (() => { try { const gl = renderer.getContext(); const ext = gl.getExtension('WEBGL_debug_renderer_info'); return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch { return ''; } })();
+const softwareGL = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpuName);
 $('view').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -108,7 +111,7 @@ scene.add(moonDisc);
 
 // world
 let world, life, clouds, composer, gtao, bloom, grade, physics;
-const player = { x: HOME.x - 5, z: HOME.z + 3, y: G, yaw: Math.PI * 0.62, pitch: -0.05, vx: 0, vz: 0, bob: 0, stepD: 0, crouch: 0, vy: 0, jumpY: 0 };
+const player = { x: HOME.x - 8.6, z: HOME.z + 4.7, y: G, yaw: -Math.PI / 2, pitch: -0.05, vx: 0, vz: 0, bob: 0, stepD: 0, crouch: 0, vy: 0, jumpY: 0 };
 
 async function init() {
   setLoad(5, 'מייצר טקסטורות (אבן, אספלט, אריחים)…'); await frame();
@@ -285,6 +288,7 @@ $('startbtn').onclick = () => {
   if (realFail) ui.toast(gkey ? 'לא הצלחתי לטעון את הרחוב האמיתי מ-Google — משחקים בעיר המדומה. בדוק את המפתח בהגדרות הטלפון.' : 'לא הצלחתי לבנות את השכונה האמיתית — משחקים בעיר המדומה.');
   if (!isMobile) canvas.requestPointerLock();
   else $('touch').classList.add('on');
+  if (softwareGL) setTimeout(() => ui.toast('⚠️ הדפדפן לא משתמש בכרטיס המסך (האצת חומרה כבויה), ולכן המשחק איטי. בהגדרות הדפדפן: מערכת ← "השתמש בהאצת גרפיקה" ← הפעלה מחדש.'), 1500);
 };
 canvas.addEventListener('click', () => { if (started && !isMobile && !phoneOpen && !$('menu').classList.contains('on')) canvas.requestPointerLock(); });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; $('hint').style.display = locked || isMobile || !started ? 'none' : 'block'; });
@@ -361,6 +365,7 @@ function renderPhone() {
     <div class="card msgs"><div class="lbl">הודעות</div>${s.msgs.slice(0, 6).map((m) => `<div class="m"><b>${esc(m.from)}</b> <small>${esc(m.t)}</small><br>${esc(m.text)}</div>`).join('')}</div>
     <div class="card set"><div class="lbl">הגדרות</div>
       <label><input type="checkbox" id="rt" ${s.realtime ? 'checked' : ''}> זמן אמיתי 1:1 (השעון של המכשיר)</label>
+      <div class="sub">כרטיס מסך: ${esc(gpuName || 'לא ידוע')}${softwareGL ? ' ⚠️ האצת חומרה כבויה' : ''} · ${Math.round(perf.fps)} FPS · רמת חיסכון ${perf.level}/${LEVELS.length - 1}</div>
       <label>איכות גרפיקה <select id="ql"><option value="high" ${qualityName === 'high' ? 'selected' : ''}>גבוהה</option><option value="low" ${qualityName === 'low' ? 'selected' : ''}>נמוכה (טלפון)</option></select></label>
       <button id="rs">להתחיל חיים מחדש</button></div>
     <div class="card set"><div class="lbl">רחוב אמיתי · Google 3D</div>
@@ -428,6 +433,8 @@ function tryInteract() { if (drive) return exitCar(); if (focus && !life.busy) f
 // ---------- movement & collisions ----------
 const RAD = 0.28;
 const outside = () => real && area === 'out';
+// eye height: about the height of the light switches (the player is about 1.35 m tall)
+const EYE = 1.25;
 function collide() {
   if (outside()) { // real street: capsule vs the tile triangles (three-mesh-bvh), plus your own parked car
     const [dx, dz] = real.pushOut(player.x, player.y + player.jumpY, player.z, RAD, 0.55, 1.75 - player.crouch * 0.6);
@@ -506,7 +513,7 @@ function move(dt) {
     else {
       let sx = seat.x, sz = seat.z, sy = seat.y;
       if (seat.prop) { const t = seat.prop.body.translation(); sx = t.x; sz = t.z; sy = t.y - seat.prop.size.y / 2 + 0.47; }
-      camera.position.set(sx, sy + 0.72, sz);
+      camera.position.set(sx, sy + 0.55, sz);
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       return { running: false, moving: false, sitting: true, indoor: inside(world.homeBounds) || inside(world.shopBounds) };
     }
@@ -531,7 +538,7 @@ function move(dt) {
   // ground + kerb step smoothing
   const gy = groundY(player.x, player.z, player.y);
   player.y += (gy - player.y) * Math.min(1, dt * 14);
-  if (real && area === 'in' && !leaving) { // walked out of the flat's front door -> back to the real street
+  if (real && area === 'in' && !leaving) { // walked out of the flat (front door in the west wall) -> back to the real street
     const hb = world.homeBounds;
     if (player.z > hb.z1 + 0.3 || player.z < hb.z0 - 0.5 || player.x < hb.x0 - 0.5 || player.x > hb.x1 + 0.5) goOutside();
   }
@@ -544,7 +551,7 @@ function move(dt) {
   const indoor = inside(world.homeBounds) || inside(world.shopBounds);
   if (player.stepD > stride && player.jumpY === 0) { player.stepD = 0; sound.step(indoor ? 'tile' : outside() ? 'asphalt' : world.inBlock(player.x, player.z) ? 'stone' : 'asphalt', running); }
   const bobA = Math.min(1, sp / 1.4) * (running ? 0.045 : 0.028);
-  const eye = 1.66 - player.crouch * 0.6;
+  const eye = EYE - player.crouch * 0.45;
   camera.position.set(player.x + Math.cos(player.bob) * bobA * 0.5 * Math.cos(player.yaw), player.y + eye + Math.abs(Math.sin(player.bob)) * bobA - bobA * 0.5 + player.jumpY, player.z - Math.cos(player.bob) * bobA * 0.5 * Math.sin(player.yaw));
   camera.rotation.set(player.pitch, player.yaw, Math.sin(player.bob) * bobA * 0.12, 'YXZ');
   return { running: running && sp > 2, moving: sp > 0.3, indoor };
@@ -711,8 +718,13 @@ function updateLights(indoor) {
   world.indoorLights.forEach((l) => { const w = l.userData.fill ? want * 0.12 : want; l.intensity += (w - l.intensity) * 0.08; });
   world.gasLight.intensity = 150 * nightF; world.gasPanel.emissiveIntensity = 1.4 + nightF * 3;
   world.ceilLampMat.emissiveIntensity = world.indoorLights[0].intensity * 0.12;
+  if (world.planeLampMat) world.planeLampMat.emissiveIntensity = world.lightsOff ? 0 : world.indoorLights[0].intensity * 0.25;
+  if (world.globeLampMat) world.globeLampMat.emissiveIntensity = world.lightsOff ? 0 : world.indoorLights[0].intensity * 0.3;
   world.bedLampMat.emissiveIntensity = nightF * (homeIn ? 1.5 : 0.8);
-  world.pcMat.emissive.setHex(homeIn ? 0x2d4a6a : 0x000000); world.pcMat.emissiveIntensity = homeIn ? 1.2 : 0;
+  // monitors stay dark (no screen content); the photographed shutter glows with daylight
+  if (world.shutterMat) world.shutterMat.emissiveIntensity = 0.04 + 0.4 * dayF
+  if (world.shutterMat2) world.shutterMat2.emissiveIntensity = 0.04 + 0.4 * dayF
+  for (const pm of world.photoMats || []) pm.emissiveIntensity = (world.lightsOff ? 0.04 : 0.12) + 0.25 * dayF
 }
 
 // ---------- the real street (Google 3D Tiles) <-> the flat ----------
@@ -731,7 +743,7 @@ function setArea(a) {
 function goInside() {
   if (life.busy || area !== 'out') return;
   if (physics?.held) physics.drop();
-  ui.fade(() => { setArea('in'); player.x = HOME.x - 2.7; player.z = HOME.z + 4.4; player.y = G; player.vx = player.vz = 0; player.yaw = 0; player.pitch = -0.05; }, 'הביתה', 'door');
+  ui.fade(() => { setArea('in'); player.x = HOME.x - 8.6; player.z = HOME.z + 4.7; player.y = G; player.vx = player.vz = 0; player.yaw = -Math.PI / 2; player.pitch = -0.05; }, 'הביתה', 'door'); // just inside the front door (west wall)
 }
 function goOutside() {
   if (leaving) return; leaving = true;
@@ -785,8 +797,36 @@ function enterRealWorld() {
 // ---------- main loop ----------
 let last = 0, t = 0, exposure = 1;
 const dummy = new THREE.Vector3();
+// ---------- adaptive quality: when the GPU can't keep up, drop the costly effects, then the resolution ----------
+const LEVELS = [
+  { ratio: Q.ratio, ao: true, bloom: true, shadow: 1 },
+  { ratio: Q.ratio, ao: false, bloom: true, shadow: 1 },
+  { ratio: Math.min(Q.ratio, 1), ao: false, bloom: true, shadow: 2 },
+  { ratio: 0.8, ao: false, bloom: false, shadow: 2 },
+  { ratio: 0.65, ao: false, bloom: false, shadow: 3 },
+  { ratio: 0.5, ao: false, bloom: false, shadow: 4 },
+];
+const perf = { acc: 0, n: 0, level: 0, cool: 4, frame: 0, fps: 0 };
+function applyLevel(l) {
+  const L = LEVELS[l]; perf.level = l;
+  if (gtao) gtao.enabled = L.ao;
+  if (bloom) bloom.enabled = L.bloom;
+  renderer.setPixelRatio(L.ratio); composer.setPixelRatio(L.ratio); composer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.autoUpdate = L.shadow === 1;
+}
+function adapt(raw) {
+  if (document.hidden || raw > 0.5) return; // a hidden tab or a hitch says nothing about the GPU
+  perf.acc += raw; perf.n++; perf.cool -= raw;
+  if (perf.acc < 2) return;
+  perf.fps = perf.n / perf.acc; perf.acc = 0; perf.n = 0;
+  if (perf.cool > 0) return;
+  if (perf.fps < 32 && perf.level < LEVELS.length - 1) { applyLevel(perf.level + 1); perf.cool = 3; }
+  else if (perf.fps > 58 && perf.level > 0) { applyLevel(perf.level - 1); perf.cool = 12; }
+}
 function loop(now) {
   requestAnimationFrame(loop);
+  adapt((now - last) / 1000);
+  if (!renderer.shadowMap.autoUpdate && ++perf.frame % LEVELS[perf.level].shadow === 0) renderer.shadowMap.needsUpdate = true;
   const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
   const ctx = started ? (drive ? driveStep(dt) : move(dt)) : outside() ? (() => { // title screen on the real street
     const sp = real.spawn; camera.position.set(sp.x + Math.sin(t * 0.05) * 1.2, sp.y + 1.66, sp.z + Math.cos(t * 0.05) * 1.2);
@@ -835,6 +875,6 @@ addEventListener('resize', () => {
 
 // debug hooks for automated screenshots
 window.__rl = { player, get seat() { return seat; }, stand: () => stand(), get physics() { return physics; }, get drive() { return drive; }, enterCar: () => enterCar(), exitCar: () => exitCar(), keys, driveStep: (dt) => drive && driveStep(dt), get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick(),
-  get real() { return real; }, get area() { return area; }, get realFail() { return realFail; }, setArea: (a) => setArea(a), goInside: () => goInside(), goOutside: () => goOutside(), move: (dt) => move(dt), collide: () => collide(), groundY: (x, z, y) => groundY(x, z, y) };
+  get real() { return real; }, get area() { return area; }, get realFail() { return realFail; }, setArea: (a) => setArea(a), goInside: () => goInside(), goOutside: () => goOutside(), move: (dt) => move(dt), collide: () => collide(), groundY: (x, z, y) => groundY(x, z, y), perf };
 
 init().catch((e) => { $('loadtext').textContent = 'שגיאה: ' + e.message; console.error(e); });
