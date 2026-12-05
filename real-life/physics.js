@@ -1,6 +1,7 @@
 // Rigid-body physics for loose objects (Rapier, WASM). The flat's interior is an exact triangle-mesh collider,
 // the rest of the city is boxes from the 2D collision map, and every registered prop is a dynamic body the
 // player can pick up, carry (spring-held in front of the camera), rotate, throw, use, push or break.
+// (On the real Google tiles, realworld.js feeds nearby tile triangles in through addStatic/removeStatic.)
 import * as THREE from 'three';
 import RAPIER from './vendor/rapier/rapier.es.js';
 
@@ -53,6 +54,12 @@ export class Physics {
     if (idx.length) this.W.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(verts), new Uint32Array(idx)).setFriction(0.8));
     this.tris = idx.length / 3;
   }
+
+  // static triangle soup (real-world tile meshes); returns the collider so it can be removed when the tile goes away
+  addStatic(verts, idx) {
+    try { return this.W.createCollider(RAPIER.ColliderDesc.trimesh(verts, idx).setFriction(0.85)); } catch (e) { return null; }
+  }
+  removeStatic(col) { if (col) try { this.W.removeCollider(col, false); } catch { /* already gone */ } }
 
   addProp(def) {
     const o = def.obj;
@@ -178,7 +185,7 @@ export class Physics {
     for (const pr of this.props) {
       if (!pr.alive) continue;
       const t = pr.body.translation();
-      if (t.y < -5) { pr.body.setTranslation({ x: pr.home.x, y: pr.home.y + 0.3, z: pr.home.z }, true); pr.body.setLinvel({ x: 0, y: 0, z: 0 }, true); }
+      if (t.y < pr.home.y - 40) { /* fell through the world: put it back */ pr.body.setTranslation({ x: pr.home.x, y: pr.home.y + 0.3, z: pr.home.z }, true); pr.body.setLinvel({ x: 0, y: 0, z: 0 }, true); }
       if (pr.body.isSleeping() && pr.synced) continue;
       const r = pr.body.rotation(); q4.set(r.x, r.y, r.z, r.w);
       pr.obj.position.copy(pr.off).applyQuaternion(q4).add(v3.set(t.x, t.y, t.z));

@@ -1,0 +1,4 @@
+3d-tiles-renderer 0.3.46 (npm, src/ ESM, r3f + .d.ts removed) — Apache-2.0
+three-mesh-bvh 0.8.3 (npm build/index.module.js) — MIT
+GLTFLoader / DRACOLoader / draco decoder from three 0.160.0 — MIT
+assets/google-logo.png from NASA-AMMOS/3DTilesRendererJS example/logos (Google attribution logo)
