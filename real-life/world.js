@@ -1547,9 +1547,12 @@ export class World {
     add(merge(reveals), M.stone);
     // interior walls
     const ti = 0.12;
-    wall('x', 0, -12, -1, ti, [{ a: -11.6, b: -8.2, y0: 0, y1: 2.3 }, { a: -6.3, b: -5.5, y0: 0, y1: 2.1 }, { a: -4.62, b: -3.82, y0: 0, y1: 2.1 }], wallsIn);
+    wall('x', 0, -12, -1, ti, [{ a: -11.6, b: -8.2, y0: 0, y1: 2.3 }, { a: -6.65, b: -5.9, y0: 0, y1: 2.1 }, { a: -5.62, b: -4.9, y0: 0, y1: 2.1 }], wallsIn);
     wall('z', -7, -6, 0, ti, [], wallsIn);
-    wall('z', -4.8, -6, 0, ti, [], wallsIn);
+    wall('z', -4.8, -6, 0, ti, [{ a: -1.15, b: -0.35, y0: 0, y1: 2.1 }], wallsIn);
+    // a short corridor taken from the bathroom's corner leads to the bedroom door in its west wall (like the real flat)
+    wall('z', -5.72, -1.36, 0, ti, [], wallsIn);
+    wall('x', -1.36, -5.78, -4.8, ti, [], wallsIn);
     wall('z', -1 - 0.06, -6, 6, ti, [], wallsIn);
     add(merge(wallsOut), M.stone);
     add(merge(wallsIn), M.paintWarm);
@@ -1756,7 +1759,7 @@ export class World {
     add(merge([at(boxM(2.15, 1.4, 0.01), -5.9, 0.7, -5.83), at(boxM(0.01, 1.4, 6), -6.93, 0.7, -3)]), new THREE.MeshStandardMaterial({ color: 0xdfe6e8, roughness: 0.1 }));
     // --- bedroom: rebuilt from photos of the real room (3.6 x 5.6 m). Desk under the shuttered window, a
     // second window round the corner, two single beds, wardrobe + bookcase on the far wall, door in the
-    // north-west corner. No people, screens off, no name plaque, no brand logos or cartoon stickers.
+    // west wall by the north corner. No people, screens off, no name plaque, no brand logos or cartoon stickers.
     {
       const R2 = rnd(21);
       const X0 = -4.74, X1 = -1.127, Z0 = -5.7, Z1 = -0.06, CH = 2.75, N = Z1 + 1.4; // N: how far the north-wall furniture moved when the room grew
@@ -1794,12 +1797,12 @@ export class World {
       // ---- walls, floor, ceiling ----
       const wpaint = new THREE.MeshStandardMaterial({ color: 0xf3f3f1, roughness: 0.92, normalMap: this.T.paint?.normalMap, normalScale: new THREE.Vector2(0.3, 0.3) });
       const skin = (w, h, x, y, z, ry) => deco(new THREE.PlaneGeometry(w, h), wpaint, x, y, z, ry);
-      skin(Z1 - Z0, CH, X0 + 0.003, CH / 2, (Z0 + Z1) / 2, Math.PI / 2);   // west wall
+      // west wall, door at z DA..DB by the north corner
+      const DA = -1.15, DB = -0.35;
+      skin(DA - Z0, CH, X0 + 0.003, CH / 2, (Z0 + DA) / 2, Math.PI / 2); skin(Z1 - DB, CH, X0 + 0.003, CH / 2, (Z1 + DB) / 2, Math.PI / 2);
+      skin(DB - DA, CH - 2.1, X0 + 0.003, (CH + 2.1) / 2, (DA + DB) / 2, Math.PI / 2);
       skin(Z1 - Z0, CH, X1 - 0.003, CH / 2, (Z0 + Z1) / 2, -Math.PI / 2);   // east wall
-      // north wall, door at x -4.62..-3.82 by the west corner
-      const DA = -4.62, DB = -3.82;
-      skin(DA - X0, CH, (X0 + DA) / 2, CH / 2, Z1 - 0.003, Math.PI); skin(X1 - DB, CH, (X1 + DB) / 2, CH / 2, Z1 - 0.003, Math.PI);
-      skin(DB - DA, CH - 2.1, (DA + DB) / 2, (CH + 2.1) / 2, Z1 - 0.003, Math.PI);
+      skin(X1 - X0, CH, (X0 + X1) / 2, CH / 2, Z1 - 0.003, Math.PI);      // north wall
       // south wall around the window (x -3.55..-1.32, y 0.88..2.3)
       skin(-3.55 - X0, CH, (X0 - 3.55) / 2, CH / 2, Z0 + 0.003, 0); skin(X1 + 1.32, CH, (X1 - 1.32) / 2, CH / 2, Z0 + 0.003, 0);
       skin(2.23, 0.88, -2.435, 0.44, Z0 + 0.003, 0); skin(2.23, CH - 2.3, -2.435, (CH + 2.3) / 2, Z0 + 0.003, 0);
@@ -1812,10 +1815,10 @@ export class World {
       { const f = deco(planeM(X1 - X0, Z1 - Z0), new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.25, metalness: 0.0 }), (X0 + X1) / 2, 0.016, (Z0 + Z1) / 2); f.receiveShadow = true; }
       // tile skirting
       const skirtM = sm(0xe6dfd1, 0.3);
-      st(at(boxM(DA - X0, 0.07, 0.012), (X0 + DA) / 2, 0.035, Z1 - 0.006), skirtM); st(at(boxM(X1 - DB, 0.07, 0.012), (X1 + DB) / 2, 0.035, Z1 - 0.006), skirtM);
+      st(at(boxM(X1 - X0, 0.07, 0.012), (X0 + X1) / 2, 0.035, Z1 - 0.006), skirtM);
       st(at(boxM(-3.55 - X0 + 2.23 + X1 + 1.32, 0.07, 0.012), (X0 + X1) / 2, 0.035, Z0 + 0.006), skirtM);
       st(at(boxM(0.012, 0.07, Z1 - Z0), X1 - 0.006, 0.035, (Z0 + Z1) / 2), skirtM);
-      st(at(boxM(0.012, 0.07, Z1 - Z0), X0 + 0.006, 0.035, (Z0 + Z1) / 2), skirtM);
+      st(at(boxM(0.012, 0.07, DA - Z0), X0 + 0.006, 0.035, (Z0 + DA) / 2), skirtM); st(at(boxM(0.012, 0.07, Z1 - DB), X0 + 0.006, 0.035, (Z1 + DB) / 2), skirtM);
 
       // ---- main window: bronze two-pane sliding frame, roller shutter down behind the glass ----
       this.shutterMat = photoMat('shutter.jpg', { roughness: 0.35 }); this.photoMats.pop();
@@ -1844,23 +1847,22 @@ export class World {
       const plate = (x, y, z, ry, w = 0.075, h = 0.12) => plates.push(at(boxM(w, h, 0.012), x, y, z, ry));
       plate(PX - 0.006, 1.0, -4.23, Math.PI / 2); plate(PX - 0.006, 1.0, -4.15, Math.PI / 2);
 
-      // ---- door in the north wall by the west corner: white leaf, lever handle, open against the bookcase like in the photos ----
-      st(at(boxM(0.07, 2.1, 0.03), DA - 0.035, 1.05, Z1 - 0.015), white); st(at(boxM(0.07, 2.1, 0.03), DB + 0.035, 1.05, Z1 - 0.015), white);
-      st(at(boxM(DB - DA + 0.14, 0.07, 0.03), (DA + DB) / 2, 2.135, Z1 - 0.015), white);
-      st(at(boxM(0.03, 2.1, 0.12), DA + 0.015, 1.05, Z1 + 0.06), white); st(at(boxM(0.03, 2.1, 0.12), DB - 0.015, 1.05, Z1 + 0.06), white);
-      const dpv = new THREE.Group(); dpv.position.set(DB - 0.02, 0, Z1 + 0.02); grp.add(dpv);
+      // ---- door in the west wall by the north corner: white leaf, lever handle, standing open into the room ----
+      st(at(boxM(0.03, 2.1, 0.07), X0 + 0.015, 1.05, DA - 0.035), white); st(at(boxM(0.03, 2.1, 0.07), X0 + 0.015, 1.05, DB + 0.035), white);
+      st(at(boxM(0.03, 0.07, DB - DA + 0.14), X0 + 0.015, 2.135, (DA + DB) / 2), white);
+      st(at(boxM(0.12, 2.1, 0.03), X0 - 0.06, 1.05, DA + 0.015), white); st(at(boxM(0.12, 2.1, 0.03), X0 - 0.06, 1.05, DB - 0.015), white);
+      const dpv = new THREE.Group(); dpv.position.set(X0, 0, DB - 0.02); grp.add(dpv);
       const leaf = this.mesh(at(boxM(0.04, 2.02, 0.76), 0, 1.02, -0.39), white, { parent: dpv });
       for (const s of [-1, 1]) { this.mesh(at(cylM(0.022, 0.022, 0.03, 12), s * 0.03, 1.0, -0.69, 0, 0, Math.PI / 2), steel, { parent: dpv }); this.mesh(at(boxM(0.025, 0.02, 0.13), s * 0.05, 1.0, -0.63), steel, { parent: dpv }); this.mesh(at(cylM(0.009, 0.009, 0.02, 8), s * 0.025, 0.92, -0.69, 0, 0, Math.PI / 2), steel, { parent: dpv }); }
-      const doorCol = C(DA, Z1 - 0.02, DB, Z1 + 0.06);
+      const doorCol = C(X0 - 0.06, DA, X0 + 0.02, DB);
       const dst = { open: true, a: 1 }; doorCol.on = false;
       const dact = { label: () => dst.open ? 'לסגור את הדלת' : 'לפתוח את הדלת', run: () => { dst.open = !dst.open; doorCol.on = !dst.open; this.onSound?.('door'); } };
       dpv.children.forEach((m) => { m.userData.action = dact; m.userData.noPhys = true; this.interact.push(m); });
-      // closed: the leaf spans the opening (pointing west); open: swung into the room until it rests on the bookcase corner
-      this.updaters.push((dt) => { dst.a += ((dst.open ? 1 : 0) - dst.a) * Math.min(1, dt * 4); dpv.rotation.y = Math.PI / 2 - dst.a * 2.68; });
+      this.updaters.push((dt) => { dst.a += ((dst.open ? 1 : 0) - dst.a) * Math.min(1, dt * 4); dpv.rotation.y = -dst.a * 1.53; });
       // AC vent above the door, light switches, earth sticker by the window
-      const vent = [at(boxM(0.5, 0.17, 0.02), (DA + DB) / 2, 2.5, Z1 - 0.01)]; for (let k = 0; k < 7; k++) vent.push(at(boxM(0.46, 0.01, 0.025), (DA + DB) / 2, 2.44 + k * 0.02, Z1 - 0.02));
+      const vent = [at(boxM(0.02, 0.17, 0.5), X0 + 0.01, 2.5, (DA + DB) / 2)]; for (let k = 0; k < 7; k++) vent.push(at(boxM(0.025, 0.01, 0.46), X0 + 0.02, 2.44 + k * 0.02, (DA + DB) / 2));
       st(merge(vent), M.whiteGloss);
-      const swPlates = [at(boxM(0.075, 0.12, 0.012), DB - 0.14, 1.22, Z1 - 0.006), at(boxM(0.012, 0.12, 0.075), X0 + 0.006, 1.12, -4.78), at(boxM(0.012, 0.13, 0.13), X1 - 0.006, 1.3, -3.88)];
+      const swPlates = [at(boxM(0.012, 0.12, 0.075), X0 + 0.006, 1.22, DA - 0.14), at(boxM(0.012, 0.12, 0.075), X0 + 0.006, 1.12, -4.78), at(boxM(0.012, 0.13, 0.13), X1 - 0.006, 1.3, -3.88)];
       act(add(merge(swPlates), M.whiteGloss, { cast: false }), () => this.lightsOff ? 'להדליק את האור' : 'לכבות את האור', () => { this.lightsOff = !this.lightsOff; this.onSound?.('tap'); });
       deco(new THREE.PlaneGeometry(0.55, 0.55), photoMat('earth.png', { transparent: true, alphaTest: 0.05 }), -3.98, 1.95, Z0 + 0.006, 0);
       // three sockets low by bed A's pillow, one by the pillar
@@ -2125,7 +2127,7 @@ export class World {
     art(0.9, 0.65, -4.4, 1.6, 0.08, 0, 25);
     art(0.5, 0.7, -7.3, 1.6, 0.08, 0, 200);
     // bedroom rug, a towel in the bathroom, slippers
-    add(at(boxM(0.04, 0.6, 0.35), -4.9, 1.2, -1.2), mm(0x8fb8c9, 1));
+    add(at(boxM(0.04, 0.6, 0.35), -5.8, 1.2, -0.75), mm(0x8fb8c9, 1));
     add(merge([at(rb(0.11, 0.04, 0.26, 0.02), -3.25, 0.03, -2.3), at(rb(0.11, 0.04, 0.26, 0.02), -3.1, 0.03, -2.25)]), mm(0x3d4c5c, 1));
     // mail on the dining table, a laptop on the coffee table
     add(at(boxM(0.22, 0.004, 0.11), -9.3, 0.775, 1.7), mm(0xf4f1ea, 0.9));
@@ -2142,7 +2144,7 @@ export class World {
     add(merge([at(rb(0.9, 0.29, 0.22, 0.05), -6.5, 2.35, 5.72), at(boxM(0.8, 0.02, 0.01), -6.5, 2.24, 5.6)]), M.whiteGloss);
     // light switches by the doors, a shoe rack by the entrance, a wall shelf with things on it
     const sw = [];
-    for (const [x, y, z] of [[-3.45, 1.1, 5.83], [-6.45, 1.1, 0.07], [-3.7, 1.1, 0.07], [-11.65, 1.1, 0.07]]) sw.push(at(boxM(0.08, 0.12, 0.012), x, y, z));
+    for (const [x, y, z] of [[-3.45, 1.1, 5.83], [-6.8, 1.1, 0.07], [-4.72, 1.1, 0.07], [-11.65, 1.1, 0.07]]) sw.push(at(boxM(0.08, 0.12, 0.012), x, y, z));
     act(add(merge(sw), M.whiteGloss, { cast: false }), () => this.lightsOff ? 'להדליק את האור' : 'לכבות את האור', () => { this.lightsOff = !this.lightsOff; this.onSound?.('tap'); });
     add(at(boxM(0.8, 0.5, 0.3), -1.65, 0.25, 5.65), M.woodDark);
     const shoeM = mm(0x2b2622, 0.7), sneakM = mm(0xe9e7e2, 0.6);
