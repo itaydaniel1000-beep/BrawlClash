@@ -626,6 +626,7 @@ function updateLights(indoor) {
   world.gasLight.intensity = 150 * nightF; world.gasPanel.emissiveIntensity = 1.4 + nightF * 3;
   world.ceilLampMat.emissiveIntensity = world.indoorLights[0].intensity * 0.12;
   if (world.planeLampMat) world.planeLampMat.emissiveIntensity = world.lightsOff ? 0 : world.indoorLights[0].intensity * 0.25;
+  if (world.globeLampMat) world.globeLampMat.emissiveIntensity = world.lightsOff ? 0 : world.indoorLights[0].intensity * 0.3;
   world.bedLampMat.emissiveIntensity = nightF * (homeIn ? 1.5 : 0.8);
   // monitors stay dark (no screen content); the photographed shutter glows with daylight
   if (world.shutterMat) world.shutterMat.emissiveIntensity = 0.04 + 0.4 * dayF
