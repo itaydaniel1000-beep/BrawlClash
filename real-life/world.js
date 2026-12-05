@@ -869,6 +869,7 @@ export class World {
     for (let i = 0; i < 9; i++) fronds.push(frond(i / 9 * Math.PI * 2 + R() * 0.4, -1.4, 0.1, 2.4, true)); // dry skirt hanging down
     M.frond.vertexColors = true; M.frond.needsUpdate = true;
     const ptG = merge(ptrunk), frG = merge(fronds);
+    this.palmGeo = { ptG, frG }; // reused by the OpenStreetMap neighbourhood
     const pl = this.palmSpots;
     const ptIM = new THREE.InstancedMesh(ptG, M.palm, pl.length), frIM = new THREE.InstancedMesh(frG, M.frond, pl.length);
     pl.forEach(([x, z, s], i) => {

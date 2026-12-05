@@ -43,7 +43,7 @@ function facadeTextures() {
   const S = 512, bays = 4, fl = 4, R = rnd(4242);
   const cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
   const ev = document.createElement('canvas'); ev.width = ev.height = S; const e = ev.getContext('2d');
-  g.fillStyle = '#f2efe8'; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#efe9dc'; g.fillRect(0, 0, S, S);
   for (let i = 0; i < 9000; i++) { const v = 225 + R() * 30 | 0; g.fillStyle = `rgba(${v},${v - 3},${v - 8},0.35)`; g.fillRect(R() * S, R() * S, 2, 2); }
   e.fillStyle = '#000'; e.fillRect(0, 0, S, S);
   const bw = S / bays, fh = S / fl;
@@ -54,7 +54,12 @@ function facadeTextures() {
     g.fillStyle = '#2b3036'; g.fillRect(wx, wy, ww, wh);                                 // glass
     g.fillStyle = 'rgba(160,190,215,0.25)'; g.fillRect(wx, wy, ww * 0.45, wh);            // sky reflection
     if (R() < 0.45) { g.fillStyle = '#b9b2a4'; g.fillRect(wx, wy, ww, wh * (0.3 + R() * 0.6)); for (let k = wy; k < wy + wh * 0.9; k += 5) { g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(wx, k, ww, 1); } } // shutter
-    if (wide) { g.fillStyle = '#d8d3c8'; g.fillRect(x0 + 4, y0 + fh * 0.72, bw - 8, fh * 0.07); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x0 + 4, y0 + fh * 0.79, bw - 8, 3); } // balcony slab
+    if (wide) { // balcony: slab, a recessed shadow behind the railing, and the railing bars
+      g.fillStyle = 'rgba(60,50,40,0.28)'; g.fillRect(x0 + 4, wy + wh * 0.55, bw - 8, fh * 0.97 - (wy - y0) - wh * 0.55);
+      g.fillStyle = '#ddd6c8'; g.fillRect(x0 + 2, y0 + fh * 0.93, bw - 4, fh * 0.07);
+      g.fillStyle = '#e8e4dc'; g.fillRect(x0 + 4, wy + wh * 0.62, bw - 8, 4);
+      for (let k = x0 + 8; k < x0 + bw - 6; k += 9) g.fillRect(k, wy + wh * 0.62, 2, fh * 0.93 - (wy - y0) - wh * 0.62);
+    }
     if (R() < 0.38) { e.fillStyle = ['#ffcf96', '#fff1d8', '#cfe0ff', '#ffb878'][R() * 4 | 0]; e.fillRect(wx, wy, ww, wh); }
   }
   const mk = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.repeat.set(1 / (3.2 * bays), 1 / (FLOOR * fl)); return t; };
@@ -71,23 +76,39 @@ export function buildOsmCity(data, world, offset = { x: 0, z: 0 }) {
 
   // ---------- materials ----------
   const fac = facadeTextures();
-  const wallCols = [0xf4f1ea, 0xeadcc3, 0xdcd9d2, 0xf0e4d0, 0xe6e1d6];
+  const wallCols = [0xf1e9da, 0xe6d8bd, 0xd8d0c0, 0xeee2cb, 0xdcd3c2]; // cream / Jerusalem-stone / light grey, like the street
   const walls = wallCols.map((c) => new THREE.MeshStandardMaterial({ map: fac.map, color: c, roughness: 0.9, emissive: 0xffffff, emissiveMap: fac.emissiveMap, emissiveIntensity: 0, normalMap: world.T.plaster.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) }));
   for (const m of walls) world.nightMats.push({ mat: m, base: 0.9 });
-  const roof = new THREE.MeshStandardMaterial({ color: 0xb7b2a8, roughness: 0.95, map: world.T.stone.map, normalMap: world.T.stone.normalMap });
-  const mats = { roof, ...Object.fromEntries(walls.map((m, i) => [`wall${i}`, m])), asphalt: M.asphalt, walk: M.sidewalk, lawn: M.lawn, line: new THREE.MeshStandardMaterial({ color: 0xe9e8e2, roughness: 0.6 }) };
+  const roof = new THREE.MeshStandardMaterial({ color: 0xd6d1c7, roughness: 0.95, normalMap: world.T.plaster.normalMap, normalScale: new THREE.Vector2(0.4, 0.4) }); // roofs and the slab over the pilotis: pale concrete
+  const pav = M.sidewalk.clone(); pav.color.set(0xcf8f78);                  // the red-brown interlocking pavers of Rehovot's pavements
+  const kerb = M.stone.clone(); kerb.color.set(0xd2cdc4);
+  const pil = new THREE.MeshStandardMaterial({ color: 0xe6dfd2, roughness: 0.9, normalMap: world.T.plaster.normalMap, normalScale: new THREE.Vector2(0.4, 0.4) }); // pilotis columns + lobby
+  const mats = { roof, ...Object.fromEntries(walls.map((m, i) => [`wall${i}`, m])), pil, asphalt: M.asphalt, walk: pav, pav, kerb, hedge: M.hedge, lawn: M.lawn, line: new THREE.MeshStandardMaterial({ color: 0xe9e8e2, roughness: 0.6 }) };
 
   // ---------- buildings ----------
   const footprints = [];
   for (const b of data.b) {
     const pts = ringOf(b[0]); if (pts.length < 3 || b[3] === 'roof') continue;
     const h = heightOf(b);
-    const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-    let geo; try { geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false }); } catch { continue; }
-    geo.rotateX(-Math.PI / 2); // (x, -z, depth) -> (x, depth, z)
-    const [caps, sides] = splitGroups(geo); geo.dispose();
     const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    // apartment blocks of 4+ storeys stand on pilotis (an open ground floor with columns and a small lobby), as on the street
+    const pilotis = b[3] === 'apartments' && h >= 4 * FLOOR && pts.length <= 24 ? 2.9 : 0;
+    const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+    let geo; try { geo = new THREE.ExtrudeGeometry(shape, { depth: h - pilotis, bevelEnabled: false }); } catch { continue; }
+    geo.rotateX(-Math.PI / 2); geo.translate(0, pilotis, 0); // (x, -z, depth) -> (x, depth, z)
+    const [caps, sides] = splitGroups(geo); geo.dispose();
     push('roof', cx, cz, caps); push(`wall${Math.floor(R() * walls.length)}`, cx, cz, sides);
+    if (pilotis) {
+      for (let i = 0; i < pts.length; i++) { // a column inside each corner, and along long walls
+        const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 6));
+        for (let k = 0; k < n; k++) {
+          const t = k / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, l = Math.hypot(cx - x, cz - z) || 1;
+          const c = new THREE.BoxGeometry(0.4, pilotis, 0.4); c.translate(x + (cx - x) / l * 0.45, pilotis / 2, z + (cz - z) / l * 0.45); push('pil', cx, cz, c.toNonIndexed());
+        }
+      }
+      const core = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(cx + (x - cx) * 0.32, -(cz + (z - cz) * 0.32)))); // stair / lobby core
+      try { const cg = new THREE.ExtrudeGeometry(core, { depth: pilotis, bevelEnabled: false }); cg.rotateX(-Math.PI / 2); const [, cs] = splitGroups(cg); cg.dispose(); push('pil', cx, cz, cs); } catch { /* odd shape */ }
+    }
     footprints.push({ pts, cx, cz, h, retail: b[3] === 'retail' || !!b[6] || b[3] === 'commercial', name: b[4] || b[6] || '' });
   }
   const inBuilding = (x, z) => footprints.some((f) => Math.abs(f.cx - x) < 60 && Math.abs(f.cz - z) < 60 && inPoly(x, z, f.pts));
@@ -110,24 +131,67 @@ export function buildOsmCity(data, world, offset = { x: 0, z: 0 }) {
     const mid = pts[pts.length >> 1]; push(key, mid[0], mid[1], g.toNonIndexed());
   };
   const disc = (x, z, r, y, key) => { const g = new THREE.CircleGeometry(r, 14); g.rotateX(-Math.PI / 2); g.translate(x, y, z); const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, (u.getX(i) - 0.5) * r * 2, (u.getY(i) - 0.5) * r * 2); push(key, x, z, g.toNonIndexed()); };
-  for (const [pts, kind, , width] of data.h) {
-    if (pts.length < 2) continue;
-    const w = parseFloat(width) > 0 ? parseFloat(width) : ROAD_W[kind] || 3;
+  // real widths: the width tag, else lanes, plus a parking lane on residential streets (as on Eisenberg)
+  const widthOf = (kind, width, lanes) => {
+    const park = kind === 'residential' || kind === 'living_street' ? 2.2 : 0;
+    if (parseFloat(width) > 0) return parseFloat(width) + park;
+    if (parseFloat(lanes) > 0) return parseFloat(lanes) * 3.1 + (park || 0.6);
+    return ROAD_W[kind] || 3;
+  };
+  const cars = [];
+  data.h.forEach(([pts, kind, , width, lanes], wi) => {
+    if (pts.length < 2) return;
+    const w = widthOf(kind, width, lanes);
     if (CAR.has(kind)) {
-      const y = ROAD_Y[kind] || 0.04;
-      ribbon(pts, w, y, 'asphalt');
-      for (const p of pts) disc(p[0], p[1], w / 2, y - 0.002, 'asphalt');
-      for (let i = 1; i < pts.length; i++) carSegs.push([pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], w, kind]);
-      // centre line: dashed on local streets, solid on the main roads
-      if (w >= 6.5) {
-        const solid = kind.startsWith('primary') || kind.startsWith('secondary');
-        for (let i = 1; i < pts.length; i++) {
-          const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az);
-          const step = solid ? L : 4.5, dash = solid ? L : 2;
-          for (let s = 1; s + dash < L - 1; s += step) ribbon([[ax + (bx - ax) * s / L, az + (bz - az) * s / L], [ax + (bx - ax) * (s + dash) / L, az + (bz - az) * (s + dash) / L]], 0.13, y + 0.006, 'line', false);
-        }
+      cars.push({ pts, kind, w, wi });
+      for (let i = 1; i < pts.length; i++) carSegs.push([pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], w, kind, wi]);
+    } else ribbon(pts, w, kind === 'pedestrian' ? 0.13 : 0.135, 'pav');
+  });
+  // is (x, z) on the asphalt of a street other than way `wi` (pad metres of margin)?
+  const onOtherRoad = (x, z, wi, pad) => carSegs.some(([ax, az, bx, bz, w, , id]) => id !== wi && Math.abs(ax - x) + Math.abs(az - z) < 200 && segDist(x, z, ax, az, bx, bz)[0] < w / 2 + pad);
+  // a straight piece of something along a street edge, built only where it doesn't cross another street
+  const along = (ax, az, bx, bz, off, step, fn) => {
+    const L = Math.hypot(bx - ax, bz - az); if (L < 0.5) return;
+    const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx;
+    for (let s0 = 0; s0 < L; s0 += step) {
+      const s1 = Math.min(L, s0 + step), sm = (s0 + s1) / 2;
+      fn(ax + dx * s0 + nx * off, az + dz * s0 + nz * off, ax + dx * s1 + nx * off, az + dz * s1 + nz * off, ax + dx * sm + nx * off, az + dz * sm + nz * off);
+    }
+  };
+  const inB = (x, z) => footprints.some((f) => Math.abs(f.cx - x) < 60 && Math.abs(f.cz - z) < 60 && inPoly(x, z, f.pts));
+  for (const { pts, kind, w, wi } of cars) {
+    const y = ROAD_Y[kind] || 0.04;
+    ribbon(pts, w, y, 'asphalt');
+    for (const p of pts) disc(p[0], p[1], w / 2, y - 0.002, 'asphalt');
+    // pavements (raised 13 cm, red pavers) with a concrete kerb, and a hedge / garden wall behind them
+    const walkW = kind.startsWith('primary') || kind.startsWith('secondary') ? 4 : kind === 'service' ? 0 : 3;
+    if (walkW) for (let i = 1; i < pts.length; i++) for (const side of [-1, 1]) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
+      along(ax, az, bx, bz, side * (w / 2 + walkW / 2), 2, (x0, z0, x1, z1, mx, mz) => {
+        if (onOtherRoad(mx, mz, wi, 0.4)) return;
+        ribbon([[x0, z0], [x1, z1]], walkW + 0.05, 0.13, 'pav');
+      });
+      along(ax, az, bx, bz, side * (w / 2 + 0.1), 2, (x0, z0, x1, z1, mx, mz) => {
+        if (onOtherRoad(mx, mz, wi, 0.2)) return;
+        ribbon([[x0, z0], [x1, z1]], 0.22, 0.145, 'kerb');
+      });
+      if (kind !== 'primary' && kind !== 'primary_link') along(ax, az, bx, bz, side * (w / 2 + walkW + 0.4), 2.2, (x0, z0, x1, z1, mx, mz) => {
+        if (R() < 0.12 || onOtherRoad(mx, mz, wi, 1.2) || inB(mx, mz)) return; // gaps = gates and paths
+        const L = Math.hypot(x1 - x0, z1 - z0), hgt = 0.85 + R() * 0.3;
+        const hb = new THREE.BoxGeometry(L, hgt, 0.65); hb.rotateY(-Math.atan2(z1 - z0, x1 - x0)); hb.translate(mx, hgt / 2, mz);
+        const u = hb.attributes.uv; for (let k = 0; k < u.count; k++) u.setXY(k, u.getX(k) * L, u.getY(k) * hgt);
+        push('hedge', mx, mz, hb.toNonIndexed());
+      });
+    }
+    // centre line: dashed on local streets, solid on the main roads (not on one-lane streets)
+    if (w >= 6.5 && kind !== 'residential' || w >= 8.5) {
+      const solid = kind.startsWith('primary') || kind.startsWith('secondary');
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az);
+        const step = solid ? L : 4.5, dash = solid ? L : 2;
+        for (let s = 1; s + dash < L - 1; s += step) ribbon([[ax + (bx - ax) * s / L, az + (bz - az) * s / L], [ax + (bx - ax) * (s + dash) / L, az + (bz - az) * (s + dash) / L]], 0.13, y + 0.006, 'line', false);
       }
-    } else ribbon(pts, w, kind === 'pedestrian' ? 0.055 : 0.06, 'walk');
+    }
   }
   // gardens / parks / parking
   for (const [pts0, kind] of data.g) {
@@ -138,10 +202,10 @@ export function buildOsmCity(data, world, offset = { x: 0, z: 0 }) {
     const cx = pts[0][0], cz = pts[0][1]; push(kind === 'parking' ? 'asphalt' : 'lawn', cx, cz, g.toNonIndexed());
   }
 
-  // ---------- ground: paving everywhere, subdivided so Rapier can crop it around the player ----------
+  // ---------- ground: gardens / yards everywhere off the street, subdivided so Rapier can crop it around the player ----------
   const ground = new THREE.PlaneGeometry(1400, 1400, 140, 140); ground.rotateX(-Math.PI / 2);
   { const u = ground.attributes.uv, p = ground.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, p.getX(i), p.getZ(i)); }
-  const gm = new THREE.Mesh(ground, M.sidewalk); gm.receiveShadow = true; gm.name = 'osm-ground';
+  const yard = M.lawn.clone(); yard.color.set(0x9fb978); const gm = new THREE.Mesh(ground, yard); gm.receiveShadow = true; gm.name = 'osm-ground';
   const gs = new THREE.Group(); gs.add(gm); group.add(gs); scenes.push(gs);
 
   // ---------- merge per cell ----------
@@ -149,25 +213,35 @@ export function buildOsmCity(data, world, offset = { x: 0, z: 0 }) {
     const key = k.split('|')[0];
     const geo = mergeGeometries(list, false); list.forEach((g) => g.dispose()); if (!geo) continue;
     const mesh = new THREE.Mesh(geo, mats[key]);
-    const solid = key === 'roof' || key.startsWith('wall');
-    mesh.castShadow = solid; mesh.receiveShadow = true;
+    const solid = key === 'roof' || key.startsWith('wall') || key === 'pil';
+    mesh.castShadow = solid || key === 'hedge'; mesh.receiveShadow = true;
+    if (key === 'hedge') world.noAO?.push(mesh);
+    mesh.userData.building = solid; // the door finder looks at buildings only (not trees / cars)
     const s = new THREE.Group(); s.add(mesh); group.add(s);
-    if (solid) scenes.push(s); // flat road / garden overlays stay out of the collision set (the ground plane is under them)
+    if (solid || key === 'pav') scenes.push(s); // walls collide, pavements carry you 13 cm up; roads / lawns / hedges stay out
   }
 
   // ---------- street trees + lamps along the car streets ----------
   const nearRoad = (x, z, pad) => carSegs.some(([ax, az, bx, bz, w]) => Math.abs(ax - x) + Math.abs(az - z) < 160 && segDist(x, z, ax, az, bx, bz)[0] < w / 2 + pad);
-  const trees = [], lamps = [];
+  const trees = [], lamps = [], parked = [];
+  const onOtherRoadSeg = (x, z, ax, az, pad) => carSegs.some(([sx, sz, ex, ez, w]) => !(sx === ax && sz === az) && Math.abs(sx - x) + Math.abs(sz - z) < 120 && segDist(x, z, sx, sz, ex, ez)[0] < w / 2 + pad);
   for (const [ax, az, bx, bz, w, kind] of carSegs) {
     if (kind === 'service') continue;
     const L = Math.hypot(bx - ax, bz - az); if (L < 6) continue;
     const dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx;
     for (const side of [-1, 1]) {
-      for (let s = 4 + R() * 6; s < L - 3; s += 10 + R() * 5) {
-        const off = w / 2 + 1.7 + R() * 0.4, x = ax + dx * s + nx * off * side, z = az + dz * s + nz * off * side;
-        if (Math.hypot(x, z) > 420 || inBuilding(x, z) || nearRoad(x, z, 1.0)) continue;
-        if (trees.some(([tx, tz]) => Math.abs(tx - x) < 4 && Math.abs(tz - z) < 4)) continue;
-        trees.push([x, z, 0.75 + R() * 0.35]);
+      for (let s = 3 + R() * 4; s < L - 2; s += 7 + R() * 4) { // big ficus trees over the pavements
+        const off = w / 2 + 1.9 + R() * 0.5, x = ax + dx * s + nx * off * side, z = az + dz * s + nz * off * side;
+        if (Math.hypot(x, z) > 420 || inBuilding(x, z) || nearRoad(x, z, 0.8)) continue;
+        if (trees.some(([tx, tz]) => Math.abs(tx - x) < 4.5 && Math.abs(tz - z) < 4.5)) continue;
+        trees.push([x, z, 1.15 + R() * 0.5]);
+      }
+      // parked cars in the parking lane of residential streets
+      if (kind === 'residential' && side === 1 && w >= 5.5) for (let s = 6 + R() * 4; s < L - 6; s += 5.4 + R() * 1.5) {
+        if (R() < 0.3) continue;
+        const off = w / 2 - 1.15, x = ax + dx * s + nx * off * side, z = az + dz * s + nz * off * side;
+        if (Math.hypot(x, z) > 160 || onOtherRoadSeg(x, z, ax, az, 3)) continue;
+        parked.push([x, z, -Math.atan2(dz, dx)]);
       }
       for (let s = 8; s < L - 4; s += 28) {
         if (side > 0 && s < 20) continue;
@@ -194,6 +268,33 @@ export function buildOsmCity(data, world, offset = { x: 0, z: 0 }) {
     const tc = new THREE.Mesh(mergeGeometries(trunks.map((g) => g.toNonIndexed()), false), new THREE.MeshBasicMaterial({ visible: false })); // trunks are solid
     const ts = new THREE.Group(); ts.add(tc); group.add(ts); scenes.push(ts);
   }
+  // palms in the front gardens, a few per block
+  if (world.palmGeo) {
+    const palms = [];
+    for (const f of footprints) {
+      if (R() > 0.35 || Math.hypot(f.cx, f.cz) > 380) continue;
+      const [vx, vz] = f.pts[Math.floor(R() * f.pts.length)], l = Math.hypot(vx - f.cx, vz - f.cz) || 1, d = 2.5 + R() * 2.5;
+      const x = vx + (vx - f.cx) / l * d, z = vz + (vz - f.cz) / l * d;
+      if (inBuilding(x, z) || nearRoad(x, z, 3.5)) continue;
+      palms.push([x, z, 0.9 + R() * 0.6]);
+    }
+    if (palms.length) {
+      const pIM = new THREE.InstancedMesh(world.palmGeo.ptG, M.palm, palms.length), fIM = new THREE.InstancedMesh(world.palmGeo.frG, M.frond, palms.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+      palms.forEach(([x, z, s], i) => { m4.compose(new THREE.Vector3(x, 0, z), q.setFromEuler(new THREE.Euler(0, R() * 6.28, 0)), new THREE.Vector3(s, s * (0.8 + R() * 0.5), s)); pIM.setMatrixAt(i, m4); fIM.setMatrixAt(i, m4); });
+      for (const im of [pIM, fIM]) { im.castShadow = true; im.receiveShadow = true; group.add(im); }
+      world.noAO?.push(fIM);
+    }
+  }
+  // parked cars (the game's own car models), closest to the start first; solid through an invisible box each
+  const carBoxes = [];
+  parked.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
+  const carR = rnd(77);
+  for (const [x, z, ry] of parked.slice(0, 34)) {
+    const c = world.makeCar(world.carColor(carR), true, world.carType(carR));
+    c.removeFromParent(); c.position.set(x, 0, z); c.rotation.y = ry; group.add(c);
+    const b = new THREE.BoxGeometry(4.4, 1.4, 1.85); b.rotateY(ry); b.translate(x, 0.7, z); carBoxes.push(b.toNonIndexed());
+  }
+  if (carBoxes.length) { const cb = new THREE.Mesh(mergeGeometries(carBoxes, false), new THREE.MeshBasicMaterial({ visible: false })); const cs = new THREE.Group(); cs.add(cb); group.add(cs); scenes.push(cs); }
   const lampSpots = [];
   if (lamps.length) {
     const poles = [], heads = [];
@@ -226,13 +327,17 @@ export function buildOsmCity(data, world, offset = { x: 0, z: 0 }) {
     for (const [ax, az, bx, bz, w, kind] of carSegs) { if (kind === 'service') continue; const [d, px, pz] = segDist(x, z, ax, az, bx, bz); if (!best || d < best.d) best = { d, px, pz, w, dx: bx - ax, dz: bz - az }; }
     if (!best) return null;
     const ox = x - best.px, oz = z - best.pz, l = Math.hypot(ox, oz) || 1;
-    let sx = best.px + ox / l * (best.w / 2 + 1.6), sz = best.pz + oz / l * (best.w / 2 + 1.6);
+    const dl = Math.hypot(best.dx, best.dz) || 1, ux = best.dx / dl, uz = best.dz / dl;
+    let sx = best.px + ox / l * (best.w / 2 + 1.3), sz = best.pz + oz / l * (best.w / 2 + 1.3);
     if (inBuilding(sx, sz)) { sx = best.px + ox / l * (best.w / 2 - 0.6); sz = best.pz + oz / l * (best.w / 2 - 0.6); }
+    // slide along the pavement until clear of tree trunks, lamp posts and parked cars
+    const clear = (x, z) => !trees.some(([tx, tz]) => Math.hypot(tx - x, tz - z) < 1.3) && !lamps.some(([lx, , lz]) => Math.hypot(lx - x, lz - z) < 1) && !parked.some(([px, pz]) => Math.hypot(px - x, pz - z) < 3);
+    for (const k of [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6]) if (clear(sx + ux * k, sz + uz * k)) { sx += ux * k; sz += uz * k; break; }
     let h = Math.atan2(best.dx, -best.dz) * 180 / Math.PI; // compass heading of the segment (x east, -z north)
     const diff = ((h - heading) % 360 + 540) % 360 - 180; if (Math.abs(diff) > 90) h += 180;
     return { x: sx, z: sz, heading: (h + 360) % 360 };
   };
 
   group.position.set(offset.x, 0, offset.z);
-  return { group, scenes, lampSpots, streetSpot: (x, z, h) => { const s = streetSpot(x - offset.x, z - offset.z, h); return s && { ...s, x: s.x + offset.x, z: s.z + offset.z }; }, shopNear: (x, z) => { const s = shopNear(x - offset.x, z - offset.z); return s && { ...s, x: s.x + offset.x, z: s.z + offset.z }; }, stats: { buildings: footprints.length, trees: trees.length, lamps: lamps.length, cells: cells.size } };
+  return { group, scenes, lampSpots, streetSpot: (x, z, h) => { const s = streetSpot(x - offset.x, z - offset.z, h); return s && { ...s, x: s.x + offset.x, z: s.z + offset.z }; }, shopNear: (x, z) => { const s = shopNear(x - offset.x, z - offset.z); return s && { ...s, x: s.x + offset.x, z: s.z + offset.z }; }, stats: { buildings: footprints.length, trees: trees.length, lamps: lamps.length, parked: Math.min(parked.length, 34), cells: cells.size } };
 }
