@@ -1758,6 +1758,11 @@ export class World {
     // the shuttered window, wardrobe with blue glass panels, bookcase by the door). No people, screens off.
     {
       const R2 = rnd(21);
+      const tl = new THREE.TextureLoader();
+      const photo = (file, rx = 1, ry = 1) => { const t = tl.load(`assets/room/${file}`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (rx !== 1 || ry !== 1) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); } return t; };
+      // photos already carry the room's light, so they glow a little on their own (dimmed at night in main.js)
+      this.photoMats = this.photoMats || [];
+      const photoMat = (file, o = {}) => { const t = photo(file); const mm = new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.35, ...o }); this.photoMats.push(mm); return mm; };
       const white = new THREE.MeshStandardMaterial({ color: 0xf2f1ec, roughness: 0.45 });
       const mint = new THREE.MeshStandardMaterial({ color: 0x93b5aa, roughness: 0.4 });
       const black = new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.55 });
@@ -1774,7 +1779,7 @@ export class World {
       });
       const teal = cv(256, 256, (g, w, h) => { g.fillStyle = '#2a86a8'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(240,248,255,0.85)'; for (let i = 0; i < 40; i++) { g.beginPath(); g.arc(R2() * w, R2() * h, 3 + R2() * 4, 0, 6.3); g.fill(); } g.fillStyle = 'rgba(15,40,60,0.5)'; for (let i = 0; i < 16; i++) g.fillRect(R2() * w, R2() * h, 6, 10); });
       teal.repeat.set(3, 3); lilac.repeat.set(1.5, 1.5);
-      const sheetA = fab(null, { color: 0x9ea9b9 }), duvetA = fab(teal), duvetB = fab(lilac);
+      const sheetA = fab(photo('sheet_grey.jpg', 2, 3)), duvetA = fab(photo('blanket_teal.jpg', 2, 3)), duvetB = fab(photo('bedding_lilac.jpg', 2, 4));
       // crumpled cloth: a subdivided slab whose top is pushed around by noise and whose edges droop
       const crumple = (w, d, h, seed, droop = 0.06) => {
         const g = new THREE.BoxGeometry(w, h, d, 20, 1, 22), p = g.attributes.position, Rn = rnd(seed);
@@ -1789,41 +1794,35 @@ export class World {
         g.computeVertexNormals(); return g;
       };
       // a white single bed with two mint drawers on the room side and low head/foot rails
+      const sideMat = photoMat('bed_side.jpg', { roughness: 0.5 });
       const bedAt = (cx, cz, alongZ, side, sheet, duvet, pillowM, pillowEnd) => {
         const g = new THREE.Group(); g.position.set(cx, 0, cz); g.rotation.y = alongZ ? 0 : Math.PI / 2; grp.add(g);
         const m = (geo, mat) => this.mesh(geo, mat, { parent: g });
         m(at(boxM(0.95, 0.34, 2.0), 0, 0.17, 0), white);
-        for (const z of [-0.5, 0.5]) { m(at(boxM(0.015, 0.22, 0.9), side * 0.48, 0.17, z), mint); m(at(boxM(0.02, 0.025, 0.12), side * 0.495, 0.25, z), white); }
+        const sp = m(new THREE.PlaneGeometry(2.0, 0.42), sideMat); sp.position.set(side * 0.478, 0.2, 0); sp.rotation.y = side * Math.PI / 2; sp.userData.noPhys = true;
         for (const z of [-1.0, 1.0]) { m(at(boxM(0.98, 0.04, 0.05), 0, 0.68, z), white); m(at(boxM(0.04, 0.68, 0.05), -0.47, 0.34, z), white); m(at(boxM(0.04, 0.68, 0.05), 0.47, 0.34, z), white); m(at(boxM(0.9, 0.25, 0.025), 0, 0.5, z), white); }
         const mat = m(at(rb(0.9, 0.17, 1.92, 0.05), 0, 0.43, 0), sheet);
         const duv = m(at(crumple(0.98, 1.1, 0.05, 7 + side), 0, 0.54, -pillowEnd * 0.4), duvet); duv.rotation.y = 0.04;
         const pil = m(at(rb(0.6, 0.13, 0.38, 0.06), 0, 0.58, pillowEnd * 0.72), pillowM);
         return { g, mat, pil };
       };
-      const A = bedAt(-4.29, -3.95, true, 1, sheetA, duvetA, M.fabricBed, 1);      // along the poster wall, head by the wardrobe
-      const B = bedAt(-1.51, -2.3, true, -1, duvetB, duvetB, new THREE.MeshStandardMaterial({ color: 0x2bb39a, roughness: 0.85 }), -1);
+      const A = bedAt(-1.57, -3.95, true, -1, sheetA, duvetA, M.fabricBed, 1);      // along the poster wall, head by the wardrobe
+      const B = bedAt(-4.35, -2.3, true, 1, duvetB, duvetB, new THREE.MeshStandardMaterial({ color: 0x2bb39a, roughness: 0.85 }), -1);
       act(A.mat, () => 'ללכת לישון', () => L.do('sleep')); act(B.mat, () => 'ללכת לישון', () => L.do('sleep'));
       this.prop(A.pil, 'כרית', 0.6, { mat: 'soft' }); this.prop(B.pil, 'כרית', 0.6, { mat: 'soft' });
-      C(-4.74, -4.95, -3.84, -2.95); C(-1.96, -3.3, -1.06, -1.3);
+      C(-2.02, -4.95, -1.12, -2.95); C(-4.8, -3.3, -3.9, -1.3);
       // a plastic box with notebooks on bed B, a black hoodie
       const bx = new THREE.Group(); grp.add(bx);
-      this.mesh(at(boxM(0.42, 0.26, 0.32), -1.55, 0.745, -1.75), new THREE.MeshStandardMaterial({ color: 0x1e2226, roughness: 0.3, transparent: true, opacity: 0.85 }), { parent: bx });
-      this.mesh(at(boxM(0.4, 0.04, 0.3), -1.55, 0.9, -1.75), new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.8 }), { parent: bx });
+      this.mesh(at(boxM(0.42, 0.26, 0.32), -4.31, 0.745, -1.75), new THREE.MeshStandardMaterial({ color: 0x1e2226, roughness: 0.3, transparent: true, opacity: 0.85 }), { parent: bx });
+      this.mesh(at(boxM(0.4, 0.04, 0.3), -4.31, 0.9, -1.75), new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.8 }), { parent: bx });
       this.prop(bx, 'קופסה', 2.2, { mat: 'plastic' });
-      this.prop(add(at(boxM(0.21, 0.02, 0.29), -1.5, 0.935, -1.72), new THREE.MeshStandardMaterial({ color: 0x3bb36a, roughness: 0.7 })), 'מחברת', 0.25, { mat: 'wood' });
-      this.prop(add(at(crumple(0.38, 0.3, 0.05, 31, 0.015), -1.5, 0.56, -2.64), black), 'קפוצ׳ון', 0.5, { mat: 'soft' });
-      // posters (photographed), a dreamcatcher, a name plaque (made generic), switches above bed A
-      const tl = new THREE.TextureLoader();
-      const poster = (file, w, h, z, y) => { const t = tl.load(`assets/room/${file}`); t.colorSpace = THREE.SRGBColorSpace; const p = add(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }), { cast: false }); p.position.set(-4.735, y, z); p.rotation.y = Math.PI / 2; return p; };
-      poster('poster_red.jpg', 0.23, 0.29, -4.45, 1.66); poster('poster_green.jpg', 0.23, 0.31, -4.1, 1.66); poster('poster_color.jpg', 0.29, 0.29, -3.7, 1.64);
-      const plaque = add(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshStandardMaterial({ map: cv(256, 256, (g) => { g.fillStyle = '#9a9c9e'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#3fb8c9'; g.font = 'bold 54px Arial'; g.textAlign = 'center'; g.fillText('★', 128, 150); g.fillStyle = '#e8eaec'; for (let i = 0; i < 5; i++) g.fillRect(40 + i * 38, 200, 22, 6); }), roughness: 0.6 }), { cast: false });
-      plaque.position.set(-4.735, 1.62, -2.85); plaque.rotation.y = Math.PI / 2;
-      const dc = new THREE.Group(); dc.position.set(-4.72, 1.66, -3.3); dc.rotation.y = Math.PI / 2; grp.add(dc);
-      const yarn = new THREE.MeshStandardMaterial({ color: 0xb9c98a, roughness: 0.9 });
-      this.mesh(new THREE.TorusGeometry(0.14, 0.006, 6, 40), yarn, { parent: dc });
-      const st = []; for (let k = 0; k < 5; k++) { const a = k * 1.2566 + Math.PI / 2, b = a + 2.513; const p = new THREE.Vector3(Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0), q = new THREE.Vector3(Math.cos(b) * 0.14, Math.sin(b) * 0.14, 0); const c = new THREE.CylinderGeometry(0.002, 0.002, p.distanceTo(q), 3); c.rotateZ(Math.PI / 2); c.rotateZ(Math.atan2(q.y - p.y, q.x - p.x)); c.translate((p.x + q.x) / 2, (p.y + q.y) / 2, 0); st.push(c); }
-      this.mesh(merge(st), yarn, { parent: dc });
-      add(merge([at(boxM(0.012, 0.08, 0.08), -4.74, 0.98, -3.55), at(boxM(0.012, 0.08, 0.08), -4.74, 0.98, -3.42), at(boxM(0.012, 0.08, 0.08), -4.74, 0.98, -3.29)]), M.whiteGloss, { cast: false });
+      this.prop(add(at(boxM(0.21, 0.02, 0.29), -4.36, 0.935, -1.72), new THREE.MeshStandardMaterial({ color: 0x3bb36a, roughness: 0.7 })), 'מחברת', 0.25, { mat: 'wood' });
+      this.prop(add(at(crumple(0.38, 0.3, 0.05, 31, 0.015), -4.36, 0.56, -2.64), black), 'קפוצ׳ון', 0.5, { mat: 'soft' });
+      // the poster wall above bed A, photographed (posters, dreamcatcher, switches; the name plaque painted out)
+      { const w = add(new THREE.PlaneGeometry(1.15, 1.41), photoMat('poster_wall.png', { transparent: true, roughness: 0.9, depthWrite: false }), { cast: false });
+        w.position.set(-1.136, 1.33, -3.75); w.rotation.y = -Math.PI / 2; w.userData.noPhys = true;
+        const tr = photo('poster_red.jpg'); const r = add(new THREE.PlaneGeometry(0.23, 0.29), new THREE.MeshStandardMaterial({ map: tr, roughness: 0.8 }), { cast: false });
+        r.position.set(-1.134, 1.66, -4.55); r.rotation.y = -Math.PI / 2; }
       // gaming desk under the window: white frame, light oak top, two monitors (off), RGB keyboard, a stream deck
       add(at(boxM(1.5, 0.035, 0.7), -2.7, 0.75, -5.33), new THREE.MeshStandardMaterial({ color: 0xe6d8bf, roughness: 0.5 }));
       add(merge([[-3.42, -5.62], [-1.98, -5.62], [-3.42, -5.04], [-1.98, -5.04]].map(([x, z]) => at(boxM(0.04, 0.73, 0.04), x, 0.365, z)).concat([at(boxM(1.4, 0.04, 0.03), -2.7, 0.15, -5.6)])), white);
@@ -1867,50 +1866,45 @@ export class World {
       for (const s of [-1, 1]) cm(at(rb(0.06, 0.03, 0.26, 0.012), s * 0.29, 0.68, 0.02), black);
       this.prop(gc, 'כיסא גיימינג', 14, { mat: 'plastic', use: { label: 'לשבת', run: (p) => this.onSit?.({ prop: p }) } });
       // backpacks on the floor
-      for (const [x, z, r] of [[-3.55, -4.45, 0.4], [-3.45, -3.85, -0.3]]) {
+      for (const [x, z, r] of [[-2.25, -2.55, 0.4], [-2.6, -2.25, -0.3]]) {
         const bp = new THREE.Group(); bp.position.set(x, 0, z); bp.rotation.y = r; grp.add(bp);
         this.mesh(at(rb(0.32, 0.42, 0.2, 0.07), 0, 0.22, 0), black, { parent: bp });
         this.mesh(at(rb(0.26, 0.2, 0.06, 0.04), 0, 0.15, 0.11), black, { parent: bp });
         this.mesh(at(boxM(0.2, 0.025, 0.005), 0, 0.3, 0.142), red, { parent: bp });
         this.prop(bp, 'תיק גב', 3, { mat: 'soft' });
       }
-      // wardrobe on the west wall: open shelf column + two hinged doors (beige / light-blue glass / beige)
-      const beige = new THREE.MeshStandardMaterial({ color: 0xdcd5c4, roughness: 0.25 });
-      const blueGl = new THREE.MeshPhysicalMaterial({ color: 0xa6b5d6, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05 });
-      add(merge([at(boxM(0.6, 2.4, 0.03), -4.44, 1.2, -2.66), at(boxM(0.6, 2.4, 0.03), -4.44, 1.2, -0.99), at(boxM(0.6, 0.03, 1.7), -4.44, 2.4, -1.82), at(boxM(0.6, 0.08, 1.7), -4.44, 0.04, -1.82), at(boxM(0.6, 2.4, 0.02), -4.44, 1.2, -2.2)]), white);
-      add(at(boxM(0.02, 2.36, 1.66), -4.73, 1.2, -1.82), M.paint);
-      const sh = []; for (let k = 1; k < 6; k++) sh.push(at(boxM(0.56, 0.02, 0.44), -4.44, k * 0.4, -2.43));
+      // wardrobe at the south end of the east wall: open shelf column + two hinged doors (photographed fronts)
+      const beige = new THREE.MeshStandardMaterial({ color: 0xcfc6b2, roughness: 0.3 });
+      add(merge([at(boxM(0.6, 2.4, 0.03), -1.42, 1.2, -2.66), at(boxM(0.6, 2.4, 0.03), -1.42, 1.2, -0.99), at(boxM(0.6, 0.03, 1.7), -1.42, 2.4, -1.82), at(boxM(0.6, 0.08, 1.7), -1.42, 0.04, -1.82), at(boxM(0.6, 2.4, 0.02), -1.42, 1.2, -2.2)]), white);
+      add(at(boxM(0.02, 2.36, 1.66), -1.13, 1.2, -1.82), M.paint);
+      const sh = []; for (let k = 1; k < 6; k++) sh.push(at(boxM(0.56, 0.02, 0.44), -1.42, k * 0.4, -2.43));
       add(merge(sh), white);
-      const clothes = []; for (let k = 0; k < 6; k++) for (let j = 0; j < 2; j++) if (R2() < 0.75) clothes.push(at(rb(0.3, 0.07 + R2() * 0.08, 0.18, 0.02), -4.4, 0.06 + k * 0.4 + 0.07, -2.53 + j * 0.2));
+      const clothes = []; for (let k = 0; k < 6; k++) for (let j = 0; j < 2; j++) if (R2() < 0.75) clothes.push(at(rb(0.3, 0.07 + R2() * 0.08, 0.18, 0.02), -1.46, 0.06 + k * 0.4 + 0.07, -2.53 + j * 0.2));
       add(merge(clothes), new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.95 }));
-      add(at(rb(0.25, 0.14, 0.2, 0.02), -4.4, 1.69, -2.45), new THREE.MeshStandardMaterial({ color: 0xe0447a, roughness: 0.5 }));
-      add(at(cylM(0.012, 0.012, 1.15, 8), -4.44, 2.1, -1.6, 0, Math.PI / 2), M.chrome);
-      const shirts = []; for (let k = 0; k < 7; k++) shirts.push(at(boxM(0.42, 0.75, 0.04), -4.44, 1.65, -2.05 + k * 0.14));
+      add(at(rb(0.25, 0.14, 0.2, 0.02), -1.46, 1.69, -2.45), new THREE.MeshStandardMaterial({ color: 0xe0447a, roughness: 0.5 }));
+      add(at(cylM(0.012, 0.012, 1.15, 8), -1.42, 2.1, -1.6, 0, Math.PI / 2), M.chrome);
+      const shirts = []; for (let k = 0; k < 7; k++) shirts.push(at(boxM(0.42, 0.75, 0.04), -1.42, 1.65, -2.05 + k * 0.14));
       add(merge(shirts), new THREE.MeshStandardMaterial({ color: 0x46505e, roughness: 0.95 }));
+      const doorPhoto = photoMat('wardrobe_door.jpg', { roughness: 0.45 });
       const doors = [];
-      for (const [z0, sgn] of [[-2.19, 1], [-1.0, -1]]) {
-        const pv = new THREE.Group(); pv.position.set(-4.13, 0, z0); grp.add(pv);
-        const w = 0.59, dz = sgn * w / 2;
-        const d1 = this.mesh(merge([at(boxM(0.02, 0.8, w), 0.0, 0.48, dz), at(boxM(0.02, 0.9, w), 0.0, 1.9, dz)]), beige, { parent: pv });
-        const d2 = this.mesh(at(boxM(0.02, 0.62, w), 0.0, 1.19, dz), blueGl, { parent: pv });
-        this.mesh(at(boxM(0.025, 0.25, 0.02), 0.015, 1.2, dz * 1.85), M.steel, { parent: pv });
-        [d1, d2].forEach((m) => (m.userData.noPhys = true));
+      for (const [z0, sgn] of [[-2.19, -1], [-1.0, 1]]) {
+        const pv = new THREE.Group(); pv.position.set(-1.71, 0, z0); grp.add(pv);
+        const w = 0.59, dz = -sgn * w / 2;
+        const d1 = this.mesh(at(boxM(0.02, 2.36, w), 0, 1.2, dz), beige, { parent: pv });
+        const ph = this.mesh(new THREE.PlaneGeometry(w, 1.85), doorPhoto, { parent: pv, cast: false }); ph.position.set(-0.0115, 0.95, dz); ph.rotation.y = -Math.PI / 2;
+        [d1, ph].forEach((m) => (m.userData.noPhys = true));
         const st2 = { open: false, a: 0, pv, sgn };
         const actn = { label: () => st2.open ? 'לסגור את הארון' : 'לפתוח את הארון', run: () => { st2.open = !st2.open; this.onSound?.('door'); } };
         pv.children.forEach((m) => { m.userData.action = actn; this.interact.push(m); });
         doors.push(st2);
       }
       this.updaters.push((dt) => doors.forEach((d) => { d.a += ((d.open ? 1 : 0) - d.a) * Math.min(1, dt * 5); d.pv.rotation.y = d.sgn * d.a * 1.6; }));
-      C(-4.74, -2.68, -4.12, -0.97);
-      // bookcase by the door, packed with books; an AC vent above the door
-      add(merge([at(boxM(1.1, 1.9, 0.02), -4.12, 0.95, -0.07), at(boxM(0.02, 1.9, 0.3), -4.66, 0.95, -0.2), at(boxM(0.02, 1.9, 0.3), -3.58, 0.95, -0.2), ...[0.02, 0.4, 0.78, 1.16, 1.54, 1.89].map((y) => at(boxM(1.1, 0.025, 0.3), -4.12, y, -0.2))]), white);
-      const bk = [], bcol = [0xc0392b, 0x2e86c1, 0xf1c40f, 0x27ae60, 0x8e44ad, 0xe67e22, 0x16a085, 0xecf0f1, 0x34495e, 0xd35400];
-      const bmats = bcol.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }));
-      const byMat = bmats.map(() => []);
-      for (const y of [0.035, 0.415, 0.795, 1.175, 1.555]) { let x = -4.63; while (x < -3.66) { const w = 0.02 + R2() * 0.03, h = 0.22 + R2() * 0.12; byMat[Math.floor(R2() * bmats.length)].push(at(boxM(w, h, 0.2), x + w / 2, y + h / 2, -0.2)); x += w + 0.002; } }
-      byMat.forEach((list, i) => list.length && add(merge(list), bmats[i], { cast: false }));
-      add(at(rb(0.35, 0.16, 0.25, 0.02), -4.3, 1.99, -0.2), new THREE.MeshStandardMaterial({ color: 0xe0447a, roughness: 0.5 }));
-      C(-4.7, -0.36, -3.55, -0.04);
+      C(-1.74, -2.68, -1.12, -0.97);
+      // bookcase between the wardrobe and the door: white cube shelf, photographed front (real books)
+      add(merge([at(boxM(0.76, 1.5, 0.02), -2.07, 0.75, -0.07), at(boxM(0.02, 1.5, 0.32), -2.44, 0.75, -0.22), at(boxM(0.02, 1.5, 0.32), -1.7, 0.75, -0.22), at(boxM(0.76, 0.03, 0.32), -2.07, 1.5, -0.22), at(boxM(0.76, 0.03, 0.32), -2.07, 0.015, -0.22)]), white);
+      { const f = add(new THREE.PlaneGeometry(0.74, 1.47), photoMat('bookcase.jpg', { roughness: 0.8 }), { cast: false }); f.position.set(-2.07, 0.75, -0.385); f.rotation.y = Math.PI; f.userData.noPhys = true; }
+      add(at(rb(0.36, 0.16, 0.26, 0.02), -2.2, 1.6, -0.22), new THREE.MeshStandardMaterial({ color: 0xe0447a, roughness: 0.5 }));
+      C(-2.46, -0.4, -1.68, -0.04);
       const vent = []; vent.push(at(boxM(0.62, 0.16, 0.02), -2.95, 2.36, -0.075)); for (let k = 0; k < 6; k++) vent.push(at(boxM(0.58, 0.012, 0.03), -2.95, 2.3 + k * 0.022, -0.09));
       add(merge(vent), M.whiteGloss, { cast: false });
       // the real room's walls are white: a white paint skin over the four bedroom walls
@@ -1924,11 +1918,9 @@ export class World {
       const nz = -5.69;
       skin(1.08, 2.75 - 0.01, -4.21, 2.75 / 2, nz, 0); skin(0.66, 2.75 - 0.01, -1.47, 2.75 / 2, nz, 0);
       skin(1.8, 0.9, -2.7, 0.45, nz, 0); skin(1.8, 2.75 - 2.2, -2.7, (2.75 + 2.2) / 2, nz, 0);
-      // grey aluminium roller shutter, mostly down, light leaking through its perforations
-      const shutTex = cv(256, 512, (g, w, h) => { g.clearRect(0, 0, w, h); for (let y = 0; y < h; y += 16) { g.fillStyle = '#4b4f53'; g.fillRect(0, y, w, 14); g.fillStyle = '#5e6266'; g.fillRect(0, y, w, 3); g.clearRect(0, y + 14, w, 2); } for (let y = 6; y < h; y += 16) for (let x = 6; x < w; x += 20) g.clearRect(x, y, 4, 4); });
-      shutTex.repeat.set(2.5, 1.6);
-      const shut = add(new THREE.PlaneGeometry(1.8, 1.0), new THREE.MeshStandardMaterial({ map: shutTex, color: 0x9a9a9a, alphaTest: 0.5, roughness: 0.6, metalness: 0.2, side: THREE.DoubleSide }), { cast: true });
-      shut.position.set(-2.7, 1.7, -5.98); shut.userData.noPhys = true;
+      // the window as photographed: roller shutter down behind the glass, light through its slits
+      this.shutterMat = photoMat('shutter.jpg', { roughness: 0.35 }); this.photoMats.pop();
+      { const w = add(new THREE.PlaneGeometry(1.92, 1.42), this.shutterMat, { cast: false }); w.position.set(-2.7, 1.55, -5.684); w.userData.noPhys = true; }
     }
     // ----- clutter that makes a flat look lived in -----
     const PRM = rnd(21);
