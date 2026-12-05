@@ -1866,7 +1866,7 @@ export class World {
       st(merge(vent), M.whiteGloss);
       const swPlates = [at(boxM(0.012, 0.12, 0.075), X0 + 0.006, 1.22, -2.86), at(boxM(0.012, 0.12, 0.075), X0 + 0.006, 1.12, -4.78), at(boxM(0.012, 0.13, 0.13), X1 - 0.006, 1.3, -3.88)];
       act(add(merge(swPlates), M.whiteGloss, { cast: false }), () => this.lightsOff ? 'להדליק את האור' : 'לכבות את האור', () => { this.lightsOff = !this.lightsOff; this.onSound?.('tap'); });
-      deco(new THREE.PlaneGeometry(0.3, 0.3), photoMat('earth.png', { transparent: true, alphaTest: 0.05 }), X0 + 0.006, 1.95, -5.3, Math.PI / 2);
+      deco(new THREE.PlaneGeometry(0.5, 0.5), photoMat('earth.png', { transparent: true, alphaTest: 0.05 }), X0 + 0.006, 1.9, -5.38, Math.PI / 2);
       // three sockets low by bed A's pillow, one by the pillar
       plate(X1 - 0.006, 0.72, -2.3, -Math.PI / 2, 0.075); plate(X1 - 0.006, 0.72, -2.39, -Math.PI / 2, 0.075); plate(X1 - 0.006, 0.72, -2.48, -Math.PI / 2, 0.075); plate(X1 - 0.006, 0.3, -3.9, -Math.PI / 2, 0.08, 0.08);
       st(merge(plates), M.whiteGloss);
