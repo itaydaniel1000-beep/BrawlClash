@@ -62,6 +62,9 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1;
+// which GPU the browser gave us: software rendering (hardware acceleration off) makes everything crawl
+const gpuName = (() => { try { const gl = renderer.getContext(); const ext = gl.getExtension('WEBGL_debug_renderer_info'); return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch { return ''; } })();
+const softwareGL = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpuName);
 $('view').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -252,6 +255,7 @@ $('startbtn').onclick = () => {
   started = true; $('start').classList.remove('on'); sound.init();
   if (!isMobile) canvas.requestPointerLock();
   else $('touch').classList.add('on');
+  if (softwareGL) setTimeout(() => ui.toast('⚠️ הדפדפן לא משתמש בכרטיס המסך (האצת חומרה כבויה), ולכן המשחק איטי. בהגדרות הדפדפן: מערכת ← "השתמש בהאצת גרפיקה" ← הפעלה מחדש.'), 1500);
 };
 canvas.addEventListener('click', () => { if (started && !isMobile && !phoneOpen && !$('menu').classList.contains('on')) canvas.requestPointerLock(); });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; $('hint').style.display = locked || isMobile || !started ? 'none' : 'block'; });
@@ -327,6 +331,7 @@ function renderPhone() {
     <div class="card msgs"><div class="lbl">הודעות</div>${s.msgs.slice(0, 6).map((m) => `<div class="m"><b>${esc(m.from)}</b> <small>${esc(m.t)}</small><br>${esc(m.text)}</div>`).join('')}</div>
     <div class="card set"><div class="lbl">הגדרות</div>
       <label><input type="checkbox" id="rt" ${s.realtime ? 'checked' : ''}> זמן אמיתי 1:1 (השעון של המכשיר)</label>
+      <div class="sub">כרטיס מסך: ${esc(gpuName || 'לא ידוע')}${softwareGL ? ' ⚠️ האצת חומרה כבויה' : ''} · ${Math.round(perf.fps)} FPS · רמת חיסכון ${perf.level}/${LEVELS.length - 1}</div>
       <label>איכות גרפיקה <select id="ql"><option value="high" ${qualityName === 'high' ? 'selected' : ''}>גבוהה</option><option value="low" ${qualityName === 'low' ? 'selected' : ''}>נמוכה (טלפון)</option></select></label>
       <button id="rs">להתחיל חיים מחדש</button></div>
     <div class="help">WASD / חצים – הליכה · Shift – ריצה · E – פעולה · Tab – טלפון</div>`;
@@ -618,17 +623,47 @@ function updateLights(indoor) {
   world.indoorLights.forEach((l) => { const w = l.userData.fill ? want * 0.12 : want; l.intensity += (w - l.intensity) * 0.08; });
   world.gasLight.intensity = 150 * nightF; world.gasPanel.emissiveIntensity = 1.4 + nightF * 3;
   world.ceilLampMat.emissiveIntensity = world.indoorLights[0].intensity * 0.12;
+  if (world.planeLampMat) world.planeLampMat.emissiveIntensity = world.lightsOff ? 0 : world.indoorLights[0].intensity * 0.25;
   world.bedLampMat.emissiveIntensity = nightF * (homeIn ? 1.5 : 0.8);
   // monitors stay dark (no screen content); the photographed shutter glows with daylight
-  if (world.shutterMat) world.shutterMat.emissiveIntensity = 0.05 + 1.1 * dayF
+  if (world.shutterMat) world.shutterMat.emissiveIntensity = 0.04 + 0.4 * dayF
+  if (world.shutterMat2) world.shutterMat2.emissiveIntensity = 0.04 + 0.4 * dayF
   for (const pm of world.photoMats || []) pm.emissiveIntensity = (world.lightsOff ? 0.04 : 0.12) + 0.25 * dayF
 }
 
 // ---------- main loop ----------
 let last = 0, t = 0, exposure = 1;
 const dummy = new THREE.Vector3();
+// ---------- adaptive quality: when the GPU can't keep up, drop the costly effects, then the resolution ----------
+const LEVELS = [
+  { ratio: Q.ratio, ao: true, bloom: true, shadow: 1 },
+  { ratio: Q.ratio, ao: false, bloom: true, shadow: 1 },
+  { ratio: Math.min(Q.ratio, 1), ao: false, bloom: true, shadow: 2 },
+  { ratio: 0.8, ao: false, bloom: false, shadow: 2 },
+  { ratio: 0.65, ao: false, bloom: false, shadow: 3 },
+  { ratio: 0.5, ao: false, bloom: false, shadow: 4 },
+];
+const perf = { acc: 0, n: 0, level: 0, cool: 4, frame: 0, fps: 0 };
+function applyLevel(l) {
+  const L = LEVELS[l]; perf.level = l;
+  if (gtao) gtao.enabled = L.ao;
+  if (bloom) bloom.enabled = L.bloom;
+  renderer.setPixelRatio(L.ratio); composer.setPixelRatio(L.ratio); composer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.autoUpdate = L.shadow === 1;
+}
+function adapt(raw) {
+  if (document.hidden || raw > 0.5) return; // a hidden tab or a hitch says nothing about the GPU
+  perf.acc += raw; perf.n++; perf.cool -= raw;
+  if (perf.acc < 2) return;
+  perf.fps = perf.n / perf.acc; perf.acc = 0; perf.n = 0;
+  if (perf.cool > 0) return;
+  if (perf.fps < 32 && perf.level < LEVELS.length - 1) { applyLevel(perf.level + 1); perf.cool = 3; }
+  else if (perf.fps > 58 && perf.level > 0) { applyLevel(perf.level - 1); perf.cool = 12; }
+}
 function loop(now) {
   requestAnimationFrame(loop);
+  adapt((now - last) / 1000);
+  if (!renderer.shadowMap.autoUpdate && ++perf.frame % LEVELS[perf.level].shadow === 0) renderer.shadowMap.needsUpdate = true;
   const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
   const ctx = started ? (drive ? driveStep(dt) : move(dt)) : (() => { // idle orbit on the title screen
     camera.position.set(HOME.x - 4 + Math.sin(t * 0.05) * 2, G + 1.66, HOME.z + 26); camera.lookAt(HOME.x - 4, G + 4, HOME.z); return { indoor: false };
@@ -664,6 +699,6 @@ addEventListener('resize', () => {
 });
 
 // debug hooks for automated screenshots
-window.__rl = { player, get seat() { return seat; }, stand: () => stand(), get physics() { return physics; }, get drive() { return drive; }, enterCar: () => enterCar(), exitCar: () => exitCar(), keys, driveStep: (dt) => drive && driveStep(dt), get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick() };
+window.__rl = { player, get seat() { return seat; }, stand: () => stand(), get physics() { return physics; }, get drive() { return drive; }, enterCar: () => enterCar(), exitCar: () => exitCar(), keys, driveStep: (dt) => drive && driveStep(dt), get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick(), perf };
 
 init().catch((e) => { $('loadtext').textContent = 'שגיאה: ' + e.message; console.error(e); });
