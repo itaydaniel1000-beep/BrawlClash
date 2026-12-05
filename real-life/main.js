@@ -369,6 +369,8 @@ function tryInteract() { if (drive) return exitCar(); if (focus && !life.busy) f
 
 // ---------- movement & collisions ----------
 const RAD = 0.28;
+// eye height: about the height of the light switches (the player is about 1.35 m tall)
+const EYE = 1.25;
 function collide() {
   for (let pass = 0; pass < 2; pass++) for (const c of world.colliders) {
     if (!c.on) continue;
@@ -433,7 +435,7 @@ function move(dt) {
     else {
       let sx = seat.x, sz = seat.z, sy = seat.y;
       if (seat.prop) { const t = seat.prop.body.translation(); sx = t.x; sz = t.z; sy = t.y - seat.prop.size.y / 2 + 0.47; }
-      camera.position.set(sx, sy + 0.72, sz);
+      camera.position.set(sx, sy + 0.55, sz);
       camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
       return { running: false, moving: false, sitting: true, indoor: inside(world.homeBounds) || inside(world.shopBounds) };
     }
@@ -467,7 +469,7 @@ function move(dt) {
   const indoor = inside(world.homeBounds) || inside(world.shopBounds);
   if (player.stepD > stride && player.jumpY === 0) { player.stepD = 0; sound.step(indoor ? 'tile' : world.inBlock(player.x, player.z) ? 'stone' : 'asphalt', running); }
   const bobA = Math.min(1, sp / 1.4) * (running ? 0.045 : 0.028);
-  const eye = 1.66 - player.crouch * 0.6;
+  const eye = EYE - player.crouch * 0.45;
   camera.position.set(player.x + Math.cos(player.bob) * bobA * 0.5 * Math.cos(player.yaw), player.y + eye + Math.abs(Math.sin(player.bob)) * bobA - bobA * 0.5 + player.jumpY, player.z - Math.cos(player.bob) * bobA * 0.5 * Math.sin(player.yaw));
   camera.rotation.set(player.pitch, player.yaw, Math.sin(player.bob) * bobA * 0.12, 'YXZ');
   return { running: running && sp > 2, moving: sp > 0.3, indoor };

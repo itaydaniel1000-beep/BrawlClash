@@ -33,7 +33,7 @@ export class Physics {
     this.homeMesh(world.homeGroup);
     // the player shoves things around: kinematic capsule
     this.playerBody = W.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -10, 0));
-    const pc = W.createCollider(RAPIER.ColliderDesc.capsule(0.55, 0.28).setCollisionGroups(0x0002ffff), this.playerBody);
+    const pc = W.createCollider(RAPIER.ColliderDesc.capsule(0.36, 0.28).setCollisionGroups(0x0002ffff), this.playerBody);
     this.playerCol = pc;
   }
 
@@ -133,7 +133,7 @@ export class Physics {
 
   step(dt, player, camera) {
     // player capsule follows the walker
-    this.playerBody.setNextKinematicTranslation({ x: player.x, y: player.y + 0.85 + (player.jumpY || 0), z: player.z });
+    this.playerBody.setNextKinematicTranslation({ x: player.x, y: player.y + 0.65 + (player.jumpY || 0), z: player.z });
     // spring the held object to a point in front of the eyes
     const p = this.held;
     if (p) {
