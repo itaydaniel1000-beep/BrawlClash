@@ -309,9 +309,9 @@ export class RealWorld {
     }
     return best;
   }
-  rayDist(origin, dir, far) {
+  rayDist(origin, dir, far, only) {
     _ray.set(origin, dir); _ray.far = far; let best = far;
-    for (const m of this.near) { if (!this.ready(m)) continue; _hits.length = 0; m.raycast(_ray, _hits); for (const h of _hits) best = Math.min(best, h.distance); }
+    for (const m of this.near) { if (!this.ready(m) || (only && !only(m))) continue; _hits.length = 0; m.raycast(_ray, _hits); for (const h of _hits) best = Math.min(best, h.distance); }
     return best;
   }
   // horizontal push-out of a vertical capsule (feet y, radius r, from y+lo to y+hi) from every nearby tile triangle
@@ -408,7 +408,7 @@ export class RealWorld {
     const dirs = (ol > 0.5 ? [[ox / ol, oz / ol, ol + 25]] : []).concat([[-fz, fx], [fz, -fx], [fx, fz], [-fx, -fz]].map(([a, b]) => [a, b, 25]));
     let door = { x: sp.x - fz * 3, z: sp.z + fx * 3 }, bestD = Infinity;
     for (const [a, b, far] of dirs) {
-      const dist = this.rayDist(eye, new THREE.Vector3(a, 0, b), far);
+      const dist = this.rayDist(eye, new THREE.Vector3(a, 0, b), far, this.kind === 'osm' ? (m) => m.userData.building : null);
       if (dist < far && dist < bestD) { bestD = dist; const k = Math.max(0, dist - 0.7); door = { x: sp.x + a * k, z: sp.z + b * k }; if (far > 25) break; }
     }
     const def = { home: door, shop: this.shopHint?.(sp.x, sp.z) || { x: sp.x + fx * 30, z: sp.z + fz * 30 }, fuel: { x: sp.x - fx * 55, z: sp.z - fz * 55 } };
