@@ -1633,7 +1633,7 @@ export class World {
       const bucket = new Map();
       const st = (g, mat) => { if (!bucket.has(mat)) bucket.set(mat, []); bucket.get(mat).push(g); return g; };
       const W0 = -11.7, W1 = -1.12, S = 0.06, N = 5.7;   // inner faces: west, east, south (TV wall), north (sofa wall)
-      const sofaF = sm(0x857a71, 0.95, 0, { normalMap: this.T.fabric.normalMap, normalScale: new THREE.Vector2(0.8, 0.8) });
+      const sofaF = sm(0xa39586, 0.95, 0, { normalMap: this.T.fabric.normalMap, normalScale: new THREE.Vector2(0.8, 0.8) });
       const white = sm(0xf3f2ee, 0.45), cream = sm(0xefe6cf, 0.5), oak = sm(0xc9964f, 0.45), black = sm(0x141516, 0.5), bronze = sm(0x4a3f33, 0.45, 0.35);
       const gold = sm(0xc9a54e, 0.35, 0.8), mint = sm(0x8ccaa6, 0.6);
 
@@ -1721,8 +1721,8 @@ export class World {
       }
 
       // ---- north wall: three gold circles with branches over the recliner sofa ----
-      for (const [f, r, x, y] of [['circle_small.png', 0.135, -10.8, 1.56], ['circle_mid.png', 0.18, -10.3, 1.72], ['circle_big.png', 0.25, -9.68, 1.6]])
-        deco(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshStandardMaterial({ map: photo(f), color: 0xffffff, metalness: 0.6, roughness: 0.35, transparent: true, alphaTest: 0.3, emissive: 0x6a5420, emissiveIntensity: 0.25 }), x, y, N - 0.006, Math.PI);
+      for (const [f, r, x, y] of [['circle_small.png', 0.17, -10.9, 1.56], ['circle_mid.png', 0.22, -10.3, 1.74], ['circle_big.png', 0.3, -9.6, 1.6]])
+        deco(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshStandardMaterial({ map: photo(f), color: 0xffffff, metalness: 0.5, roughness: 0.35, transparent: true, alphaTest: 0.3, emissive: 0xb08a30, emissiveIntensity: 0.45 }), x, y, N - 0.006, Math.PI);
       // recliner sofa (three seats, padded arms, tall split backs)
       const sofa = new THREE.Group(); sofa.position.set(-9.9, 0, N - 0.48); grp.add(sofa);
       { const so = (g, m = sofaF) => this.mesh(g, m, { parent: sofa }); const SW = 2.3;
