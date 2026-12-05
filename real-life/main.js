@@ -107,7 +107,7 @@ scene.add(moonDisc);
 
 // world
 let world, life, clouds, composer, gtao, bloom, grade, physics;
-const player = { x: HOME.x - 5, z: HOME.z + 3, y: G, yaw: Math.PI * 0.62, pitch: -0.05, vx: 0, vz: 0, bob: 0, stepD: 0, crouch: 0, vy: 0, jumpY: 0 };
+const player = { x: HOME.x - 8.6, z: HOME.z + 4.7, y: G, yaw: -Math.PI / 2, pitch: -0.05, vx: 0, vz: 0, bob: 0, stepD: 0, crouch: 0, vy: 0, jumpY: 0 };
 
 async function init() {
   setLoad(5, 'מייצר טקסטורות (אבן, אספלט, אריחים)…'); await frame();
@@ -626,6 +626,7 @@ function updateLights(indoor) {
   world.gasLight.intensity = 150 * nightF; world.gasPanel.emissiveIntensity = 1.4 + nightF * 3;
   world.ceilLampMat.emissiveIntensity = world.indoorLights[0].intensity * 0.12;
   if (world.planeLampMat) world.planeLampMat.emissiveIntensity = world.lightsOff ? 0 : world.indoorLights[0].intensity * 0.25;
+  if (world.globeLampMat) world.globeLampMat.emissiveIntensity = world.lightsOff ? 0 : world.indoorLights[0].intensity * 0.3;
   world.bedLampMat.emissiveIntensity = nightF * (homeIn ? 1.5 : 0.8);
   // monitors stay dark (no screen content); the photographed shutter glows with daylight
   if (world.shutterMat) world.shutterMat.emissiveIntensity = 0.04 + 0.4 * dayF
