@@ -107,7 +107,7 @@ scene.add(moonDisc);
 
 // world
 let world, life, clouds, composer, gtao, bloom, grade, physics;
-const player = { x: HOME.x - 5, z: HOME.z + 3, y: G, yaw: Math.PI * 0.62, pitch: -0.05, vx: 0, vz: 0, bob: 0, stepD: 0, crouch: 0, vy: 0, jumpY: 0 };
+const player = { x: HOME.x - 8.6, z: HOME.z + 4.7, y: G, yaw: -Math.PI / 2, pitch: -0.05, vx: 0, vz: 0, bob: 0, stepD: 0, crouch: 0, vy: 0, jumpY: 0 };
 
 async function init() {
   setLoad(5, 'מייצר טקסטורות (אבן, אספלט, אריחים)…'); await frame();

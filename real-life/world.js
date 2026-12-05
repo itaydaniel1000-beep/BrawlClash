@@ -1484,6 +1484,8 @@ export class World {
     this.gardenWall(0, 0, [{ side: 0, at: -4.35, w: 2.6 }, { side: 1, at: 10, w: 3 }, { side: 2, at: 0, w: 3 }, { side: 3, at: 5, w: 3 }]);
     // paved path from the street to the door
     const path = this.mesh(planeM(2.2, 28), M.sidewalk, { cast: false }); path.position.set(-4.35, G + 0.008, 20);
+    // ... and on through the courtyard round the building's west corner to the front door in the west wall
+    for (const [x, z, w, d] of [[-4.35, -0.8, 2.2, 13.6], [-8.85, -7.0, 11.2, 1.8], [-13.35, -8.4, 1.8, 3.6]]) { const pp = this.mesh(planeM(w, d), M.sidewalk, { cast: false }); pp.position.set(x, G + 0.008, z); }
     for (const [x, z] of [[-10, 16], [-20, 8], [12, 18], [22, 9], [-26, 22], [26, 24]]) this.treeSpots.push([x, z, 1.1]);
     this.palmSpots.push([5, 8, 1.1], [-8, 26, 1.0]);
 
@@ -1525,9 +1527,9 @@ export class World {
       if (collide) (axis === 'x') ? C(cur, fixed - t / 2, b, fixed + t / 2) : C(fixed - t / 2, cur, fixed + t / 2, b);
     };
     const T = 0.3;
-    const front = [{ a: -4.85, b: -3.85, y0: 0, y1: 2.15, door: true }, { a: -2.55, b: -1.5, y0: 1.05, y1: 2.15 }];   // front door, kitchen window
+    const front = [{ a: -3.05, b: -1.3, y0: 1.0, y1: 2.45, open: true }];   // the balcony's open railing
     const back = [{ a: -10.5, b: -9.0, y0: 1.1, y1: 2.2 }, { a: -3.55, b: -1.32, y0: 0.88, y1: 2.3 }];
-    const left = [{ a: 0.8, b: 3.7, y0: 0.05, y1: 2.35, win: 'slide' }];   // the balcony sliding door
+    const left = [{ a: 0.6, b: 1.55, y0: 1.05, y1: 2.15 }, { a: 4.05, b: 5.05, y0: 0, y1: 2.15, door: true }];   // kitchen window over the sink, front door
     // exterior: outside skin stone, inside skin paint -> build two thin layers
     const outer = (axis, fixed, a, b, ops, sign) => {
       wall(axis, fixed + sign * 0.1, a, b, 0.1, ops, wallsOut, false);
@@ -1556,6 +1558,15 @@ export class World {
     wall('z', -8.4, -6, 0, ti, [{ a: -3.68, b: -2.94, y0: 0, y1: 2.1 }], wallsIn);
     wall('x', -3.78, -8.46, -4.8, ti, [], wallsIn);
     wall('z', -1 - 0.06, -6, 6, ti, [], wallsIn);
+    // the public half, as in the walkthrough videos: the front door in the west wall with the entrance wall running
+    // from it to the galley kitchen; the dining table ahead with the hallway opening at its far corner; the living
+    // room to the right of the entrance, its sofa wall stopping short (a passage under a lowered AC bulkhead) and a
+    // sliding door at its far end onto the balcony; a laundry room behind the sofa wall, off the balcony
+    wall('x', 2.34, -7.2, -1.06, ti, [{ a: -2.55, b: -1.8, y0: 0, y1: 2.05 }], wallsIn);   // sofa wall (laundry door from the balcony)
+    wall('z', -4.8, 0, 2.3, ti, [], wallsIn);   // laundry / dining
+    wall('z', -3.14, 2.4, 5.85, ti, [{ a: 2.9, b: 5.1, y0: 0, y1: 2.35 }], wallsIn);   // balcony sliding door
+    wall('z', -10.1, 5.25, 5.85, ti, [], wallsIn);   // the short pier between the entrance and the living room
+    seg('x', 2.34, -10.1, -7.2, 2.42, H, 0.62, wallsIn);   // the lowered bulkhead over the passage
     add(merge(wallsOut), M.stone);
     add(merge(wallsIn), M.paintWarm);
     // floor + ceiling + skirting
@@ -1566,7 +1577,7 @@ export class World {
     const panes = [];
     for (const [axis, fixed, list] of [['x', 6 - 0.15, front], ['x', -6 + 0.15, back], ['z', -12 + 0.15, left]]) {
       for (const o of list) {
-        if (o.door) continue;
+        if (o.door || o.open) continue;
         const w = o.b - o.a, h = o.y1 - o.y0, mid = (o.a + o.b) / 2;
         const p = new THREE.PlaneGeometry(w, h);
         if (axis === 'z') p.rotateY(Math.PI / 2);
@@ -1586,22 +1597,22 @@ export class World {
     }
     add(merge(panes), M.glass, { cast: false });
     // front door (hinged, animated)
-    const doorPivot = new THREE.Group(); doorPivot.position.set(-4.85, 0, 6 - 0.15); grp.add(doorPivot);
+    const doorPivot = new THREE.Group(); doorPivot.position.set(-12 + 0.15, 0, 4.05); doorPivot.rotation.y = -Math.PI / 2; grp.add(doorPivot);
     const door = this.mesh(at(boxM(1.0, 2.15, 0.06), 0.5, 1.075, 0), M.woodDark, { parent: doorPivot });
     // the real front door wears a long waterfall poster on its inside
     { const t = new THREE.TextureLoader().load('assets/living/waterfall.jpg'); t.colorSpace = THREE.SRGBColorSpace; const pm = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.3 }); (this.photoMats = this.photoMats || []).push(pm);
       const ps = this.mesh(new THREE.PlaneGeometry(0.62, 1.95), pm, { parent: doorPivot, cast: false }); ps.position.set(0.5, 1.1, -0.031); ps.rotation.y = Math.PI; ps.userData.noPhys = true; }
     this.mesh(at(new THREE.SphereGeometry(0.035, 10, 8), 0.88, 1.0, 0.07), M.steel, { parent: doorPivot });
     this.mesh(at(new THREE.SphereGeometry(0.035, 10, 8), 0.88, 1.0, -0.07), M.steel, { parent: doorPivot });
-    const doorCol = C(-4.85, 6 - 0.2, -3.85, 6 - 0.1);
+    const doorCol = C(-12 + 0.1, 4.05, -12 + 0.2, 5.05);
     const dstate = { open: false, a: 0 };
     door.userData.action = { label: () => dstate.open ? 'לסגור את הדלת' : 'לפתוח את הדלת', run: () => { dstate.open = !dstate.open; doorCol.on = !dstate.open; this.onSound?.('door'); } };
     this.interact.push(door);
-    this.updaters.push((dt) => { const tgt = dstate.open ? -1.75 : 0; dstate.a += (tgt - dstate.a) * Math.min(1, dt * 4); doorPivot.rotation.y = dstate.a; });
+    this.updaters.push((dt) => { const tgt = dstate.open ? -1.75 : 0; dstate.a += (tgt - dstate.a) * Math.min(1, dt * 4); doorPivot.rotation.y = -Math.PI / 2 + dstate.a; });
     // door number + doormat
     const num = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), new THREE.MeshStandardMaterial({ map: textTexture('3', { w: 128, h: 80, bg: '#c9c4b8', fg: '#2a2a2a', font: 'bold 60px Arial' }) }));
     num.position.set(0.5, 1.7, 0.035); doorPivot.add(num);
-    const mat = add(planeM(0.9, 0.55), new THREE.MeshStandardMaterial({ color: 0x5b4a3a, roughness: 1, normalMap: this.T.fabric.normalMap }), { cast: false }); mat.position.set(-4.35, 0.02, 6.4);
+    const mat = add(planeM(0.9, 0.55), new THREE.MeshStandardMaterial({ color: 0x5b4a3a, roughness: 1, normalMap: this.T.fabric.normalMap }), { cast: false }); mat.position.set(-12.4, 0.02, 4.55); mat.rotation.y = Math.PI / 2;
     // name sign by the lobby door
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3), new THREE.MeshStandardMaterial({ map: textTexture('רחוב הזית 12', { w: 512, h: 128, bg: '#f4f1e8', fg: '#1d3557', font: 'bold 64px Arial' }) }));
     sign.position.set(5.2 + 1.5, 2.0, 6.02); grp.add(sign);
@@ -1610,10 +1621,12 @@ export class World {
   }
 
   buildFurniture(grp, add) {
+    const add0 = add;
     const M = this.M;
     const ox = HOME.x, oz = HOME.z;
     const C = (x0, z0, x1, z1) => this.box(ox + x0, oz + z0, ox + x1, oz + z1);
     const act = (mesh, label, run) => { mesh.userData.action = { label, run }; this.interact.push(mesh); return mesh; };
+    const Cbase = C;
     const rb = (w, h, d, r = 0.04) => new RoundedBoxGeometry(w, h, d, 3, r);
     const self = this;
     const L = { do: (a) => self.life.do(a), get s() { return self.life.s; } };
@@ -1630,16 +1643,26 @@ export class World {
       const photoMat = (file, o = {}) => { const t = photo(file); const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.7, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.35, ...o }); this.photoMats.push(m); return m; };
       const sm = (c, r = 0.5, m = 0, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o });
       const cv = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
-      const deco = (geo, mat, x, y, z, ry = 0) => { const m = add(geo, mat, { cast: false }); m.position.set(x, y, z); m.rotation.y = ry; m.userData.noPhys = true; return m; };
+      // each cluster below was modelled in the old room's frame; xf() re-places a whole cluster (rotation about y +
+      // offset) into the real floor plan, applied to geometry, colliders, decals and groups alike
+      let XF = null; const _v = new THREE.Vector3(), C0 = Cbase;
+      const xf = (th, dx, dz, dy = 0) => { XF = { th, m: new THREE.Matrix4().makeTranslation(dx, dy, dz).multiply(new THREE.Matrix4().makeRotationY(th)) }; };
+      const xg = (g) => { if (XF) g.applyMatrix4(XF.m); return g; };
+      const add = (g, m, o) => add0(xg(g), m, o);
+      const C = (x0, z0, x1, z1) => { if (!XF) return C0(x0, z0, x1, z1); const a = _v.set(x0, 0, z0).applyMatrix4(XF.m).clone(), b = _v.set(x1, 0, z1).applyMatrix4(XF.m); return C0(Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z)); };
+      const pl = (o) => { if (XF) { o.position.applyMatrix4(XF.m); o.rotation.y += XF.th; } return o; };
+      const E = (dz, dy = 0) => xf(-Math.PI / 2, -6.0, dz, dy);   // entrance wall: the old north wall -> the west wall
+      const deco = (geo, mat, x, y, z, ry = 0) => { const m = add0(geo, mat, { cast: false }); m.position.set(x, y, z); m.rotation.y = ry; pl(m); m.userData.noPhys = true; return m; };
       const bucket = new Map();
-      const st = (g, mat) => { if (!bucket.has(mat)) bucket.set(mat, []); bucket.get(mat).push(g); return g; };
+      const st = (g, mat) => { if (!bucket.has(mat)) bucket.set(mat, []); bucket.get(mat).push(xg(g)); return g; };
       const W0 = -11.7, W1 = -1.12, S = 0.06, N = 5.7;   // inner faces: west, east, south (TV wall), north (sofa wall)
       const sofaF = sm(0xa39586, 0.95, 0, { normalMap: this.T.fabric.normalMap, normalScale: new THREE.Vector2(0.8, 0.8) });
       const white = sm(0xf3f2ee, 0.45), cream = sm(0xefe6cf, 0.5), oak = sm(0xc9964f, 0.45), black = sm(0x141516, 0.5), bronze = sm(0x4a3f33, 0.45, 0.35);
       const gold = sm(0xc9a54e, 0.35, 0.8), mint = sm(0x8ccaa6, 0.6);
 
       // ---- sliding balcony door (west wall, z 0.8..3.7): dark three-panel frame, shutter box, curtain on a rod ----
-      const DZ0 = 0.8, DZ1 = 3.7, DH = 2.35;
+      xf(Math.PI, -14.9, 5.76);   // -> the east end wall (x -3.2), door z 5.1..2.9
+      const DZ0 = 0.66, DZ1 = 2.86, DH = 2.35;
       for (const z of [DZ0 + (DZ1 - DZ0) / 3, DZ0 + 2 * (DZ1 - DZ0) / 3]) st(at(boxM(0.06, DH - 0.1, 0.06), W0 - 0.05, DH / 2, z), bronze);
       st(at(boxM(0.08, 0.07, DZ1 - DZ0), W0 - 0.04, DH - 0.03, (DZ0 + DZ1) / 2), bronze); st(at(boxM(0.08, 0.05, DZ1 - DZ0), W0 - 0.04, 0.06, (DZ0 + DZ1) / 2), bronze);
       for (const z of [DZ0 + 0.03, DZ1 - 0.03]) st(at(boxM(0.08, DH, 0.06), W0 - 0.04, DH / 2, z), bronze);
@@ -1652,8 +1675,10 @@ export class World {
       deco(pleat(0.55, 2.42), curtain, W0 + 0.16, 1.25, DZ0 + 0.05, Math.PI / 2);   // bunched on the aquarium side
 
       // ---- west wall by the corner: the lake picture; the computer desk in front of the left door panel ----
+      xf(Math.PI, -14.9, 7.43);
       deco(new THREE.PlaneGeometry(0.42, 0.62), photoMat('lake.jpg'), W0 + 0.012, 1.55, 4.75, Math.PI / 2);
       st(at(boxM(0.01, 0.64, 0.44), W0 + 0.005, 1.55, 4.75), black);
+      xf(Math.PI, -14.9, 6.25);
       { const X = W0 + 0.08, Z0 = 2.75, Z1 = 3.65, Y = 0.74, D = 0.55;
         st(at(boxM(D, 0.03, Z1 - Z0), X + D / 2, Y, (Z0 + Z1) / 2), white);
         for (const x of [X + 0.03, X + D - 0.03]) for (const z of [Z0 + 0.03, Z1 - 0.03]) st(at(boxM(0.035, Y, 0.035), x, Y / 2, z), white);
@@ -1672,6 +1697,7 @@ export class World {
       }
 
       // ---- aquarium in the corner by the curtain: black cabinet, glass tank, gravel, purple plants ----
+      xf(Math.PI, -14.9, 5.76);
       { const AX0 = W0 + 0.04, AX1 = W0 + 0.72, AZ0 = S + 0.04, AZ1 = S + 0.44, CB = 0.72, TH = 0.45, ax = (AX0 + AX1) / 2, az = (AZ0 + AZ1) / 2;
         st(at(boxM(AX1 - AX0, CB, AZ1 - AZ0), ax, CB / 2, az), black);
         for (const s of [-1, 1]) st(at(boxM(0.01, 0.12, 0.012), ax + s * 0.03, CB * 0.6, AZ1 + 0.008), M.steel);
@@ -1685,6 +1711,7 @@ export class World {
       }
 
       // ---- TV wall: credenza (white body, oak top, AV boxes in the open shelves), big dark TV above ----
+      xf(Math.PI, -15.2, 5.76);   // TV on the front wall, across from the sofa
       const CX0 = -10.85, CX1 = -8.95, CZ1 = S + 0.46, CY = 0.5, cx = (CX0 + CX1) / 2;
       st(at(boxM(CX1 - CX0, CY - 0.04, 0.44), cx, (CY - 0.04) / 2, S + 0.23), white);
       st(at(boxM(CX1 - CX0 + 0.04, 0.04, 0.47), cx, CY - 0.02, S + 0.235), oak);
@@ -1722,10 +1749,11 @@ export class World {
       }
 
       // ---- north wall: three gold circles with branches over the recliner sofa ----
+      xf(Math.PI, -15.2, 8.1);   // sofa wall (z 2.4)
       for (const [f, r, x, y] of [['circle_small.png', 0.17, -10.9, 1.56], ['circle_mid.png', 0.22, -10.3, 1.74], ['circle_big.png', 0.3, -9.6, 1.6]])
         deco(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshStandardMaterial({ map: photo(f), color: 0xffffff, metalness: 0.5, roughness: 0.35, transparent: true, alphaTest: 0.3, emissive: 0xb08a30, emissiveIntensity: 0.45 }), x, y, N - 0.006, Math.PI);
       // recliner sofa (three seats, padded arms, tall split backs)
-      const sofa = new THREE.Group(); sofa.position.set(-9.9, 0, N - 0.48); grp.add(sofa);
+      const sofa = new THREE.Group(); sofa.position.set(-9.9, 0, N - 0.48); pl(sofa); grp.add(sofa);
       { const so = (g, m = sofaF) => this.mesh(g, m, { parent: sofa }); const SW = 2.3;
         so(at(rb(SW, 0.3, 0.9, 0.06), 0, 0.2, 0.0));
         for (const x of [-0.65, 0, 0.65]) { so(at(rb(0.64, 0.17, 0.62, 0.07), x, 0.42, -0.1)); so(at(rb(0.62, 0.42, 0.2, 0.09), x, 0.72, 0.3)); so(at(rb(0.62, 0.22, 0.18, 0.08), x, 1.0, 0.32)); }
@@ -1736,7 +1764,8 @@ export class World {
         C(-9.9 - SW / 2, N - 0.95, -9.9 + SW / 2, N);
       }
       // the separate recliner, its back to the dining table, facing the balcony door
-      const arm = new THREE.Group(); arm.position.set(-7.95, 0, 3.7); arm.rotation.y = Math.PI / 2 - 0.15; grp.add(arm);
+      xf(Math.PI, -16.65, 7.3);   // by the passage, its back to the dining table
+      const arm = new THREE.Group(); arm.position.set(-7.95, 0, 3.7); arm.rotation.y = Math.PI / 2 - 0.15; pl(arm); grp.add(arm);
       { const am = (g, m = sofaF) => this.mesh(g, m, { parent: arm });
         am(at(rb(0.95, 0.3, 0.9, 0.06), 0, 0.2, 0)); am(at(rb(0.56, 0.17, 0.62, 0.07), 0, 0.42, -0.1)); am(at(rb(0.56, 0.45, 0.2, 0.09), 0, 0.73, 0.3)); am(at(rb(0.58, 0.22, 0.18, 0.08), 0, 1.02, 0.32));
         for (const s of [-1, 1]) am(at(rb(0.2, 0.42, 0.92, 0.09), s * 0.375, 0.48, 0)); am(at(rb(0.95, 0.55, 0.16, 0.06), 0, 0.5, 0.37));
@@ -1744,10 +1773,12 @@ export class World {
         C(-8.43, 3.22, -7.47, 4.18);
       }
       // light-oak coffee table
+      xf(Math.PI, -15.2, 8.05);
       st(at(rb(1.1, 0.04, 0.6, 0.01), -9.9, 0.4, 3.85), oak); st(at(boxM(1.0, 0.02, 0.5), -9.9, 0.12, 3.85), oak);
       for (const [x, z] of [[-10.4, 3.6], [-9.4, 3.6], [-10.4, 4.1], [-9.4, 4.1]]) st(at(boxM(0.04, 0.38, 0.04), x, 0.19, z), oak);
       C(-10.45, 3.55, -9.35, 4.15);
       // arc floor lamp from behind the sofa's end over the coffee table
+      xf(Math.PI, -15.2, 8.1);
       { const bx = -8.6, bz = 5.45; st(at(cylM(0.16, 0.16, 0.04, 20), bx, 0.02, bz), sm(0xd8d5cf, 0.3, 0.4));
         const pts = []; for (let k = 0; k <= 12; k++) { const t = k / 12; pts.push(new THREE.Vector3(bx + (-9.35 - bx) * t, 0.04 + Math.sin(t * Math.PI * 0.62) * 2.05, bz + (4.2 - bz) * t)); }
         st(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.012, 6), M.steel);
@@ -1756,34 +1787,44 @@ export class World {
         this.nightMats.push({ mat: lampM, base: 1.5 });
       }
       // ceiling: four LED rings, small black speakers in the corners, an AC grille over the kitchen passage
+      xf(Math.PI, -15.3, 7.0);
       this.ceilLampMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1dd, emissiveIntensity: 0, roughness: 0.4 });
       { const rx = -9.7, rz = 2.9; st(at(cylM(0.006, 0.006, 0.22, 6), rx, 2.64, rz), black); st(at(boxM(0.5, 0.02, 0.04), rx, 2.53, rz), white);
         const rings = []; for (const [dx, dz] of [[-0.19, -0.1], [0.19, -0.1], [-0.05, 0.16], [0.24, 0.17]]) rings.push(at(new THREE.TorusGeometry(0.14, 0.03, 8, 32), rx + dx, 2.5, rz + dz, 0, Math.PI / 2));
         add(merge(rings), this.ceilLampMat, { cast: false }).userData.noPhys = true; }
-      st(merge([[-11.62, 2.5, 5.62], [-8.4, 2.55, 5.63], [-11.62, 2.5, 0.16]].map(([x, y, z]) => at(new THREE.SphereGeometry(0.065, 12, 10), x, y, z))), black);
-      { const gr = [at(boxM(0.5, 0.18, 0.02), -7.7, 2.48, S + 0.01)]; for (let k = 0; k < 7; k++) gr.push(at(boxM(0.46, 0.012, 0.025), -7.7, 2.41 + k * 0.022, S + 0.02)); st(merge(gr), M.whiteGloss); }
+      XF = null;
+      st(merge([[-3.28, 2.5, 5.62], [-7.0, 2.55, 5.63], [-3.28, 2.5, 2.5]].map(([x, y, z]) => at(new THREE.SphereGeometry(0.065, 12, 10), x, y, z))), black);
+      { const gr = [at(boxM(0.5, 0.18, 0.02), -8.65, 2.58, 2.66)]; for (let k = 0; k < 7; k++) gr.push(at(boxM(0.46, 0.012, 0.025), -8.65, 2.51 + k * 0.022, 2.67)); st(merge(gr), M.whiteGloss); }
 
       // ---- entrance (front door at x -4.85..-3.85 on the north wall). West of it: switches, the yellow intercom,
       // the key shelf with little houses, the cuckoo clock, a sketch, a chore board, two mint crates over a cream
       // console table with a storage ottoman, bags and an exercise bike. East of it: a white shoe cabinet with coats. ----
+      E(8.97);
       st(at(boxM(0.12, 0.2, 0.05), -5.22, 1.35, N - 0.025), sm(0xe6c84a, 0.45)); st(at(boxM(0.07, 0.06, 0.006), -5.22, 1.4, N - 0.052), sm(0x30332f, 0.3));
       st(at(boxM(0.028, 0.1, 0.03), -5.26, 1.24, N - 0.065), sm(0xe6c84a, 0.45));
+      E(9.1);
       st(at(boxM(0.4, 0.05, 0.1), -5.75, 1.58, N - 0.05), sm(0xb8863d, 0.6));
       [[0x5a7fd0, -5.88], [0x9a9ad8, -5.76], [0xf0b0a8, -5.62]].forEach(([c, x]) => { st(at(boxM(0.08, 0.1, 0.03), x, 1.66, N - 0.04), sm(c, 0.6)); st(at(new THREE.ConeGeometry(0.065, 0.06, 4), x, 1.74, N - 0.04, Math.PI / 4), sm(c, 0.6)); });
       for (const x of [-5.87, -5.65]) { st(at(cylM(0.004, 0.004, 0.04, 5), x, 1.53, N - 0.06, 0, Math.PI / 2), M.steel); st(at(boxM(0.025, 0.06, 0.006), x, 1.49, N - 0.075), black); }
+      E(9.15);
       st(at(boxM(0.24, 0.24, 0.12), -6.3, 1.9, N - 0.06), sm(0x6a4325, 0.8)); st(at(new THREE.ConeGeometry(0.2, 0.12, 4), -6.3, 2.08, N - 0.06, Math.PI / 4), sm(0x4a2d18, 0.8));
       st(at(cylM(0.06, 0.06, 0.01, 16), -6.3, 1.9, N - 0.125, 0, Math.PI / 2), sm(0xefe2c0, 0.5)); for (const x of [-6.35, -6.25]) { st(at(cylM(0.003, 0.003, 0.4, 4), x, 1.6, N - 0.04), sm(0xb08d3a, 0.4, 0.6)); st(at(cylM(0.018, 0.018, 0.09, 8), x, 1.38, N - 0.04), sm(0x6a4325, 0.6)); }
       const sketch = cv(256, 200, (g, w, h) => { g.fillStyle = '#f7f6f2'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(40,40,40,0.55)'; g.lineWidth = 2; for (let k = 0; k < 14; k++) { g.beginPath(); const x = 60 + R3() * 140, y = 40 + R3() * 120; g.moveTo(x, y); g.bezierCurveTo(x + 30 * (R3() - 0.5), y - 40 * R3(), x + 60 * (R3() - 0.5), y + 40 * R3(), x + 40 * (R3() - 0.5), y + 20 * (R3() - 0.5)); g.stroke(); } });
+      E(10.15, 0.44);
       st(at(boxM(0.38, 0.3, 0.02), -6.8, 1.66, N - 0.01), black); deco(new THREE.PlaneGeometry(0.34, 0.26), new THREE.MeshStandardMaterial({ map: sketch, roughness: 0.8 }), -6.8, 1.66, N - 0.021, Math.PI);
       const chores = cv(160, 230, (g, w, h) => { g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, w, h); g.fillStyle = '#9aa0a6'; for (let k = 0; k < 9; k++) { g.fillRect(20, 26 + k * 22, 70 + R3() * 50, 4); g.fillRect(126, 22 + k * 22, 12, 12); } });
+      E(9.82);
       st(at(boxM(0.3, 0.42, 0.02), -7.2, 1.62, N - 0.01), sm(0xf2f2ee, 0.5)); deco(new THREE.PlaneGeometry(0.26, 0.38), new THREE.MeshStandardMaterial({ map: chores, roughness: 0.8 }), -7.2, 1.62, N - 0.021, Math.PI);
-      for (const [x, y] of [[-7.65, 1.82], [-8.2, 1.95]]) {
+      E(11.1);
+      for (const [x, y] of [[-7.6, 1.2], [-8.12, 1.2]]) {
         st(merge([at(boxM(0.46, 0.3, 0.015), x, y, N - 0.008), at(boxM(0.46, 0.015, 0.24), x, y - 0.142, N - 0.12), at(boxM(0.46, 0.015, 0.24), x, y + 0.142, N - 0.12), at(boxM(0.015, 0.3, 0.24), x - 0.222, y, N - 0.12), at(boxM(0.015, 0.3, 0.24), x + 0.222, y, N - 0.12)]), mint);
         for (let k = 0; k < 5; k++) st(at(new THREE.SphereGeometry(0.035 + R3() * 0.025, 8, 6), x - 0.16 + k * 0.08, y - 0.1, N - 0.12), sm([0xe8452c, 0x3fae49, 0xf3d23a, 0x9a6fd0, 0x2fb3c9][k], 0.5));
       }
       const bagTex = cv(128, 128, (g, w, h) => { g.fillStyle = '#1f4f7a'; g.fillRect(0, 0, w, h); for (let k = 0; k < 18; k++) { g.fillStyle = ['#e8d23a', '#e8457a', '#3fc0d0', '#f4f4f0'][k % 4]; g.beginPath(); g.ellipse(R3() * w, R3() * h, 8 + R3() * 10, 4 + R3() * 6, R3() * 3, 0, 7); g.fill(); } });
+      E(9.4);
       this.prop(add(at(rb(0.36, 0.42, 0.12, 0.04), -5.6, 0.22, N - 0.1, 0.05), new THREE.MeshStandardMaterial({ map: bagTex, roughness: 0.9 })), 'תיק', 0.8, { mat: 'soft' });
       this.prop(add(at(rb(0.28, 0.36, 0.1, 0.04), -5.95, 0.19, N - 0.09, -0.1), sm(0x2fb3c9, 0.9)), 'תיק', 0.6, { mat: 'soft' });
+      xf(0, -2.95, -0.05);   // the exercise bike by the pier, in the living room
       { const bx = -6.75, bz = N - 0.45; const bk = [];
         bk.push(at(boxM(0.5, 0.05, 0.08), bx, 0.03, bz - 0.3), at(boxM(0.5, 0.05, 0.08), bx, 0.03, bz + 0.3), at(boxM(0.06, 0.05, 0.62), bx, 0.04, bz));
         bk.push(at(boxM(0.07, 0.95, 0.07), bx, 0.5, bz - 0.1, 0, 0.25), at(boxM(0.05, 0.6, 0.05), bx, 0.45, bz + 0.18, 0, -0.2));
@@ -1795,6 +1836,7 @@ export class World {
         C(bx - 0.26, bz - 0.36, bx + 0.26, bz + 0.36);
       }
       // cream console table with an oak top and curved legs, a grey polka-dot ottoman under it, a broom beside it
+      E(11.1);
       { const X0 = -8.35, X1 = -7.45, Z0 = N - 0.4, TY = 0.8, xm = (X0 + X1) / 2;
         st(at(boxM(X1 - X0 + 0.03, 0.03, N - Z0 + 0.02), xm, TY - 0.015, (Z0 + N) / 2), oak); st(at(boxM(X1 - X0, 0.12, N - Z0), xm, TY - 0.09, (Z0 + N) / 2), cream);
         for (const x of [X0 + 0.04, X1 - 0.04]) for (const z of [Z0 + 0.04, N - 0.04]) st(at(boxM(0.04, TY - 0.15, 0.04), x, (TY - 0.15) / 2, z, 0, z < N - 0.1 ? 0.06 : 0), cream);
@@ -1807,12 +1849,14 @@ export class World {
         C(X0, Z0, X1, N);
       }
       // white three-drawer shoe cabinet east of the door, coats on hooks above it; a pendant with yellow glass shades
+      E(8.88);   // shoe cabinet in the corner by the door
       { const X0 = -3.78, X1 = -3.18, Z0 = N - 0.3, xm = (X0 + X1) / 2;
         st(at(boxM(X1 - X0, 0.95, N - Z0), xm, 0.475, (Z0 + N) / 2), white);
         for (let k = 0; k < 3; k++) { st(at(boxM(X1 - X0 - 0.04, 0.28, 0.01), xm, 0.17 + k * 0.3, Z0 - 0.004), sm(0xf7f7f4, 0.4)); st(at(boxM(0.14, 0.015, 0.02), xm, 0.28 + k * 0.3, Z0 - 0.015), M.steel); }
         st(at(boxM(0.5, 0.04, 0.02), xm, 1.62, N - 0.01), sm(0x3a2a1c, 0.6)); for (let k = 0; k < 4; k++) st(at(cylM(0.008, 0.008, 0.06, 6), X0 + 0.1 + k * 0.13, 1.6, N - 0.04, 0, Math.PI / 2), M.steel);
         st(merge([at(rb(0.34, 0.6, 0.14, 0.05), xm - 0.06, 1.28, N - 0.09, 0.1), at(rb(0.3, 0.5, 0.12, 0.05), xm + 0.12, 1.33, N - 0.08, -0.15)]), sm(0x17181a, 0.95));
         C(X0, Z0, X1, N); }
+      E(8.9);
       { const px = -4.35, pz = N - 0.9; st(at(cylM(0.006, 0.006, 0.3, 4), px, 2.6, pz), black); st(at(cylM(0.12, 0.12, 0.02, 14), px, 2.74, pz), white);
         const amber = new THREE.MeshStandardMaterial({ color: 0xf2d27a, emissive: 0xffc860, emissiveIntensity: 0.25, roughness: 0.2, transparent: true, opacity: 0.85 });
         add(merge([[-0.12, 0], [0.1, 0.07], [0.0, -0.12]].map(([dx, dz]) => at(new THREE.CylinderGeometry(0.07, 0.08, 0.13, 16, 1, true), px + dx, 2.4 - Math.abs(dx) * 0.4, pz + dz))), amber, { cast: false }).userData.noPhys = true;
@@ -1821,6 +1865,7 @@ export class World {
       // ---- the long dining table (eight seats) in front of the door, the black-and-white poster on the wall behind it ----
       const cloth = cv(256, 256, (g, w, h) => { g.fillStyle = '#f2f0ea'; g.fillRect(0, 0, w, h); for (let k = 0; k < 90; k++) { const x = R3() * w, y = R3() * h; g.fillStyle = k % 3 ? '#4a5a7a' : '#8a96b0'; for (let j = 0; j < 3; j++) { g.beginPath(); g.ellipse(x + j * 5, y + (j % 2) * 4, 4, 2, j, 0, 7); g.fill(); } } });
       cloth.wrapS = cloth.wrapT = THREE.RepeatWrapping; cloth.repeat.set(2, 3);
+      xf(Math.PI / 2, -8.85, -4.95);   // the table runs along the poster wall
       const TX = -6.2, TZ = 1.95, TW = 0.95, TD = 2.4;
       st(at(boxM(TW, 0.03, TD), TX, 0.74, TZ), oak);
       for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) st(at(boxM(0.06, 0.73, 0.06), TX + x * (TW / 2 - 0.07), 0.365, TZ + z * (TD / 2 - 0.07)), black);
@@ -1832,7 +1877,7 @@ export class World {
       for (const z of [TZ - 0.8, TZ, TZ + 0.8]) { seats.push([TX - 0.68, z, Math.PI / 2], [TX + 0.68, z, -Math.PI / 2]); }
       seats.push([TX, TZ + TD / 2 + 0.38, Math.PI]);
       for (const [x, z, r] of seats) {
-        const ch = new THREE.Group(); ch.position.set(x, 0, z); ch.rotation.y = r; grp.add(ch);
+        const ch = new THREE.Group(); ch.position.set(x, 0, z); ch.rotation.y = r; pl(ch); grp.add(ch);
         const cm = (g2) => this.mesh(g2, cream, { parent: ch });
         cm(at(rb(0.42, 0.04, 0.42, 0.01), 0, 0.46, 0));
         for (const [a, b] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) cm(at(boxM(0.035, 0.46, 0.035), a, 0.23, b));
@@ -1841,71 +1886,82 @@ export class World {
         cm(at(boxM(0.025, 0.5, 0.02), 0, 0.73, -0.19, 0, 0, 0.66)); cm(at(boxM(0.025, 0.5, 0.02), 0, 0.73, -0.19, 0, 0, -0.66));
         this.prop(ch, 'כיסא', 4.5, { mat: 'wood', use: { label: 'לשבת', run: (p) => this.onSit?.({ prop: p }) } });
       }
-      deco(new THREE.PlaneGeometry(1.2, 0.7), photoMat('poster_bw.jpg', { roughness: 0.4 }), -6.35, 1.62, S + 0.018);
-      st(at(boxM(1.22, 0.72, 0.015), -6.35, 1.62, S + 0.008), black);
+      XF = null;
+      deco(new THREE.PlaneGeometry(1.2, 0.7), photoMat('poster_bw.jpg', { roughness: 0.4 }), -6.9, 1.62, S + 0.018);
+      st(at(boxM(1.22, 0.72, 0.015), -6.9, 1.62, S + 0.008), black);
       for (const [m, list] of bucket) add(merge(list), m);
     }
     this.looseThings(grp, add);
-    // --- kitchen (north-east, open to the dining table): white flat-front cabinets with long bar handles, grey
-    // stone tops, white brick tiles. Tall columns (fridge, oven, pantry) on the south wall, the long run with the
-    // sink on the east wall, the hob under the window on the north wall. ---
+    // --- galley kitchen beside the entrance (x -11.7..-8.45, z 0.06..2.4), open to the dining table on the east:
+    // tall columns (fridge, oven, pantry) along its south side, backs to the entrance; the sink under the window on
+    // the west wall; the long run on the north wall with the hob, air fryer and cereal dispensers under green spice
+    // shelves; a tall pantry and a white pillar where it meets the dining area ---
     {
       const sm = (c, r = 0.5, m = 0, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o });
-      const cab = sm(0xf1f0ec, 0.35), top = sm(0x5f5d5a, 0.3), bar = sm(0xb9bcc0, 0.3, 0.85), tile = sm(0xf3f1ea, 0.25), blk = sm(0x151617, 0.4);
+      const cab = sm(0xf1f0ec, 0.35), top = sm(0x5f5d5a, 0.3), bar = sm(0xb9bcc0, 0.3, 0.85), blk = sm(0x151617, 0.4);
       const parts = new Map(); const st = (g, m) => { if (!parts.has(m)) parts.set(m, []); parts.get(m).push(g); };
-      const KX0 = -3.36, KX1 = -1.12, KZ0 = 0.06, KZ1 = 5.7, D = 0.62, CT = 0.9;
-      // east run (z 0.68..5.08) and north run under the window (x -3.0..-1.74)
-      const ER0 = KZ0 + D, ER1 = KZ1 - D, NX0 = -3.0;
-      st(at(boxM(D, CT - 0.04, ER1 - ER0), KX1 - D / 2, (CT - 0.04) / 2, (ER0 + ER1) / 2), cab);
-      st(at(boxM(KX1 - D - NX0, CT - 0.04, D), (NX0 + KX1 - D) / 2, (CT - 0.04) / 2, KZ1 - D / 2), cab);
-      st(at(boxM(D, CT - 0.04, D), KX1 - D / 2, (CT - 0.04) / 2, KZ1 - D / 2), cab);
-      st(at(boxM(D + 0.02, 0.04, KZ1 - ER0), KX1 - D / 2 - 0.01, CT - 0.02, (ER0 + KZ1) / 2), top);
-      st(at(boxM(KX1 - D - NX0, 0.04, D + 0.02), (NX0 + KX1 - D) / 2, CT - 0.02, KZ1 - D / 2 - 0.01), top);
-      for (let z = ER0 + 0.3; z < ER1; z += 0.6) { st(at(boxM(0.02, 0.015, 0.36), KX1 - D - 0.012, CT - 0.12, z), bar); st(at(boxM(0.004, CT - 0.1, 0.01), KX1 - D - 0.003, (CT - 0.1) / 2 + 0.06, z + 0.3), sm(0x8a8984, 0.8)); }
-      for (let x = NX0 + 0.3; x < KX1 - D; x += 0.6) st(at(boxM(0.36, 0.015, 0.02), x, CT - 0.12, KZ1 - D - 0.012), bar);
-      st(at(boxM(KX1 - D - NX0, 0.08, 0.02), (NX0 + KX1 - D) / 2, 0.04, KZ1 - D + 0.05), sm(0xd8d6d0, 0.5)); st(at(boxM(0.02, 0.08, ER1 - ER0), KX1 - D + 0.05, 0.04, (ER0 + ER1) / 2), sm(0xd8d6d0, 0.5));
-      // brick tiles behind the counters, wall cabinets over the east run
+      const KX0 = -11.7, KZ0 = 0.06, KZ1 = 2.4, D = 0.62, CT = 0.9;
+      const WZ1 = KZ1 - D - 0.02, NX1 = -9.35;   // west run z KZ0..WZ1, north run x KX0+D..NX1
+      st(at(boxM(D, CT - 0.04, WZ1 - KZ0), KX0 + D / 2, (CT - 0.04) / 2, (KZ0 + WZ1) / 2), cab);
+      st(at(boxM(NX1 - KX0 - D, CT - 0.04, D), (KX0 + D + NX1) / 2, (CT - 0.04) / 2, KZ0 + D / 2), cab);
+      st(at(boxM(D + 0.02, 0.04, WZ1 - KZ0), KX0 + D / 2 + 0.01, CT - 0.02, (KZ0 + WZ1) / 2), top);
+      st(at(boxM(NX1 - KX0 - D, 0.04, D + 0.02), (KX0 + D + NX1) / 2, CT - 0.02, KZ0 + D / 2 + 0.01), top);
+      for (let z = KZ0 + D + 0.3; z < WZ1; z += 0.6) { st(at(boxM(0.02, 0.015, 0.36), KX0 + D + 0.012, CT - 0.12, z), bar); st(at(boxM(0.004, CT - 0.1, 0.01), KX0 + D + 0.003, (CT - 0.1) / 2 + 0.06, z + 0.3), sm(0x8a8984, 0.8)); }
+      for (let x = KX0 + D + 0.3; x < NX1; x += 0.6) { st(at(boxM(0.36, 0.015, 0.02), x, CT - 0.12, KZ0 + D + 0.012), bar); st(at(boxM(0.01, CT - 0.1, 0.004), x + 0.3, (CT - 0.1) / 2 + 0.06, KZ0 + D + 0.003), sm(0x8a8984, 0.8)); }
+      st(at(boxM(NX1 - KX0 - D, 0.08, 0.02), (KX0 + D + NX1) / 2, 0.04, KZ0 + D - 0.05), sm(0xd8d6d0, 0.5)); st(at(boxM(0.02, 0.08, WZ1 - KZ0 - D), KX0 + D - 0.05, 0.04, (KZ0 + D + WZ1) / 2), sm(0xd8d6d0, 0.5));
+      // white brick tiles: a full band behind the north run, a low band under the window on the west wall
       const brick = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#c9c6bf'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#f5f3ee'; for (let r = 0; r < 4; r++) for (let k = -1; k < 3; k++) g.fillRect(k * 128 + (r % 2) * 64 + 2, r * 32 + 2, 124, 28); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
       const tileM = new THREE.MeshStandardMaterial({ map: brick, roughness: 0.2 });
-      { const g = new THREE.PlaneGeometry(ER1 - ER0 + D, 0.62); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (ER1 - ER0 + D) / 0.5, uv.getY(i) * 0.62 / 0.25); g.rotateY(-Math.PI / 2); g.translate(KX1 - 0.004, CT + 0.31, (ER0 + KZ1) / 2); add(g, tileM, { cast: false }).userData.noPhys = true; }
-      { const g = new THREE.PlaneGeometry(KX1 - NX0, 0.62); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (KX1 - NX0) / 0.5, uv.getY(i) * 0.62 / 0.25); g.rotateY(Math.PI); g.translate((NX0 + KX1) / 2, CT + 0.31, KZ1 - 0.004); add(g, tileM, { cast: false }).userData.noPhys = true; }
-      st(at(boxM(0.35, 0.72, ER1 - ER0 - 0.4), KX1 - 0.175, 1.9, (ER0 + ER1 - 0.4) / 2), cab);
-      for (let z = ER0 + 0.3; z < ER1 - 0.4; z += 0.6) { st(at(boxM(0.02, 0.015, 0.34), KX1 - 0.36, 1.6, z), bar); st(at(boxM(0.006, 0.7, 0.01), KX1 - 0.352, 1.9, z + 0.3), sm(0x8a8984, 0.8)); }
-      C(KX1 - D, ER0, KX1, KZ1); C(NX0, KZ1 - D, KX1, KZ1);
-      // sink + pull-out tap
-      this.sinkPos = { x: HOME.x - 1.45, z: HOME.z + 2.7 };
-      st(at(boxM(0.44, 0.012, 0.6), KX1 - 0.32, CT + 0.004, 2.7), sm(0x6b6965, 0.4));
-      st(merge([at(cylM(0.018, 0.022, 0.32, 10), KX1 - 0.1, CT + 0.16, 2.95), at(new THREE.TorusGeometry(0.1, 0.014, 6, 14, Math.PI), KX1 - 0.2, CT + 0.32, 2.95, Math.PI / 2, 0, 0)]), M.chrome);
-      act(this.mesh(at(boxM(0.44, 0.03, 0.6), KX1 - 0.32, CT - 0.01, 2.7), sm(0x4a4845, 0.4), { parent: grp }), () => 'לשתות מים', () => L.do('drink'));
-      // hob under the window, a pot and a pan on it
-      st(at(boxM(0.6, 0.01, 0.52), -2.1, CT + 0.005, KZ1 - 0.33), blk);
-      act(this.mesh(at(boxM(0.6, 0.6, 0.02), -2.1, 0.45, KZ1 - D - 0.012), cab, { parent: grp }), () => 'לבשל ארוחה', () => L.do('cook'));
+      const tiles = (w, h) => { const g = new THREE.PlaneGeometry(w, h); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 0.5, uv.getY(i) * h / 0.25); return g; };
+      { const g = tiles(NX1 - KX0, 0.62); g.translate((KX0 + NX1) / 2, CT + 0.31, KZ0 + 0.004); add(g, tileM, { cast: false }).userData.noPhys = true; }
+      { const g = tiles(WZ1 - KZ0, 0.14); g.rotateY(Math.PI / 2); g.translate(KX0 + 0.004, CT + 0.07, (KZ0 + WZ1) / 2); add(g, tileM, { cast: false }).userData.noPhys = true; }
+      // wall cabinets over the hob end of the north run
+      st(at(boxM(1.0, 0.72, 0.35), -10.58, 1.9, KZ0 + 0.175), cab);
+      for (const x of [-10.83, -10.33]) st(at(boxM(0.34, 0.015, 0.02), x, 1.6, KZ0 + 0.36), bar);
+      C(KX0, KZ0, KX0 + D, WZ1); C(KX0 + D, KZ0, NX1, KZ0 + D);
+      // sink + pull-out tap under the window
+      const SZ = 1.2;
+      this.sinkPos = { x: HOME.x + KX0 + 0.32, z: HOME.z + SZ };
+      st(at(boxM(0.44, 0.012, 0.6), KX0 + 0.32, CT + 0.004, SZ), sm(0x6b6965, 0.4));
+      st(merge([at(cylM(0.018, 0.022, 0.32, 10), KX0 + 0.1, CT + 0.16, SZ + 0.25), at(new THREE.TorusGeometry(0.1, 0.014, 6, 14, Math.PI), KX0 + 0.2, CT + 0.32, SZ + 0.25, Math.PI / 2, 0, 0)]), M.chrome);
+      act(this.mesh(at(boxM(0.44, 0.03, 0.6), KX0 + 0.32, CT - 0.01, SZ), sm(0x4a4845, 0.4), { parent: grp }), () => 'לשתות מים', () => L.do('drink'));
+      // hob, a pot and a pan on it
+      const HX = -10.75;
+      st(at(boxM(0.6, 0.01, 0.52), HX, CT + 0.005, KZ0 + 0.33), blk);
+      act(this.mesh(at(boxM(0.6, 0.6, 0.02), HX, 0.45, KZ0 + D + 0.012), cab, { parent: grp }), () => 'לבשל ארוחה', () => L.do('cook'));
       { const pot = new THREE.Group(); grp.add(pot);
-        this.mesh(at(cylM(0.11, 0.1, 0.14, 20), -1.95, CT + 0.08, KZ1 - 0.42), M.steel, { parent: pot }); this.mesh(at(cylM(0.115, 0.115, 0.015, 20), -1.95, CT + 0.16, KZ1 - 0.42), M.steel, { parent: pot });
+        this.mesh(at(cylM(0.11, 0.1, 0.14, 20), HX + 0.15, CT + 0.08, KZ0 + 0.42), M.steel, { parent: pot }); this.mesh(at(cylM(0.115, 0.115, 0.015, 20), HX + 0.15, CT + 0.16, KZ0 + 0.42), M.steel, { parent: pot });
         this.prop(pot, 'סיר', 1.4, { mat: 'metal' });
         const pan = new THREE.Group(); grp.add(pan);
-        this.mesh(at(cylM(0.13, 0.11, 0.04, 20), -2.25, CT + 0.03, KZ1 - 0.3), blk, { parent: pan }); this.mesh(at(boxM(0.03, 0.02, 0.2), -2.3, CT + 0.04, KZ1 - 0.5, 0.2), blk, { parent: pan });
+        this.mesh(at(cylM(0.13, 0.11, 0.04, 20), HX - 0.15, CT + 0.03, KZ0 + 0.3), blk, { parent: pan }); this.mesh(at(boxM(0.03, 0.02, 0.2), HX - 0.18, CT + 0.04, KZ0 + 0.5, 0.2), blk, { parent: pan });
         this.prop(pan, 'מחבת', 1.1, { mat: 'metal' }); }
-      // on the counters: two cereal dispensers by the corner, an air fryer, a coffee machine, a kettle, a dish rack, paper towels, a bright cup
-      for (const z of [KZ1 - 0.9, KZ1 - 1.15]) { st(at(boxM(0.16, 0.1, 0.16), KX1 - 0.2, CT + 0.05, z), blk); add(at(cylM(0.07, 0.07, 0.28, 16), KX1 - 0.2, CT + 0.25, z), sm(0xf2f2f2, 0.05, 0, { transparent: true, opacity: 0.45 }), { cast: false }); st(at(cylM(0.065, 0.065, 0.16, 12), KX1 - 0.2, CT + 0.19, z), sm(0xd8a64a, 0.9)); st(at(cylM(0.075, 0.075, 0.03, 16), KX1 - 0.2, CT + 0.4, z), blk); }
-      st(at(rb(0.3, 0.3, 0.34, 0.04), KX1 - 0.25, CT + 0.15, 1.2), sm(0x2a2b2d, 0.4, 0.3)); st(at(boxM(0.02, 0.1, 0.18), KX1 - 0.41, CT + 0.17, 1.2), sm(0x8a8d90, 0.3, 0.7));
-      st(at(rb(0.26, 0.36, 0.38, 0.03), KX1 - 0.25, CT + 0.18, 1.75), sm(0xe9e9e6, 0.35)); st(at(boxM(0.02, 0.12, 0.16), KX1 - 0.39, CT + 0.24, 1.75), sm(0x9a9da0, 0.3, 0.7));
-      st(merge([at(cylM(0.08, 0.09, 0.2, 16), KX1 - 0.25, CT + 0.1, 2.15)]), M.steel);
-      add(merge([at(boxM(0.3, 0.1, 0.4), KX1 - 0.3, CT + 0.05, 3.4)]), new THREE.MeshStandardMaterial({ color: 0xbfc3c6, metalness: 0.8, roughness: 0.35, wireframe: true }));
-      st(merge([0, 1, 2, 3].map((k) => at(cylM(0.11, 0.11, 0.012, 20), KX1 - 0.3, CT + 0.13, 3.28 + k * 0.07, 0, Math.PI / 2 - 0.15))), sm(0xf3f1ec, 0.15));
-      st(merge([at(cylM(0.06, 0.06, 0.27, 12), -1.45, CT + 0.15, KZ1 - 0.2), at(cylM(0.01, 0.01, 0.32, 6), -1.45, CT + 0.16, KZ1 - 0.2)]), sm(0xf4f4f0, 0.9));
-      this.prop(add(at(cylM(0.045, 0.035, 0.12, 14), KX1 - 0.35, CT + 0.06, 2.3), sm(0x9be22d, 0.4)), 'כוס', 0.2, { shape: 'cyl', mat: 'plastic' });
-      // tall columns on the south wall: built-in fridge (opens), oven column with towels on the bar, pantry
-      const TH = 2.4, FZ = KZ0 + D;
-      st(at(boxM(KX1 - D - KX0, TH, 0.02), (KX0 + KX1 - D) / 2, TH / 2, KZ0 + 0.01), cab);
-      st(at(boxM(0.6, TH - 1.86, D), KX0 + 0.3, 1.86 + (TH - 1.86) / 2, KZ0 + D / 2), cab); st(at(boxM(0.02, TH, D), KX0 + 0.01, TH / 2, KZ0 + D / 2), cab); st(at(boxM(0.02, TH, D), KX0 + 0.61, TH / 2, KZ0 + D / 2), cab);
+      // on the counters: coffee machine in the corner, dish rack by the sink, kettle, air fryer, two cereal
+      // dispensers under the spice shelves, paper towels, a bright cup
+      st(at(rb(0.26, 0.36, 0.38, 0.03), KX0 + 0.25, CT + 0.18, KZ0 + 0.3), sm(0xe9e9e6, 0.35)); st(at(boxM(0.02, 0.12, 0.16), KX0 + 0.39, CT + 0.24, KZ0 + 0.3), sm(0x9a9da0, 0.3, 0.7));
+      add(merge([at(boxM(0.3, 0.1, 0.36), KX0 + 0.3, CT + 0.05, 0.7)]), new THREE.MeshStandardMaterial({ color: 0xbfc3c6, metalness: 0.8, roughness: 0.35, wireframe: true }));
+      st(merge([0, 1, 2, 3].map((k) => at(cylM(0.11, 0.11, 0.012, 20), KX0 + 0.3, CT + 0.13, 0.6 + k * 0.07, 0, Math.PI / 2 - 0.15))), sm(0xf3f1ec, 0.15));
+      st(merge([at(cylM(0.08, 0.09, 0.2, 16), KX0 + 0.3, CT + 0.1, 1.62)]), M.steel);
+      st(at(rb(0.34, 0.3, 0.3, 0.04), -10.27, CT + 0.15, KZ0 + 0.25), sm(0x2a2b2d, 0.4, 0.3)); st(at(boxM(0.18, 0.1, 0.02), -10.27, CT + 0.17, KZ0 + 0.41), sm(0x8a8d90, 0.3, 0.7));
+      for (const x of [-9.95, -9.72]) { st(at(boxM(0.16, 0.1, 0.16), x, CT + 0.05, KZ0 + 0.2), blk); add(at(cylM(0.07, 0.07, 0.28, 16), x, CT + 0.25, KZ0 + 0.2), sm(0xf2f2f2, 0.05, 0, { transparent: true, opacity: 0.45 }), { cast: false }); st(at(cylM(0.065, 0.065, 0.16, 12), x, CT + 0.19, KZ0 + 0.2), sm(0xd8a64a, 0.9)); st(at(cylM(0.075, 0.075, 0.03, 16), x, CT + 0.4, KZ0 + 0.2), blk); }
+      st(merge([at(cylM(0.06, 0.06, 0.27, 12), -9.5, CT + 0.15, KZ0 + 0.18), at(cylM(0.01, 0.01, 0.32, 6), -9.5, CT + 0.16, KZ0 + 0.18)]), sm(0xf4f4f0, 0.9));
+      this.prop(add(at(cylM(0.045, 0.035, 0.12, 14), -9.62, CT + 0.06, KZ0 + 0.45), sm(0x9be22d, 0.4)), 'כוס', 0.2, { shape: 'cyl', mat: 'plastic' });
+      const mint = sm(0x8ccaa6, 0.6);
+      for (const y of [1.35, 1.75]) { st(at(boxM(0.5, 0.015, 0.16), -9.85, y, KZ0 + 0.08), mint); st(at(boxM(0.5, 0.06, 0.012), -9.85, y + 0.03, KZ0 + 0.16), mint); for (let k = 0; k < 5; k++) st(at(cylM(0.022, 0.022, 0.09, 8), -10.04 + k * 0.095, y + 0.055, KZ0 + 0.08), sm([0xc0392b, 0xe9c46a, 0x6a994e, 0xf4f1de, 0x8d5524][k], 0.5)); }
+      // tall pantry and the white pillar at the opening to the dining area
+      st(at(boxM(0.6, 2.4, D), -9.05, 1.2, KZ0 + D / 2), cab); st(at(boxM(0.02, 0.9, 0.025), -8.82, 1.1, KZ0 + D + 0.012), bar);
+      add(at(boxM(0.4, 2.75, 0.44), -8.55, 1.375, KZ0 + 0.22), M.paintWarm);
+      C(-9.35, KZ0, -8.35, KZ0 + D);
+      // tall columns along the south side: built-in fridge (opens), oven column with towels on the bar, pantry
+      const TH = 2.4, FZ = KZ1 - D, CX1 = -9.85;
+      st(at(boxM(CX1 - KX0, TH, 0.02), (KX0 + CX1) / 2, TH / 2, KZ1 - 0.01), cab);
+      st(at(boxM(0.6, TH - 1.86, D), KX0 + 0.31, 1.86 + (TH - 1.86) / 2, KZ1 - D / 2), cab); st(at(boxM(0.02, TH, D), KX0 + 0.01, TH / 2, KZ1 - D / 2), cab); st(at(boxM(0.02, TH, D), KX0 + 0.61, TH / 2, KZ1 - D / 2), cab);
       const inner = new THREE.MeshStandardMaterial({ color: 0xf4f6f6, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 });
-      const fr = add(merge([at(boxM(0.56, 0.02, 0.56), KX0 + 0.31, 0.05, KZ0 + 0.31), at(boxM(0.56, 0.02, 0.56), KX0 + 0.31, 0.55, KZ0 + 0.31), at(boxM(0.56, 0.02, 0.56), KX0 + 0.31, 1.0, KZ0 + 0.31), at(boxM(0.56, 0.02, 0.56), KX0 + 0.31, 1.42, KZ0 + 0.31), at(boxM(0.56, 0.02, 0.56), KX0 + 0.31, 1.84, KZ0 + 0.31)]), inner, { cast: false });
+      const fr = add(merge([0.05, 0.55, 1.0, 1.42, 1.84].map((y) => at(boxM(0.56, 0.02, 0.56), KX0 + 0.31, y, KZ1 - 0.31))), inner, { cast: false });
       const fm = (c, r) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
       const foodM = [fm(0xd9c9a3, 0.6), fm(0x9c2f25, 0.5), fm(0x3f7d3a, 0.6), fm(0xf0f0ec, 0.3), fm(0xd18a2c, 0.5)];
       const foods = [];
-      for (let i = 0; i < 10; i++) { const sh = [0.56, 1.01, 1.43][i % 3], x = KX0 + 0.12 + Math.floor(i / 3) * 0.13; foods.push(add(at(boxM(0.1, 0.1 + (i % 2) * 0.05, 0.14), x, sh + 0.06 + (i % 2) * 0.025, KZ0 + 0.3), foodM[i % 5], { cast: false })); }
-      const doorPv = new THREE.Group(); doorPv.position.set(KX0 + 0.02, 0, FZ); grp.add(doorPv);
+      for (let i = 0; i < 10; i++) { const sh = [0.56, 1.01, 1.43][i % 3], x = KX0 + 0.12 + Math.floor(i / 3) * 0.13; foods.push(add(at(boxM(0.1, 0.1 + (i % 2) * 0.05, 0.14), x, sh + 0.06 + (i % 2) * 0.025, KZ1 - 0.3), foodM[i % 5], { cast: false })); }
+      const doorPv = new THREE.Group(); doorPv.position.set(KX0 + 0.6, 0, FZ); doorPv.rotation.y = Math.PI; grp.add(doorPv);
       const door = this.mesh(at(rb(0.58, 1.8, 0.04, 0.01), 0.29, 0.93, 0), cab, { parent: doorPv });
       const hnd = this.mesh(at(boxM(0.02, 0.9, 0.025), 0.53, 0.95, 0.035), bar, { parent: doorPv });
       door.userData.noPhys = hnd.userData.noPhys = true;
@@ -1915,23 +1971,44 @@ export class World {
       for (let k = 0; k < 5; k++) { const mg = this.mesh(at(boxM(0.05, 0.06, 0.006), 0.12 + k * 0.08, 1.35 + (k % 2) * 0.12, 0.024), sm([0xe63946, 0x457b9d, 0xf4a261, 0x2a9d8f, 0xffd23f][k], 0.4), { parent: doorPv }); mg.userData.noPhys = true; mg.userData.action = door.userData.action; this.interact.push(mg); }
       const eatAct = { label: () => L.s.food > 0 ? `לאכול מהמקרר (${L.s.food} ארוחות)` : 'המקרר ריק', run: () => L.do('eat') };
       [fr, ...foods].forEach((m) => { m.userData.action = eatAct; this.interact.push(m); });
-      this.updaters.push((dt) => { fst.a += ((fst.open ? 1 : 0) - fst.a) * Math.min(1, dt * 6); doorPv.rotation.y = -fst.a * 1.75; inner.emissiveIntensity = fst.a * 0.6; foods.forEach((f, i) => (f.visible = i < (this.life?.s.food || 0))); });
-      // oven column: a black oven at waist height with a row of towels on its bar, cupboards above and below
+      this.updaters.push((dt) => { fst.a += ((fst.open ? 1 : 0) - fst.a) * Math.min(1, dt * 6); doorPv.rotation.y = Math.PI - fst.a * 1.75; inner.emissiveIntensity = fst.a * 0.6; foods.forEach((f, i) => (f.visible = i < (this.life?.s.food || 0))); });
       const OX = KX0 + 0.92;
-      st(at(boxM(0.6, TH, D), OX, TH / 2, KZ0 + D / 2), cab);
-      st(at(boxM(0.58, 0.6, 0.02), OX, 1.15, FZ + 0.005), blk); st(at(boxM(0.2, 0.03, 0.004), OX, 1.38, FZ + 0.017), sm(0x0a2a3a, 0.3, 0, { emissive: 0x2fd0ff, emissiveIntensity: 0.6 }));
-      st(at(cylM(0.01, 0.01, 0.52, 8), OX, 0.84, FZ + 0.05, 0, 0, Math.PI / 2), bar);
-      [0xb5c43a, 0x2f5f7f, 0x3f8a4a, 0x9a9a9a].forEach((c, k) => { const tw = new THREE.PlaneGeometry(0.12, 0.42, 3, 6); const tp = tw.attributes.position; for (let i = 0; i < tp.count; i++) tp.setZ(i, Math.sin(tp.getY(i) * 10 + k) * 0.01); tw.computeVertexNormals(); tw.translate(OX - 0.2 + k * 0.13, 0.63, FZ + 0.065); st(tw, sm(c, 0.95, 0, { side: THREE.DoubleSide })); });
-      for (const y of [0.3, 2.0]) st(at(boxM(0.34, 0.015, 0.02), OX, y, FZ + 0.012), bar);
-      // pantry column
-      st(at(boxM(KX1 - D - OX - 0.3, TH, D), (OX + 0.3 + KX1 - D) / 2, TH / 2, KZ0 + D / 2), cab); st(at(boxM(0.02, 0.9, 0.025), KX1 - D - 0.05, 1.1, FZ + 0.012), bar);
-      C(KX0, KZ0, KX1 - D, FZ);
-      // green spice shelves on the wall by the fridge, the pink step stool and a wheeled bin under them
-      const mint = sm(0x8ccaa6, 0.6);
-      for (const y of [1.35, 1.75]) { st(at(boxM(0.5, 0.015, 0.16), KX0 - 0.45, y, KZ0 + 0.08), mint); st(at(boxM(0.5, 0.06, 0.012), KX0 - 0.45, y + 0.03, KZ0 + 0.16), mint); for (let k = 0; k < 5; k++) st(at(cylM(0.022, 0.022, 0.09, 8), KX0 - 0.64 + k * 0.095, y + 0.055, KZ0 + 0.08), sm([0xc0392b, 0xe9c46a, 0x6a994e, 0xf4f1de, 0x8d5524][k], 0.5)); }
-      this.prop(add(merge([at(cylM(0.15, 0.17, 0.05, 16), 0, 0.27, 0), at(cylM(0.1, 0.13, 0.24, 12), 0, 0.12, 0)]).translate(KX0 - 0.35, 0, KZ0 + 0.45), sm(0xe8287f, 0.5)), 'שרפרף', 1, { mat: 'plastic' });
-      st(at(rb(0.36, 0.62, 0.32, 0.04), KX0 - 0.85, 0.32, KZ0 + 0.2), sm(0x8e9093, 0.35, 0.6)); C(KX0 - 1.03, KZ0, KX0 - 0.67, KZ0 + 0.36);
+      st(at(boxM(0.6, TH, D), OX, TH / 2, KZ1 - D / 2), cab);
+      st(at(boxM(0.58, 0.6, 0.02), OX, 1.15, FZ - 0.005), blk); st(at(boxM(0.2, 0.03, 0.004), OX, 1.38, FZ - 0.017), sm(0x0a2a3a, 0.3, 0, { emissive: 0x2fd0ff, emissiveIntensity: 0.6 }));
+      st(at(cylM(0.01, 0.01, 0.52, 8), OX, 0.84, FZ - 0.05, 0, 0, Math.PI / 2), bar);
+      [0xb5c43a, 0x2f5f7f, 0x3f8a4a, 0x9a9a9a].forEach((c, k) => { const tw = new THREE.PlaneGeometry(0.12, 0.42, 3, 6); const tp = tw.attributes.position; for (let i = 0; i < tp.count; i++) tp.setZ(i, Math.sin(tp.getY(i) * 10 + k) * 0.01); tw.computeVertexNormals(); tw.translate(OX - 0.2 + k * 0.13, 0.63, FZ - 0.065); st(tw, sm(c, 0.95, 0, { side: THREE.DoubleSide })); });
+      for (const y of [0.3, 2.0]) st(at(boxM(0.34, 0.015, 0.02), OX, y, FZ - 0.012), bar);
+      st(at(boxM(CX1 - OX - 0.3, TH, D), (OX + 0.3 + CX1) / 2, TH / 2, KZ1 - D / 2), cab); st(at(boxM(0.02, 0.9, 0.025), CX1 - 0.05, 1.1, FZ - 0.012), bar);
+      C(KX0, FZ, CX1, KZ1);
+      // the pink step stool, and the bin at the end of the entrance wall by the fridge
+      this.prop(add(merge([at(cylM(0.15, 0.17, 0.05, 16), 0, 0.27, 0), at(cylM(0.1, 0.13, 0.24, 12), 0, 0.12, 0)]).translate(-9.3, 0, 1.25), sm(0xe8287f, 0.5)), 'שרפרף', 1, { mat: 'plastic' });
+      st(at(rb(0.36, 0.62, 0.32, 0.04), -11.5, 0.32, 2.59), sm(0x8e9093, 0.35, 0.6)); C(-11.68, 2.43, -11.32, 2.75);
       for (const [m, list] of parts) add(merge(list), m);
+    }
+
+    // --- laundry room off the balcony (x -4.74..-1.12, z 0.06..2.28): washer with the dryer on top, detergents ---
+    {
+      const wh = new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.3 }), glassD = new THREE.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.05, metalness: 0.3 });
+      for (const y of [0.43, 1.27]) {
+        add(at(rb(0.6, 0.82, 0.6, 0.03), -1.47, y, 0.4), wh);
+        add(at(new THREE.TorusGeometry(0.17, 0.025, 8, 28), -1.47, y + 0.02, 0.705), M.chrome || M.steel);
+        add(at(cylM(0.15, 0.15, 0.01, 24), -1.47, y + 0.02, 0.705, 0, Math.PI / 2), glassD);
+        add(at(boxM(0.5, 0.06, 0.006), -1.47, y + 0.33, 0.703), new THREE.MeshStandardMaterial({ color: 0xd8dadc, roughness: 0.4 }));
+      }
+      C(-1.77, 0.1, -1.17, 0.7);
+      add(at(boxM(0.3, 0.02, 1.1), -1.27, 1.95, 1.4), wh);
+      const bot = []; for (let k = 0; k < 6; k++) bot.push(at(boxM(0.09, 0.2 + (k % 3) * 0.04, 0.07), -1.27, 2.06 + (k % 3) * 0.02, 0.95 + k * 0.17));
+      add(merge(bot), new THREE.MeshStandardMaterial({ color: 0x3a8fd0, roughness: 0.4 }));
+      this.prop(add(at(cylM(0.22, 0.18, 0.4, 16), -2.2, 0.2, 0.5), new THREE.MeshStandardMaterial({ color: 0xd7e9f2, roughness: 0.7 })), 'סל כביסה', 1.2, { shape: 'cyl', mat: 'plastic' });
+    }
+
+    // --- the balcony (x -3.08..-1.12, z 2.46..5.7): an open railing on the front, a plant and a clothes horse ---
+    {
+      add(at(boxM(1.75, 0.05, 0.06), -2.175, 1.0, 5.72), M.steel);
+      add(merge([at(cylM(0.2, 0.15, 0.4, 16), -1.45, 0.2, 5.35), at(new THREE.IcosahedronGeometry(0.32, 1), -1.45, 0.65, 5.35)]), new THREE.MeshStandardMaterial({ color: 0x3f8a3a, roughness: 0.8 }));
+      const hr = []; for (let k = 0; k < 6; k++) hr.push(at(cylM(0.008, 0.008, 1.3, 6), -2.4 + k * 0.15, 0.95, 3.7, 0, Math.PI / 2));
+      hr.push(at(boxM(0.03, 0.95, 0.03), -2.45, 0.475, 3.1), at(boxM(0.03, 0.95, 0.03), -1.6, 0.475, 3.1), at(boxM(0.03, 0.95, 0.03), -2.45, 0.475, 4.3), at(boxM(0.03, 0.95, 0.03), -1.6, 0.475, 4.3));
+      add(merge(hr), M.steel); C(-2.5, 3.05, -1.55, 4.35);
     }
 
     // --- bathroom off the hallway (x -8.34..-5.78, z -2.78..-0.06): toilet, basin with mirror, glass shower corner ---
@@ -2388,40 +2465,40 @@ export class World {
     // bedroom rug, a towel in the bathroom, slippers
     add(merge([at(rb(0.11, 0.04, 0.26, 0.02), -3.25, 0.03, -2.3), at(rb(0.11, 0.04, 0.26, 0.02), -3.1, 0.03, -2.25)]), mm(0x3d4c5c, 1));
     // mail on the dining table, a laptop on the coffee table
-    add(at(boxM(0.22, 0.004, 0.11), -6.0, 0.772, 2.9), mm(0xf4f1ea, 0.9));
-    add(merge([at(boxM(0.34, 0.015, 0.24), -10.15, 0.428, 3.75), at(boxM(0.34, 0.22, 0.01), -10.15, 0.54, 3.63, 0, 0.25)]), mm(0x9a9ea3, 0.35, 0.8));
+    add(at(boxM(0.22, 0.004, 0.11), -5.95, 0.772, 1.05), mm(0xf4f1ea, 0.9));
+    add(merge([at(boxM(0.34, 0.015, 0.24), -5.55, 0.428, 4.15), at(boxM(0.34, 0.22, 0.01), -5.55, 0.54, 4.27, 0, -0.25)]), mm(0x9a9ea3, 0.35, 0.8));
     // skirting boards along the walls, power sockets, a split AC unit
     const sk = [];
     const skirt = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0); const g = boxM(x1 !== x0 ? len : 0.015, 0.08, z1 !== z0 ? len : 0.015); g.translate((x0 + x1) / 2, 0.04, (z0 + z1) / 2); sk.push(g); };
-    skirt(-11.84, 0.07, -11.84, 5.84); skirt(-11.84, 5.84, -1.13, 5.84); skirt(-11.84, 0.07, -1.13, 0.07); skirt(-1.13, 0.07, -1.13, 5.84);
+    skirt(-11.84, 0.07, -11.84, 4.0); skirt(-11.84, 5.1, -11.84, 5.84); skirt(-11.84, 5.84, -3.2, 5.84); skirt(-8.35, 0.07, -5.62, 0.07);
     skirt(-11.84, -5.84, -7.07, -5.84); skirt(-4.73, -5.84, -1.13, -5.84); skirt(-1.13, -5.84, -1.13, -0.07); skirt(-4.73, -5.84, -4.73, -0.07);
     add(merge(sk), M.ceramic, { cast: false });
     const sockets = [];
-    for (const [x, y, z, ry] of [[-1.14, 0.3, 2.0, Math.PI / 2], [-11.694, 0.3, 4.3, Math.PI / 2], [-7.08, 1.1, -3.5, Math.PI / 2], [-1.14, 0.3, -2.0, Math.PI / 2], [-3.9, 1.1, -5.83, 0], [-1.8, 0.3, 5.694, 0]]) sockets.push(at(boxM(0.08, 0.08, 0.012), x, y, z, ry));
+    for (const [x, y, z, ry] of [[-1.14, 0.3, 2.0, Math.PI / 2], [-11.694, 0.3, 3.9, Math.PI / 2], [-7.08, 1.1, -3.5, Math.PI / 2], [-1.14, 0.3, -2.0, Math.PI / 2], [-3.9, 1.1, -5.83, 0], [-1.8, 0.3, 5.694, 0]]) sockets.push(at(boxM(0.08, 0.08, 0.012), x, y, z, ry));
     add(merge(sockets), M.whiteGloss, { cast: false });
     // light switches by the doors, a shoe rack by the entrance, a wall shelf with things on it
     const sw = [];
-    for (const [x, y, z] of [[-5.0, 1.1, 5.694], [-5.0, 1.24, 5.694], [-5.75, 1.1, 0.07], [-4.72, 1.1, 0.07], [-11.65, 1.1, 0.07], [-3.45, 1.2, 0.07]]) sw.push(at(boxM(0.08, 0.12, 0.012), x, y, z));
+    for (const [x, y, z, ry = 0] of [[-11.694, 1.1, 3.93, Math.PI / 2], [-11.694, 1.24, 3.93, Math.PI / 2], [-5.75, 1.1, 0.07], [-4.865, 1.1, 0.5, Math.PI / 2], [-3.45, 1.2, 0.07]]) sw.push(at(boxM(0.08, 0.12, 0.012), x, y, z, ry));
     act(add(merge(sw), M.whiteGloss, { cast: false }), () => this.lightsOff ? 'להדליק את האור' : 'לכבות את האור', () => { this.lightsOff = !this.lightsOff; this.onSound?.('tap'); });
     const shoeM = mm(0x2b2622, 0.7), sneakM = mm(0xe9e7e2, 0.6);
-    for (let k = 0; k < 4; k++) this.prop(add(at(rb(0.1, 0.07, 0.25, 0.03), -3.68 + k * 0.13, 0.04, 5.0, 0.2), k < 2 ? shoeM : sneakM), 'נעל', 0.4, { mat: 'soft' });
+    for (let k = 0; k < 4; k++) this.prop(add(at(rb(0.1, 0.07, 0.25, 0.03), -11.25 + k * 0.13, 0.04, 5.45, 0.2), k < 2 ? shoeM : sneakM), 'נעל', 0.4, { mat: 'soft' });
     // soft contact shadows where furniture meets the floor (ambient light can't reach under/behind it)
     {
       const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
       c.filter = 'blur(12px)'; c.fillStyle = '#000'; c.fillRect(26, 26, 76, 76);
       const tex = new THREE.CanvasTexture(cv);
       const mat = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: tex, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-      const blobs = [[-9.9, 5.22, 2.3, 0.9], [-7.95, 3.7, 0.9, 0.95], [-9.9, 0.3, 1.9, 0.45], [-11.32, 0.3, 0.68, 0.4], [-6.2, 1.95, 1.2, 2.6, 0.35], [-7.85, 5.5, 0.85, 0.4], [-1.43, 2.88, 0.62, 4.4], [-2.55, 0.37, 1.62, 0.62], [-11.32, -3.1, 0.75, 3.6], [-10.1, -0.28, 1.9, 0.45], [-9.9, 3.85, 1.1, 0.6, 0.3], [-9.1, -4.6, 0.9, 1.1, 0.3]];
+      const blobs = [[-5.3, 2.88, 2.3, 0.9], [-8.7, 3.6, 0.9, 0.95], [-5.3, 5.47, 1.9, 0.45], [-3.58, 5.46, 0.68, 0.4], [-6.9, 1.25, 2.6, 1.2, 0.35], [-11.47, 3.2, 0.4, 0.85], [-10.77, 2.09, 1.85, 0.62], [-11.39, 0.91, 0.62, 1.7], [-10.2, 0.37, 1.7, 0.62], [-11.32, -3.1, 0.75, 3.6], [-10.1, -0.28, 1.9, 0.45], [-5.3, 4.2, 1.1, 0.6, 0.3], [-9.1, -4.6, 0.9, 1.1, 0.3], [-11.55, 5.4, 0.3, 0.6], [-1.47, 0.4, 0.6, 0.6]];
       for (const [x, z, w, d, o] of blobs) {
         const g = new THREE.PlaneGeometry((w + 0.3) * 1.68, (d + 0.3) * 1.68); g.rotateX(-Math.PI / 2); g.translate(x, 0.012, z);
         const m = add(g, o ? mat.clone() : mat, { cast: false }); if (o) m.material.opacity = o; m.receiveShadow = false;
       }
     }
     // ceiling lights (fixtures + real lights)
-    const fixtures = [[-9.7, 2.9], [-10.1, -2.9], [-2.93, -2.9], [-7.06, -1.42], [-2.25, 2.9]];
+    const fixtures = [[-5.6, 4.1], [-10.1, -2.9], [-2.93, -2.9], [-7.06, -1.42], [-10.1, 1.2]];
     this.ceilLampMat = this.ceilLampMat || new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1dd, emissiveIntensity: 0, roughness: 0.4 });
     for (const [x, z] of fixtures) {
-      if (x !== -2.93 && x !== -9.7 && x !== -10.1) add(at(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 20), x, 2.72, z), this.ceilLampMat, { cast: false }); // the bedroom has its airplane lamp
+      if (x !== -2.93 && x !== -5.6 && !(x === -10.1 && z < 0)) add(at(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 20), x, 2.72, z), this.ceilLampMat, { cast: false }); // the bedroom has its airplane lamp
       const l = new THREE.PointLight(0xffe7cc, 0, 9, 1.6); l.position.set(x, 2.55, z); grp.add(l); this.indoorLights.push(l);
       const fill = new THREE.PointLight(0xfff0e0, 0, 5.5, 0); fill.position.set(x, 1.3, z); fill.userData.fill = true; grp.add(fill); this.indoorLights.push(fill);
     }
@@ -2523,20 +2600,20 @@ export class World {
     const M = this.M, L = () => this.life;
     const mat = (c, r = 0.5, m = 0, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o });
     // dining table: plates, apples, a bottle of water, a book
-    for (const [x, z] of [[-6.4, 1.3], [-6.0, 2.6]]) this.prop(add(at(cylM(0.13, 0.1, 0.02, 24), x, 0.78, z), M.ceramic), 'צלחת', 0.35, { shape: 'cyl', mat: 'ceramic', breakable: true });
+    for (const [x, z] of [[-7.55, 1.45], [-6.25, 1.05]]) this.prop(add(at(cylM(0.13, 0.1, 0.02, 24), x, 0.78, z), M.ceramic), 'צלחת', 0.35, { shape: 'cyl', mat: 'ceramic', breakable: true });
     const apple = mat(0xa8231b, 0.35);
-    for (const [x, z] of [[-6.2, 1.95], [-6.12, 2.03], [-6.26, 2.07]]) {
+    for (const [x, z] of [[-6.9, 1.25], [-6.82, 1.33], [-6.96, 1.37]]) {
       const a = add(new THREE.SphereGeometry(0.04, 14, 10), apple); a.position.set(x, 0.805, z); a.scale.set(1, 0.92, 1);
       this.prop(a, 'תפוח', 0.18, { shape: 'ball', mat: 'food', use: { label: 'לאכול', run: () => { const s = L().s; s.hunger = Math.min(100, s.hunger + 12); L().ui.sound('cook'); L().ui.toast('אכלת תפוח. טעים!'); return false; } } });
     }
-    const bottle = add(at(cylM(0.035, 0.035, 0.24, 14), -6.45, 0.885, 2.3), mat(0x9fd3ff, 0.05, 0, { transparent: true, opacity: 0.55 }));
+    const bottle = add(at(cylM(0.035, 0.035, 0.24, 14), -6.55, 0.885, 1.5), mat(0x9fd3ff, 0.05, 0, { transparent: true, opacity: 0.55 }));
     bottle.userData.full = 1;
     this.prop(bottle, 'בקבוק מים', 0.6, { shape: 'cyl', mat: 'plastic', use: { label: 'לשתות', run: () => { const s = L().s; const sk = this.sinkPos, pl = this.playerRef; if (bottle.userData.full <= 0 && sk && pl && Math.hypot(pl.x - sk.x, pl.z - sk.z) < 1.6) { bottle.userData.full = 1; L().ui.sound('water'); L().ui.toast('מילאת את הבקבוק בברז.'); return; } if (bottle.userData.full <= 0) { L().ui.toast('הבקבוק ריק. אפשר למלא בברז במטבח (להחזיק אותו ליד הכיור וללחוץ F).'); return; } bottle.userData.full -= 0.5; s.thirst = Math.min(100, s.thirst + 35); L().ui.sound('water'); L().ui.toast('שתית מים.'); } } });
-    const book = add(at(boxM(0.16, 0.035, 0.23), -5.95, 0.785, 1.0), mat(0x2d4f7c, 0.7));
+    const book = add(at(boxM(0.16, 0.035, 0.23), -7.85, 0.785, 1.0), mat(0x2d4f7c, 0.7));
     this.prop(book, 'ספר', 0.5, { mat: 'wood', use: { label: 'לקרוא', run: () => { L().readBook(); } } });
     // a remote on the coffee table, a football on the living-room floor
-    this.prop(add(at(boxM(0.05, 0.02, 0.17), -9.6, 0.43, 3.95), mat(0x151515, 0.4)), 'שלט', 0.15, { mat: 'plastic', use: { label: 'להדליק/לכבות טלוויזיה', run: () => { this.tvOn = !this.tvOn; this.tvMat.emissive.setHex(this.tvOn ? 0x6688aa : 0); this.onSound?.('tap'); } } });
-    const ball = add(new THREE.SphereGeometry(0.11, 24, 16), new THREE.MeshStandardMaterial({ map: this.ballTex(), roughness: 0.45 })); ball.position.set(-8.2, 0.12, 1.7);
+    this.prop(add(at(boxM(0.05, 0.02, 0.17), -5.0, 0.43, 4.1), mat(0x151515, 0.4)), 'שלט', 0.15, { mat: 'plastic', use: { label: 'להדליק/לכבות טלוויזיה', run: () => { this.tvOn = !this.tvOn; this.tvMat.emissive.setHex(this.tvOn ? 0x6688aa : 0); this.onSound?.('tap'); } } });
+    const ball = add(new THREE.SphereGeometry(0.11, 24, 16), new THREE.MeshStandardMaterial({ map: this.ballTex(), roughness: 0.45 })); ball.position.set(-7.4, 0.12, 4.6);
     this.prop(ball, 'כדורגל', 0.43, { shape: 'ball', mat: 'ball', use: { label: 'לבעוט', run: (p) => this.onKick?.(p) } });
   }
   ballTex() {
