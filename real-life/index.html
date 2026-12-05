@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
 <title>חיים אמיתיים</title>
+<link rel="icon" href="data:,">
 <style>
   :root { --glass: rgba(18, 20, 24, 0.72); --line: rgba(255, 255, 255, 0.12); --fg: #f2f2f0; --muted: #a9adb3; --accent: #7cc4ff; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -82,9 +83,18 @@
   #t-run.active { background: rgba(124,196,255,.35); }
   #t-phone { left: 18px; bottom: 18px; width: 48px; height: 48px; border-radius: 12px !important; font-size: 20px; }
   @media (pointer: coarse) { #phonebtn { display: none; } }
+  #gattr { position: fixed; left: 8px; top: 8px; z-index: 6; display: none; align-items: center; gap: 6px; max-width: min(60vw, 520px); padding: 3px 7px; border-radius: 6px; background: rgba(0,0,0,.45); color: #fff; font: 10px/1.25 Arial, sans-serif; direction: ltr; text-align: left; pointer-events: none; }
+  #gattr.on { display: flex; } #gattr img { height: 14px; flex: none; }
+  .set input[type=text], .set input[type=password], .set input[type=number] { width: 150px; background: #23272d; color: var(--fg); border: 1px solid #31363d; border-radius: 8px; padding: 6px 8px; font: inherit; direction: ltr; }
+  .set button.ok { color: var(--fg); } .set .sub { margin: 4px 0; }
 </style>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+{ "imports": {
+  "three": "./vendor/three.module.min.js",
+  "three/addons/": "./vendor/addons/",
+  "three/examples/jsm/": "./vendor/addons/",
+  "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js"
+} }
 </script>
 </head>
 <body>
@@ -108,14 +118,15 @@
 </div>
 <div id="phone"><div class="notch"></div><button class="x" onclick="document.getElementById('phone').classList.remove('on')">×</button><div id="phonebody"></div></div>
 <div id="menu"></div>
+<div id="gattr"><img src="./assets/google-logo.png" alt="Google"><span id="gattr-t"></span></div>
 <div id="fade"><div id="fadetext"></div></div>
 <div id="start"><div class="box">
   <h1>חיים אמיתיים</h1>
-  <p>דירה ברחוב הזית 12. עבודה, קניות, שינה, חשבונות. החיים.</p>
+  <p id="startsub">דירה ברחוב הזית 12. עבודה, קניות, שינה, חשבונות. החיים.</p>
   <button id="startbtn">להתחיל</button>
-  <div class="keys">WASD – הליכה · Shift – ריצה · E – פעולה · Tab – טלפון · C – כריעה · Space – קפיצה<br>E – להרים/להניח חפצים · קליק – לזרוק · F – להשתמש (לאכול, לשתות, לקרוא) · R – לסובב<br>הרכב שלך חונה ברחוב מול הבית: E – לנהוג · W/S – גז/בלם · A/D – היגוי · H – צופר · תחנת דלק ליד המכולת</div>
+  <div class="keys">WASD – הליכה · Shift – ריצה · E – פעולה · Tab – טלפון · C – כריעה · Space – קפיצה<br>E – להרים/להניח חפצים · קליק – לזרוק · F – להשתמש (לאכול, לשתות, לקרוא) · R – לסובב<br>הרכב שלך חונה ברחוב מול הבית: E – לנהוג · W/S – גז/בלם · A/D – היגוי · H – צופר · תחנת דלק ליד המכולת<br><span id="realkeys">רחוב אמיתי (Google 3D): מפתח Google Maps בהגדרות הטלפון · בעולם האמיתי: שלטים צפים 🏠 הבית · 🛒 מכולת · ⛽ דלק – E כדי להיכנס/לקנות</span></div>
 </div></div>
 <div id="loading"><div class="box"><h1>חיים אמיתיים</h1><div class="track"><div id="loadbar"></div></div><div id="loadtext">טוען…</div></div></div>
-<script type="module" src="./main.js?v=1"></script>
+<script type="module" src="./main.js?v=2"></script>
 </body>
 </html>

@@ -2186,6 +2186,7 @@ export class World {
     for (const sh of this.windAnim) sh.uniforms.uTime.value = t;
     if (this.grassUniforms && camera) this.grassUniforms.uCenter.value.set(camera.position.x, 0, camera.position.z);
     for (const u of this.updaters) u(dt, t);
+    if (this.npcOff) return; // outdoors on the real Google tiles the procedural traffic and pedestrians are switched off
     this.updateCars(dt, player);
     this.updatePeople(dt, t, player);
   }
