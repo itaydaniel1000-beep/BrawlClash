@@ -237,9 +237,10 @@ export function build(THREE) {
   const cab = cabinetMaps(256, 1024, [226, 218, 199], { rough: 0.3, grimeBottom: true, yellowTop: true });
   const mBody = new THREE.MeshPhysicalMaterial({
     color: 0xffffff, map: cab.map, roughness: 1.0, roughnessMap: cab.roughnessMap,
-    normalMap: cab.normalMap, normalScale: new THREE.Vector2(0.3, 0.3),
+    // normalMap: cab.normalMap,
     clearcoat: 0.18, clearcoatRoughness: 0.3,
   });
+  mBody.shadowSide = THREE.BackSide; // avoids shadow acne speckle on the large side panels
   const lid = cabinetMaps(256, 256, [221, 213, 195], { rough: 0.45, dust: true, streak: 0.002 });
   const mLid = new THREE.MeshStandardMaterial({ color: 0xffffff, map: lid.map, roughness: 1.0, roughnessMap: lid.roughnessMap });
   const mGasket = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.82 });
@@ -501,7 +502,7 @@ export function build(THREE) {
     gs.push(lb);
     // full-height painted side panels (wrap over the bay and the toe), rounded edges
     for (const sx of [-1, 1]) {
-      const sp = new RoundedBoxGeometry(0.006, Y_TOP - Y_BASE, bodyD, 3, 0.0029);
+      const sp = new THREE.BoxGeometry(0.006, Y_TOP - Y_BASE, bodyD);
       sp.translate(sx * (HX - 0.003), (Y_TOP + Y_BASE) / 2, bodyZ);
       gs.push(sp);
     }
@@ -632,7 +633,7 @@ export function build(THREE) {
     for (const dz of [-0.0055, 0.0055]) {
       for (let k = 0; k < nW; k++) {
         const x = xL + 0.01 + (xR - xL - 0.02) * (k / (nW - 1));
-        const wv = new THREE.CylinderGeometry(0.0011, 0.0011, cy1 - cy0 + 0.03, 4, 1, true);
+        const wv = new THREE.CylinderGeometry(0.0011, 0.0011, cy1 - cy0 + 0.03, 4, 16, true);
         wv.translate(x, (cy0 + cy1) / 2, zc + dz); gs.push(wv);
       }
     }

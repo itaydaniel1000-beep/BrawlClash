@@ -12,13 +12,13 @@ export function build(THREE) {
   group.name = 'aquarium';
 
   // ------------------------------------------------------------------ dimensions
-  const SW = 0.81, SD = 0.37, SH = 0.76;          // stand
-  const SLAB = 0.03;                               // stand top slab
+  const SW = 0.822, SD = 0.412, SH = 0.70;        // stand (top slab overhangs the tank ~5 mm)
+  const SLAB = 0.028;                              // stand top slab
   const HW = SW / 2, HD = SD / 2;
-  const TZ = -0.003;                               // tank sits 3 mm back on the stand
-  const TW = 0.81, TD = 0.36, THW = TW / 2, THD = TD / 2;
+  const TZ = -0.004;                               // tank sits a few mm back on the stand
+  const TW = 0.81, TD = 0.40, THW = TW / 2, THD = TD / 2;
   const BF = 0.035;                                // bottom frame height
-  const GY0 = SH + BF, GY1 = GY0 + 0.38;           // visible glass
+  const GY0 = SH + BF, GY1 = GY0 + 0.45;           // visible glass
   const RIM = 0.03, LID = 0.055;
   const TOP = GY1 + RIM + LID;                     // 1.26
   const GT = 0.006;                                // glass thickness
@@ -73,7 +73,7 @@ export function build(THREE) {
       const g = fbm(u * 3, v * 40 + fbm(u * 2, v * 3) * 6, 3);          // grain streaks (along door height)
       const n = fbm(u * 60, v * 60, 2);
       let L = 22 + (g - 0.5) * 5 + (n - 0.5) * 2;
-      let R = 0.40 + (n - 0.5) * 0.06 + (g - 0.5) * 0.04;
+      let R = 0.26 + (n - 0.5) * 0.05 + (g - 0.5) * 0.04;
       // smudges
       if (opts.smudges) for (const s of opts.smudges) {
         const dx = (u - s[0]) / s[2], dy = (v - s[1]) / s[3], dd = dx * dx + dy * dy;
@@ -140,13 +140,13 @@ export function build(THREE) {
   }
 
   // ---- gravel: mixed natural pebbles 3-8 mm
-  const PEB = ['#a08a64', '#8a7656', '#c2b08a', '#6e6250', '#b49c74', '#7d6c55', '#d0c2a0', '#5a4f42', '#968466', '#a7957a'];
+  const PEB = ['#b8955a', '#a07a46', '#cbab72', '#8a6a42', '#d8bf8a', '#6e5a40', '#a08c6a', '#e0cfa2', '#9a7a4e', '#c09a62', '#7a6a58', '#b0a088'];
   function gravelTex(w, h, wm, hm) {                // wm/hm = metres covered
     const col = canvas(w, h), cc = col.getContext('2d');
     const hf = new Float32Array(w * h);
-    cc.fillStyle = '#3d342a'; cc.fillRect(0, 0, w, h);
+    cc.fillStyle = '#1c160f'; cc.fillRect(0, 0, w, h);
     const ppm = w / wm;                              // px per metre
-    const n = Math.floor((wm * hm) / (0.0065 * 0.0055) * 1.35);
+    const n = Math.floor((wm * hm) / (0.0065 * 0.0055) * 1.6);
     const hctx = canvas(w, h).getContext('2d');
     hctx.fillStyle = '#000'; hctx.fillRect(0, 0, w, h);
     for (let i = 0; i < n; i++) {
@@ -160,7 +160,7 @@ export function build(THREE) {
         if (px < -s * 2 || px > w + s * 2 || py < -s * 2 || py > h + s * 2) continue;
         cc.save(); cc.translate(px, py); cc.rotate(rot); cc.scale(1, ar);
         const g = cc.createRadialGradient(-s * 0.35, -s * 0.4, s * 0.1, 0, 0, s);
-        g.addColorStop(0, shade(colr, 1.22)); g.addColorStop(0.55, colr); g.addColorStop(1, shade(colr, 0.55));
+        g.addColorStop(0, shade(colr, 1.3)); g.addColorStop(0.5, colr); g.addColorStop(0.85, shade(colr, 0.62)); g.addColorStop(1, shade(colr, 0.3));
         cc.fillStyle = g; cc.beginPath(); cc.arc(0, 0, s, 0, Math.PI * 2); cc.fill(); cc.restore();
         hctx.save(); hctx.translate(px, py); hctx.rotate(rot); hctx.scale(1, ar);
         const hg = hctx.createRadialGradient(0, 0, 0, 0, 0, s);
@@ -170,6 +170,14 @@ export function build(THREE) {
     }
     const hd = hctx.getImageData(0, 0, w, h).data;
     for (let i = 0; i < w * h; i++) hf[i] = hd[i * 4] / 255;
+    // dark mulm / debris settled in the low spots between stones (tileable fbm)
+    const ci = cc.getImageData(0, 0, w, h), cd = ci.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, low = 1 - hf[i], m = fbm(x / 40, y / 40, 3);
+      const k = 1 - clamp((m - 0.55) * 2.2, 0, 1) * low * 0.75;
+      cd[i * 4] *= k; cd[i * 4 + 1] *= k * 0.98; cd[i * 4 + 2] *= k * 0.95;
+    }
+    cc.putImageData(ci, 0, 0);
     return { map: tex(col, true), normalMap: tex(normalFromHeight(hf, w, h, 3.2), false) };
   }
   function shade(hex, k) {
@@ -178,89 +186,129 @@ export function build(THREE) {
 
   // ================================================================== MATERIALS
   const M = {};
-  M.melamine = new THREE.MeshStandardMaterial({ color: 0xffffff, ...melCarcass, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.15, 0.15) });
-  M.doorL = new THREE.MeshStandardMaterial({ color: 0xffffff, ...melDoorL, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.12, 0.12) });
-  M.doorR = new THREE.MeshStandardMaterial({ color: 0xffffff, ...melDoorR, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.12, 0.12) });
-  M.top = new THREE.MeshStandardMaterial({ color: 0xffffff, ...melTop, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.12, 0.12) });
+  const env = roomCube(), envIn = interiorCube();
+  const mel = (t, ns) => new THREE.MeshPhysicalMaterial({ color: 0xffffff, ...t, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(ns, ns), envMap: env, envMapIntensity: 0.6, clearcoat: 0.3, clearcoatRoughness: 0.12 });
+  M.melamine = mel(melCarcass, 0.12);
+  M.doorL = mel(melDoorL, 0.1);
+  M.doorR = mel(melDoorR, 0.1);
+  M.top = mel(melTop, 0.1);
   M.shadowGap = new THREE.MeshStandardMaterial({ color: 0x080808, roughness: 0.9 });
-  M.frame = new THREE.MeshStandardMaterial({ color: 0xffffff, ...plFrame, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.2, 0.2) });
-  M.lid = new THREE.MeshStandardMaterial({ color: 0xffffff, ...plLid, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.2, 0.2) });
+  M.frame = new THREE.MeshStandardMaterial({ color: 0xffffff, ...plFrame, roughness: 0.62, metalness: 0, normalScale: new THREE.Vector2(0.2, 0.2), envMap: env, envMapIntensity: 0.8 });
+  M.lid = new THREE.MeshStandardMaterial({ color: 0xffffff, ...plLid, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.25, 0.25), envMap: env, envMapIntensity: 0.8 });
+  M.cap = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.3, metalness: 0, envMap: env, envMapIntensity: 0.9 });
   const br = brushed();
-  M.steel = new THREE.MeshStandardMaterial({ color: 0xc8c8c8, metalness: 1, roughness: 1, roughnessMap: br });
+  M.steel = new THREE.MeshStandardMaterial({ color: 0xc8c8c8, metalness: 1, roughness: 0.8, roughnessMap: br, envMap: env, envMapIntensity: 1 });
   M.silicone = new THREE.MeshStandardMaterial({ color: 0x0b0b0b, roughness: 0.35 });
   M.glassEdge = new THREE.MeshPhysicalMaterial({ color: 0x2c4a3a, roughness: 0.1, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05 });
   M.backFilm = new THREE.MeshStandardMaterial({ color: 0x0c0f12, roughness: 0.45 });
 
-  // ---- room reflection cube for glass/water (cream walls, ring ceiling lamp, curtain, dark TV)
+  // ---- room reflection cube (HDR float faces): cream walls, a ring-lamp cluster on the ceiling,
+  // dark night balcony glass + curtain, sofa/table in front, dark TV. Used for glass, water, gloss.
   function roomCube() {
-    const S = 256, faces = [];
-    const wall = (ctx, base) => { ctx.fillStyle = base; ctx.fillRect(0, 0, S, S); const g = ctx.createLinearGradient(0, 0, 0, S); g.addColorStop(0, 'rgba(255,255,255,0.12)'); g.addColorStop(1, 'rgba(0,0,0,0.18)'); ctx.fillStyle = g; ctx.fillRect(0, 0, S, S); };
-    const floor = (ctx, y0) => { ctx.fillStyle = '#d6cfc2'; ctx.fillRect(0, y0, S, S - y0); ctx.strokeStyle = 'rgba(120,110,95,0.5)'; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(i * S / 5, y0); ctx.lineTo(i * S / 5, S); ctx.stroke(); } };
+    const S = 128, faces = [];
+    const floor = (ctx, y0) => { ctx.fillStyle = '#cfc8ba'; ctx.fillRect(0, y0, S, S - y0); ctx.strokeStyle = 'rgba(110,100,85,0.55)'; ctx.lineWidth = 1; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(i * S / 5, y0); ctx.lineTo(i * S / 5 + (i - 2.5) * 14, S); ctx.stroke(); } for (let k = 1; k < 4; k++) { const y = y0 + (S - y0) * k * k / 10; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(S, y); ctx.stroke(); } };
+    const lamps = [];                                   // [face, x, y, r] HDR ring emitters
     for (let f = 0; f < 6; f++) {
       const c = canvas(S, S), ctx = c.getContext('2d');
-      if (f === 2) {                                    // +y ceiling with ring-lamp cluster
-        ctx.fillStyle = '#e9e4da'; ctx.fillRect(0, 0, S, S);
-        ctx.lineWidth = 9; ctx.strokeStyle = '#ffffff'; ctx.shadowColor = '#fff'; ctx.shadowBlur = 18;
-        for (const [x, y] of [[118, 120], [146, 128], [126, 150], [150, 104]]) { ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.stroke(); }
-      } else if (f === 3) {                             // -y floor
-        floor(ctx, 0);
-      } else {
-        wall(ctx, '#e8e2d7'); floor(ctx, 196);
-        ctx.fillStyle = 'rgba(60,50,40,0.35)'; ctx.fillRect(0, 192, S, 5); // skirting
-        if (f === 4) {                                  // +z: room in front (sofa, doorway, picture)
-          ctx.fillStyle = '#3a3533'; ctx.fillRect(30, 140, 150, 60); ctx.fillStyle = '#4a403c'; ctx.fillRect(30, 125, 150, 22);
-          ctx.fillStyle = '#7c6a58'; ctx.fillRect(196, 60, 46, 136); ctx.fillStyle = '#2c3a45'; ctx.fillRect(100, 60, 28, 44);
-        } else if (f === 1) {                           // -x: curtain + balcony glass
-          ctx.fillStyle = '#4c5156'; ctx.fillRect(0, 40, 130, 156);
-          for (let x = 120; x < 220; x += 8) { ctx.fillStyle = (x / 8) % 2 ? '#efe9dc' : '#d8d0c0'; ctx.fillRect(x, 20, 8, 176); }
-        } else if (f === 0) {                           // +x: TV on the wall
-          ctx.fillStyle = '#121416'; ctx.fillRect(40, 50, 170, 100);
-          ctx.fillStyle = '#e9e3d4'; ctx.fillRect(10, 160, 236, 36);
-        } else {                                        // -z wall behind
-          ctx.fillStyle = '#d9d2c5'; ctx.fillRect(0, 0, S, S); floor(ctx, 200);
+      ctx.fillStyle = '#e6e0d4'; ctx.fillRect(0, 0, S, S);
+      const g = ctx.createLinearGradient(0, 0, 0, S); g.addColorStop(0, 'rgba(255,250,240,0.10)'); g.addColorStop(1, 'rgba(40,30,20,0.25)'); ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+      if (f === 2) {                                    // +y ceiling
+        ctx.fillStyle = '#ece7dd'; ctx.fillRect(0, 0, S, S);
+        for (const [x, y] of [[54, 60], [72, 64], [62, 76], [76, 50]]) lamps.push([f, x, y, 8]);
+      } else if (f === 3) { floor(ctx, 0); }
+      else {
+        floor(ctx, 98); ctx.fillStyle = 'rgba(70,60,50,0.5)'; ctx.fillRect(0, 95, S, 3);
+        if (f === 4) {                                  // +z: room in front: sofa, coffee table, doorway, picture
+          ctx.fillStyle = '#2f2b29'; ctx.fillRect(8, 66, 82, 34); ctx.fillStyle = '#3d3633'; ctx.fillRect(8, 58, 82, 12); ctx.fillRect(4, 58, 8, 42); ctx.fillRect(86, 58, 8, 42);
+          ctx.fillStyle = '#b9824c'; ctx.fillRect(28, 100, 46, 9); ctx.fillStyle = '#6d4a2c'; ctx.fillRect(30, 109, 4, 12); ctx.fillRect(68, 109, 4, 12);
+          ctx.fillStyle = '#6a5a4a'; ctx.fillRect(102, 26, 22, 72); ctx.fillStyle = '#1f2830'; ctx.fillRect(40, 24, 18, 22);
+        } else if (f === 1) {                           // -x: night balcony glass + cream curtain
+          ctx.fillStyle = '#23272b'; ctx.fillRect(0, 14, 70, 84); ctx.fillStyle = '#3a3f44'; ctx.fillRect(4, 18, 2, 80); ctx.fillRect(34, 18, 2, 80);
+          ctx.fillStyle = '#8a7d66'; ctx.fillRect(10, 40, 14, 10); lamps.push([f, 20, 32, 2.5]);
+          for (let x = 64; x < 112; x += 4) { ctx.fillStyle = (x / 4) % 2 ? '#efe8da' : '#d2c9b8'; ctx.fillRect(x, 8, 4, 90); }
+        } else if (f === 0) {                           // +x: wall-mounted TV + white console
+          ctx.fillStyle = '#0d0f11'; ctx.fillRect(18, 22, 90, 52);
+          ctx.fillStyle = '#ece6d8'; ctx.fillRect(4, 78, 120, 20); ctx.fillStyle = '#b07a44'; ctx.fillRect(4, 76, 120, 4);
+        } else {                                        // -z wall behind the tank
+          ctx.fillStyle = '#dcd5c8'; ctx.fillRect(0, 0, S, 98);
         }
       }
       faces.push(c);
     }
-    const t = new THREE.CubeTexture(faces); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+    const toLin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const imgs = faces.map((c, f) => {
+      const d = c.getContext('2d').getImageData(0, 0, S, S).data, out = new Float32Array(S * S * 4);
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const i = (y * S + x) * 4; let e = 0;
+        for (const [lf, lx, ly, lr] of lamps) if (lf === f) { const dd = Math.abs(Math.hypot(x - lx, y - ly) - lr); e += lr > 4 ? Math.exp(-dd * dd / 3) * 14 + Math.exp(-dd * dd / 40) * 1.2 : Math.exp(-(dd + lr) * (dd + lr) / 6) * 6; }
+        out[i] = toLin(d[i]) + e; out[i + 1] = toLin(d[i + 1]) + e * 0.97; out[i + 2] = toLin(d[i + 2]) + e * 0.9; out[i + 3] = 1;
+      }
+      const t = new THREE.DataTexture(out, S, S, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t;
+    });
+    const t = new THREE.CubeTexture(imgs); t.type = THREE.FloatType; t.format = THREE.RGBAFormat; t.colorSpace = THREE.LinearSRGBColorSpace;
+    t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
   }
-  const env = roomCube();
+  // ---- what the inside faces of the end panes mirror by total internal reflection: gravel band,
+  // dim green water, dark back film, the purple plant
+  function interiorCube() {
+    const S = 64, imgs = [];
+    for (let f = 0; f < 6; f++) {
+      const out = new Float32Array(S * S * 4);
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const i = (y * S + x) * 4, n = fbm(x / 3 + f * 7, y / 3, 2);
+        let r = 0.018, g = 0.028, b = 0.024;
+        if (f === 3 || (f !== 2 && y > S * 0.8)) { const k = 0.6 + 0.8 * n; r = 0.16 * k; g = 0.12 * k; b = 0.07 * k; }
+        else if (f === 2) { r = 0.09; g = 0.11; b = 0.1; }
+        else if ((f === 5 || f === 4) && Math.hypot((x - S * 0.35) / 10, (y - S * 0.5) / 18) < 1 && n > 0.4) { r = 0.07; g = 0.03; b = 0.13; }
+        out[i] = r; out[i + 1] = g; out[i + 2] = b; out[i + 3] = 1;
+      }
+      const t = new THREE.DataTexture(out, S, S, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; imgs.push(t);
+    }
+    const t = new THREE.CubeTexture(imgs); t.type = THREE.FloatType; t.format = THREE.RGBAFormat; t.colorSpace = THREE.LinearSRGBColorSpace;
+    t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+  }
 
   // Water + front glass as one volume: Fresnel reflection of the room, green-grey attenuation.
   M.water = new THREE.MeshPhysicalMaterial({
-    color: 0xc6d4ca, metalness: 0, roughness: 0.03, transmission: 1, ior: 1.45, thickness: 0.09,
-    attenuationColor: new THREE.Color(0x6f8a78), attenuationDistance: 0.32,
-    specularIntensity: 1, specularColor: new THREE.Color(1.9, 1.9, 1.9), envMap: env, envMapIntensity: 1.25,
+    color: 0xa9b8ae, metalness: 0, roughness: 0.02, transmission: 1, ior: 1.33, thickness: 0.07,
+    attenuationColor: new THREE.Color(0x6f8a78), attenuationDistance: 0.55,
+    specularIntensity: 0, envMap: env, envMapIntensity: 1, depthWrite: false,
   });
   // dry glass above the water line
   M.glass = new THREE.MeshPhysicalMaterial({
     color: 0xeef6f0, metalness: 0, roughness: 0.03, transmission: 1, ior: 1.5, thickness: 0.006,
-    attenuationColor: new THREE.Color(0x5f8a6a), attenuationDistance: 0.25, envMap: env, envMapIntensity: 1.25,
+    attenuationColor: new THREE.Color(0x5f8a6a), attenuationDistance: 0.25, specularIntensity: 0, envMap: env, envMapIntensity: 1, depthWrite: false,
   });
+  // outer glass surface: additive Fresnel reflection of the room (physical F0 = 0.04 -> ~1 at grazing)
+  M.reflect = new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.015, metalness: 0, ior: 1.5, specularIntensity: 1,
+    envMap: env, envMapIntensity: 30, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  // inner face of the end panes: total internal reflection of the tank interior at grazing angles
+  M.tir = new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.03, metalness: 0, ior: 1.5, specularIntensity: 1,
+    envMap: envIn, envMapIntensity: 5, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
 
   // ================================================================== STAND
   const ZDF = HD;                                   // door front
-  const DT = 0.019, ZC = ZDF - DT;                  // carcass front plane
-  const ST = 0.018;
-  // sides to floor
-  add(M.melamine, box(ST, SH - SLAB, SD - 0.002, -HW + ST / 2, (SH - SLAB) / 2, -0.001 - DT / 2 + 0.0095 - 0.0095, 0.001));
-  add(M.melamine, box(ST, SH - SLAB, SD - 0.002, HW - ST / 2, (SH - SLAB) / 2, -0.001, 0.001));
-  // top slab
-  add(M.top, box(SW, SLAB, SD, 0, SH - SLAB / 2, 0, 0.0015, 2));
-  // recessed plinth kick board + bottom shelf front edge + back panel
-  add(M.melamine, box(SW - 2 * ST, 0.062, ST, 0, 0.031, ZC - 0.025 - ST / 2));
-  add(M.melamine, box(SW - 2 * ST, SH - SLAB, 0.006, 0, (SH - SLAB) / 2, -HD + 0.008));
-  add(M.shadowGap, box(SW - 2 * ST, 0.02, ZC + HD - 0.01, 0, 0.068, (ZC - HD) / 2));
-  // doors (overlay, 2.5 mm reveals); the right door sags very slightly
-  const DY0 = 0.066, DY1 = SH - SLAB - 0.0025, DH = DY1 - DY0, DW = (SW - 0.003 - 0.003) / 2;
+  const DT = 0.018, ZC = ZDF - DT;                  // carcass front plane
+  const ST = 0.018, SIDE_H = SH - SLAB;
+  // sides to the floor (PVC edge band = 1.5 mm radius that catches light)
+  for (const sx of [-1, 1]) add(M.melamine, box(ST, SIDE_H, ZC + HD - 0.004, sx * (HW - 0.003 - ST / 2), SIDE_H / 2, (ZC - HD + 0.004) / 2 + 0.0005, 0.0015, 3));
+  // top slab, overhanging the sides by 3 mm
+  add(M.top, box(SW, SLAB, SD, 0, SH - SLAB / 2, 0, 0.002, 3));
+  // recessed plinth kick board, bottom shelf, back panel
+  add(M.melamine, box(SW - 2 * ST - 0.008, 0.062, ST, 0, 0.031, ZC - 0.028 - ST / 2, 0.001));
+  add(M.melamine, box(SW - 0.01, SIDE_H, 0.006, 0, SIDE_H / 2, -HD + 0.01));
+  add(M.shadowGap, box(SW - 2 * ST - 0.01, 0.016, ZC + HD - 0.02, 0, 0.07, (ZC - HD) / 2));
+  add(M.shadowGap, box(SW - 2 * ST - 0.01, SIDE_H - 0.08, 0.002, 0, SIDE_H / 2 + 0.03, ZC - 0.002));   // dark interior behind the reveals
+  // two overlay doors, 3 mm reveals; the right door sags very slightly (gap wider at the bottom)
+  const DY0 = 0.068, DY1 = SIDE_H - 0.003, DH = DY1 - DY0, DW = (SW - 0.006 - 0.003 - 0.006) / 2;
   {
-    const gl = new RoundedBoxGeometry(DW, DH, DT, 2, 0.0012); gl.translate(-0.0015 - DW / 2, DY0 + DH / 2, ZC + DT / 2); add(M.doorL, gl);
-    const gr = new RoundedBoxGeometry(DW, DH, DT, 2, 0.0012); gr.rotateZ(0.0022); gr.translate(0.0015 + DW / 2 + 0.0004, DY0 + DH / 2, ZC + DT / 2); add(M.doorR, gr);
+    const gl = new RoundedBoxGeometry(DW, DH, DT, 3, 0.0018); gl.translate(-0.0015 - DW / 2, DY0 + DH / 2, ZC + DT / 2); add(M.doorL, gl);
+    const gr = new RoundedBoxGeometry(DW, DH, DT, 3, 0.0018); gr.rotateZ(0.0025); gr.translate(0.0015 + DW / 2 + 0.0006, DY0 + DH / 2 - 0.0008, ZC + DT / 2); add(M.doorR, gr);
   }
   // bar handles near the meeting edges, ~0.18 m below the top
   {
-    const HL = 0.14, HR = 0.0055, SO = 0.028, hy = DY1 - 0.18;
-    for (const hx of [-0.045, 0.045]) {
+    const HL = 0.14, HR = 0.0055, SO = 0.028, hy = DY1 - 0.17;
+    for (const hx of [-0.04, 0.04]) {
       const rod = new THREE.CylinderGeometry(HR, HR, HL, 14, 1); rod.translate(hx, hy, ZDF + SO); add(M.steel, rod);
       for (const s of [-1, 1]) {
         const st = new THREE.CylinderGeometry(0.0048, 0.0052, SO, 12, 1); st.rotateX(Math.PI / 2); st.translate(hx, hy + s * (HL / 2 - 0.016), ZDF + SO / 2); add(M.steel, st);
@@ -271,26 +319,37 @@ export function build(THREE) {
 
   // ================================================================== TANK FRAMES + LID
   const TY = SH;
-  // bottom channel with a slight chamfer step at the top
-  add(M.frame, box(TW, BF - 0.004, TD, 0, TY + (BF - 0.004) / 2, TZ, 0.0025));
-  add(M.frame, box(TW - 0.004, 0.0045, TD - 0.004, 0, TY + BF - 0.00225, TZ, 0.0015));
-  // top rim: four bars around the glass
+  // black rubber/ABS footing line, bottom channel with a slight chamfer step at the top
+  add(M.shadowGap, box(TW - 0.006, 0.003, TD - 0.006, 0, TY + 0.0015, TZ));
+  add(M.frame, box(TW, BF - 0.0075, TD, 0, TY + 0.003 + (BF - 0.0075) / 2, TZ, 0.003, 3));
+  add(M.frame, box(TW - 0.005, 0.0055, TD - 0.005, 0, TY + BF - 0.00275, TZ, 0.002, 2));
+  // moulded corner caps (glossier) on the bottom channel
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(M.cap, box(0.03, BF - 0.006, 0.03, sx * (THW - 0.0145), TY + 0.003 + (BF - 0.006) / 2, TZ + sz * (THD - 0.0145), 0.004, 3));
+  // top rim: four bars around the glass, corner caps
   const RY = GY1 + RIM / 2;
-  add(M.frame, box(TW, RIM, 0.024, 0, RY, TZ + THD - 0.012, 0.0025));
-  add(M.frame, box(TW, RIM, 0.024, 0, RY, TZ - THD + 0.012, 0.0025));
-  add(M.frame, box(0.024, RIM, TD - 0.044, -THW + 0.012, RY, TZ, 0.0025));
-  add(M.frame, box(0.024, RIM, TD - 0.044, THW - 0.012, RY, TZ, 0.0025));
+  add(M.frame, box(TW, RIM, 0.026, 0, RY, TZ + THD - 0.013, 0.003, 3));
+  add(M.frame, box(TW, RIM, 0.026, 0, RY, TZ - THD + 0.013, 0.003, 3));
+  add(M.frame, box(0.026, RIM, TD - 0.048, -THW + 0.013, RY, TZ, 0.003, 3));
+  add(M.frame, box(0.026, RIM, TD - 0.048, THW - 0.013, RY, TZ, 0.003, 3));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(M.cap, box(0.03, RIM + 0.001, 0.03, sx * (THW - 0.0145), RY, TZ + sz * (THD - 0.0145), 0.004, 3));
   add(M.frame, box(TW - 0.04, 0.004, TD - 0.04, 0, GY1 + RIM - 0.002, TZ));        // lid seat (blocks the gap)
-  // lid: fixed rear section + hinged front feed flap with a hairline gap
+  // lid: fixed rear section + hinged front feed flap; rounded 4-5 mm edges, hairline hinge gap
   const LY0 = GY1 + RIM + 0.0012, LH = LID - 0.0012;
-  const FL = 0.12;                                   // flap depth
-  add(M.lid, box(TW - 0.002, LH, TD - FL - 0.0015, 0, LY0 + LH / 2, TZ - FL / 2 - 0.00075, 0.005, 3));
-  add(M.lid, box(TW - 0.002, LH - 0.002, FL, 0, LY0 + (LH - 0.002) / 2, TZ + THD - FL / 2, 0.005, 3));
-  add(M.shadowGap, box(TW - 0.012, LH - 0.006, 0.003, 0, LY0 + (LH - 0.006) / 2, TZ + THD - FL - 0.0008));
-  add(M.frame, box(0.06, 0.006, 0.012, 0, LY0 + LH - 0.012, TZ + THD + 0.0015, 0.002)); // lift tab
-  // rear hinge strip (slightly lighter, catches light)
-  M.hinge = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.35 });
-  add(M.hinge, box(TW * 0.86, 0.004, 0.018, 0, LY0 + LH + 0.0015, TZ - THD + 0.03, 0.0015));
+  const FL = 0.13;                                   // flap depth
+  const zSplit = TZ + THD - FL;
+  {
+    // rear section with a cable/filter cut-out notch at the back right
+    const rd = TD - FL - 0.002, rz = TZ - THD + rd / 2;
+    add(M.lid, box(TW - 0.002, LH, rd, 0, LY0 + LH / 2, rz, 0.0045, 3));
+    add(M.shadowGap, box(0.05, 0.016, 0.014, 0.30, LY0 + 0.007, TZ - THD + 0.0065));      // cut-out
+    // front flap slightly lower top surface, with a finger notch at the front centre
+    add(M.lid, box(TW - 0.002, LH - 0.0025, FL - 0.002, 0, LY0 + (LH - 0.0025) / 2, TZ + THD - FL / 2 + 0.001, 0.0045, 3));
+    add(M.shadowGap, box(TW - 0.016, LH - 0.006, 0.0022, 0, LY0 + (LH - 0.006) / 2 + 0.001, zSplit));
+    // hinge knuckles along the split line
+    for (const hx of [-0.3, -0.1, 0.1, 0.3]) { const k = new THREE.CylinderGeometry(0.0042, 0.0042, 0.05, 10); k.rotateZ(Math.PI / 2); k.translate(hx, LY0 + LH - 0.0035, zSplit); add(M.cap, k); }
+    add(M.shadowGap, box(0.07, 0.011, 0.0012, 0, LY0 + LH - 0.0105, TZ + THD + 0.0004));    // finger notch (dark recess)
+    add(M.cap, box(0.076, 0.002, 0.004, 0, LY0 + LH - 0.0165, TZ + THD + 0.001, 0.0008));   // notch lip catching light
+  }
 
   // ================================================================== GLASS / WATER
   const iz0 = TZ - GZ, iz1 = TZ + GZ;               // glass outer z
@@ -304,6 +363,17 @@ export function build(THREE) {
       box(GT, bh, 2 * GZ - 2 * GT, -GX + GT / 2, by, TZ), box(GT, bh, 2 * GZ - 2 * GT, GX - GT / 2, by, TZ),
     ].map(clean));
     const gm = new THREE.Mesh(gb, M.glass); group.add(gm);
+  }
+  // reflection skins on the outer glass faces + TIR mirrors on the inside of the end panes
+  {
+    const GHt = GY1 - GY0, gy = (GY0 + GY1) / 2, sk = [];
+    const f = new THREE.PlaneGeometry(2 * GX, GHt); f.translate(0, gy, iz1 + 0.0003); sk.push(f);
+    const bk = new THREE.PlaneGeometry(2 * GX, GHt); bk.rotateY(Math.PI); bk.translate(0, gy, iz0 - 0.0016); sk.push(bk);
+    for (const sx of [-1, 1]) { const e = new THREE.PlaneGeometry(2 * GZ, GHt); e.rotateY(sx * Math.PI / 2); e.translate(sx * (GX + 0.0003), gy, TZ); sk.push(e); }
+    const rm = new THREE.Mesh(mergeGeometries(sk.map(clean)), M.reflect); rm.renderOrder = 6; rm.name = 'glass-reflection'; group.add(rm);
+    const ti = [];
+    for (const sx of [-1, 1]) { const e = new THREE.PlaneGeometry(2 * GZ - 2 * GT, WL - GY0); e.rotateY(-sx * Math.PI / 2); e.translate(sx * (GX - GT - 0.0004), (WL + GY0) / 2, TZ); ti.push(e); }
+    const tm = new THREE.Mesh(mergeGeometries(ti.map(clean)), M.tir); tm.renderOrder = 2; tm.name = 'tir'; group.add(tm);
   }
   // back background film on the outside of the back pane
   add(M.backFilm, box(2 * GX - 0.002, GY1 - GY0, 0.0008, 0, (GY0 + GY1) / 2, iz0 - 0.0006));
@@ -330,7 +400,7 @@ export function build(THREE) {
   };
   {
     const gt = gravelTex(1024, 512, 0.40, 0.20);
-    M.gravel = new THREE.MeshStandardMaterial({ map: gt.map, normalMap: gt.normalMap, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.82, color: 0xffffff });
+    M.gravel = new THREE.MeshStandardMaterial({ map: gt.map, normalMap: gt.normalMap, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.7, color: 0xffffff });
     [gt.map, gt.normalMap].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
     const NX = 96, NZ = 44, w = 2 * IX, d = IZ1 - IZ0;
     const g = new THREE.PlaneGeometry(w, d, NX, NZ); g.rotateX(-Math.PI / 2); g.translate(0, 0, TZ);
@@ -356,6 +426,35 @@ export function build(THREE) {
     add(M.gravel, fs);
     const lsk = skirt(d, 0.3, (s) => [-IX, TZ - s, -1, 0]); add(M.gravel, lsk);
     const rsk = skirt(d, 0.6, (s) => [IX, TZ + s, 1, 0]); add(M.gravel, rsk);
+    // individual 3D pebbles: pressed flat against the front glass and lying on the surface
+    const pc = canvas(16, 4), pctx = pc.getContext('2d');
+    PEB.concat(['#3a3029', '#e8dcc4', '#5c4c3a', '#c8b48c']).forEach((c, i) => { pctx.fillStyle = c; pctx.fillRect(i, 0, 1, 4); });
+    const ptex = tex(pc, true); ptex.magFilter = ptex.minFilter = THREE.NearestFilter; ptex.generateMipmaps = false;
+    M.pebble = new THREE.MeshPhysicalMaterial({ map: ptex, roughness: 0.55, clearcoat: 0.3, clearcoatRoughness: 0.35, color: 0xffffff });
+    const base = new THREE.IcosahedronGeometry(1, 0);
+    const pebble = (x, y, z, r, flatZ) => {
+      const g = base.clone(), p = g.attributes.position, nrm = new Float32Array(p.count * 3), uvA = new Float32Array(p.count * 2);
+      const sx = rr(0.8, 1.25), sy = rr(0.55, 0.85), sz = flatZ ? 0.55 : rr(0.8, 1.2), ci = Math.floor(rnd() * 16), rot = rnd() * Math.PI;
+      for (let i = 0; i < p.count; i++) {
+        let vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
+        nrm[i * 3] = vx / sx; nrm[i * 3 + 1] = vy / sy; nrm[i * 3 + 2] = vz / sz;
+        vx *= sx * r; vy *= sy * r; vz *= sz * r;
+        const c = Math.cos(rot), sn = Math.sin(rot); const rx = vx * c - vy * sn * (flatZ ? 1 : 0), ry = flatZ ? vx * sn + vy * c : vy;
+        const rz = flatZ ? vz : vz * c + vx * sn; const fx = flatZ ? rx : vx * c - vz * sn;
+        p.setXYZ(i, fx + x, ry + y, (flatZ ? Math.min(rz, r * 0.25) : rz) + z); uvA[i * 2] = (ci + 0.5) / 16; uvA[i * 2 + 1] = 0.5;
+      }
+      g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.normalizeNormals(); g.setAttribute('uv', new THREE.BufferAttribute(uvA, 2));
+      add(M.pebble, g);
+    };
+    for (let i = 0; i < 300; i++) {                  // against the front pane (seen in section)
+      const x = rr(-IX + 0.005, IX - 0.005), top = gH(x, IZ1);
+      const y = GY0 + 0.003 + Math.pow(rnd(), 0.7) * (top - 0.002);
+      pebble(x, y, IZ1 - 0.0028, rr(0.0022, 0.0042), true);
+    }
+    for (let i = 0; i < 230; i++) {                  // loose on top, mostly in the front half
+      const x = rr(-IX + 0.006, IX - 0.006), z = IZ1 - 0.004 - Math.pow(rnd(), 1.6) * (IZ1 - IZ0) * 0.8;
+      pebble(x, GY0 + 0.002 + gH(x, z) + 0.0008, z, rr(0.0022, 0.0045), false);
+    }
   }
 
   // ================================================================== PLANTS & DECOR
@@ -417,7 +516,7 @@ export function build(THREE) {
     }
     ctx.putImageData(img, 0, 0);
     M.moss = new THREE.MeshStandardMaterial({ map: tex(c, true, [3, 2]), normalMap: tex(normalFromHeight(hf, 128, 128, 4), false, [3, 2]), roughness: 0.95, color: 0x9aaa96 });
-    const g = new THREE.IcosahedronGeometry(0.045, 4); const p = g.attributes.position;
+    const g = new THREE.IcosahedronGeometry(0.045, 3); const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i); const k = 1 + (fbm(v.x * 60 + 5, v.y * 60 + v.z * 40, 3) - 0.5) * 0.35; v.multiplyScalar(k); v.y *= 0.62; p.setXYZ(i, v.x, v.y, v.z); }
     g.computeVertexNormals(); const mx = -0.075, mz = TZ + 0.06; g.translate(mx, gH(mx, mz) + plantBase + 0.018, mz); add(M.moss, g);
     M.grass = new THREE.MeshStandardMaterial({ map: frondTex('#58b048', '#2f7a2c', '#7ccc5a', false), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.5, color: 0xb8c8b0 });

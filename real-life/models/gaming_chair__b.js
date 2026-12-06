@@ -133,18 +133,18 @@ export function build(THREE) {
       const ridge = Wr[i4] / 255, val = Wr[i4 + 1] / 255, fl = K[i4] / 255, ck = K[i4 + 1] / 255, pol = K[i4 + 2] / 255;
       const peb = PEB[(y & 255) * 256 + (x & 255)], lf = fbm(nzA, x / W * 9, y / H * 9 * H / W, 3) - 0.5, mf = nzB(x / 9, y / 9) - 0.5;
       hf[i] = 0.5 + 0.22 * puff - 0.5 * seam + 0.14 * st - 0.18 * pf + 0.075 * (peb - 0.5) * (1 - pf) * (1 - fl) + 0.3 * (ridge - val) - 0.12 * fl - 0.08 * ck;
-      let b = 21 + lf * 7 + mf * 2 + (peb - 0.5) * 4;
+      let b = (o.base || 21) + lf * 7 + mf * 2 + (peb - 0.5) * 4;
       let r = b, g = b, bl = b + 2;
       const gk = 0.92 + lf * 0.25 + (peb - 0.5) * 0.06;
       r = lerp(r, gcol[0] * gk, gm); g = lerp(g, gcol[1] * gk, gm); bl = lerp(bl, gcol[2] * gk, gm);
       const ao = (1 - 0.7 * seam) * (0.86 + 0.14 * puff) * (1 - 0.45 * pf) * (1 - 0.3 * val + 0.18 * ridge);
       r *= ao; g *= ao; bl *= ao;
-      const th = gm > 0.5 ? [22, 92, 46] : [44, 44, 47], sa = st * 0.85; r = lerp(r, th[0], sa); g = lerp(g, th[1], sa); bl = lerp(bl, th[2], sa);
+      const th = gm > 0.5 ? [22, 92, 46] : (o.thread || [44, 44, 47]), sa = st * 0.85; r = lerp(r, th[0], sa); g = lerp(g, th[1], sa); bl = lerp(bl, th[2], sa);
       r += 4 * pol; g += 4 * pol; bl += 4 * pol;
       const fb = 92 + mf * 30; r = lerp(r, fb, fl); g = lerp(g, fb, fl); bl = lerp(bl, fb - 3, fl);
       r *= 1 - 0.55 * ck; g *= 1 - 0.55 * ck; bl *= 1 - 0.55 * ck;
       cd[i4] = r; cd[i4 + 1] = g; cd[i4 + 2] = bl; cd[i4 + 3] = 255;
-      const ro = clamp(0.5 + lf * 0.1 + 0.2 * seam + 0.04 * pf - 0.12 * pol + 0.38 * fl + 0.1 * val + 0.05 * st, 0.2, 1) * 255;
+      const ro = clamp((o.rough || 0.5) + lf * 0.1 + 0.2 * seam + 0.04 * pf - 0.12 * pol + 0.38 * fl + 0.1 * val + 0.05 * st, 0.2, 1) * 255;
       rdat[i4] = rdat[i4 + 1] = rdat[i4 + 2] = ro; rdat[i4 + 3] = 255;
     }
     cc.getContext('2d').putImageData(cimg, 0, 0); rc.getContext('2d').putImageData(rimg, 0, 0);
@@ -317,7 +317,7 @@ export function build(THREE) {
     seams.push([[-bc(0.30), 0.30], [bc(0.30), 0.30]]);
     perf.push([...sample((L) => -bc(L) + 0.008, 0.31, 0.61, 30), ...sample((L) => bc(L) - 0.008, 0.61, 0.31, 30)]);
     perf.push([...sample((L) => -bc(L) + 0.008, 0.0, 0.29, 30), ...sample((L) => bc(L) - 0.008, 0.29, 0.0, 30)]);
-    return bakePanel({ w: 1024, h: 2048, x0: -0.256, x1: 0.256, v0: BV0, v1: BV1, seams, green, perf, wrinkles: wr, polish: [{ x: 0, v: 0.25, r: 0.12, a: 0.35, sy: 1.6 }, { x: 0, v: 0.72, r: 0.07, a: 0.3 }] });
+    return bakePanel({ w: 1024, h: 2048, x0: -0.256, x1: 0.256, v0: BV0, v1: BV1, seams, green, perf, wrinkles: wr, polish: [{ x: 0, v: 0.25, r: 0.1, a: 0.12, sy: 1.6 }, { x: 0, v: 0.72, r: 0.06, a: 0.1 }] });
   })();
   const SV0 = -0.30, SV1 = 0.40;
   const seatPanel = (() => {
@@ -349,7 +349,7 @@ export function build(THREE) {
       for (let k = 0; k < 5; k++) { const L0 = rr(0.05, 0.6), x0 = s * rr(0.05, 0.18); wr.push({ pts: [[x0, L0], [x0 + rr(-0.03, 0.03), L0 + rr(0.04, 0.1)]], w: 0.008, a: rr(0.1, 0.25) }); }
     }
     seams.push(sample((x) => x, -ins(0.66), ins(0.66), 2).map(([x]) => [x, 0.66]));
-    return bakePanel({ w: 512, h: 1024, x0: -0.256, x1: 0.256, v0: BV0, v1: BV1, seams, green: [], wrinkles: wr, polish: [] });
+    return bakePanel({ w: 512, h: 1024, x0: -0.256, x1: 0.256, v0: BV0, v1: BV1, seams, green: [], wrinkles: wr, polish: [], base: 30, thread: [70, 70, 74], rough: 0.36 });
   })();
 
   // ------------------------------------------------------------ materials
@@ -405,7 +405,7 @@ export function build(THREE) {
     const pm = new THREE.Matrix4().multiplyMatrices(BACKM, mat4([0.014, PL, ph], [-0.06, 0.03, -0.045]));
     add('pillow', sg, pm);
     const wp = []; for (let k = 0; k < 96; k++) { const a = k / 96 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); const xn = Math.sign(c) * Math.abs(c) ** 0.32, yn = Math.sign(s) * Math.abs(s) ** 0.32; wp.push(V3(xn * A * (1 + 0.04 * (1 - yn * yn)) * 1.005, yn * B * 1.01, 0)); }
-    add('green', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wp, true), 160, 0.0042, 6, true), pm);
+    add('green', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wp, true), 90, 0.0042, 5, true), pm);
     // elastic strap around the head section (slightly twisted)
     const sp = [[-0.112, 0.07], [-0.146, 0.05], [-0.163, 0.0], [-0.156, -0.048], [-0.11, -0.066], [0, -0.07], [0.11, -0.066], [0.156, -0.048], [0.165, 0.0], [0.15, 0.05], [0.118, 0.068]]
       .map(([x, h], i) => V3(x, PL - 0.002 + 0.004 * Math.sin(i), h));
@@ -426,13 +426,13 @@ export function build(THREE) {
   const BLK = 0.0058;
   const dustNz = makeNoise(32, 5150);
   const plasticCol = (dust = 0) => (p, n) => {
-    const up = Math.max(0, n.y) ** 2, d = dust * up * (0.35 + 0.65 * fbm(dustNz, p.x * 9 + 3, p.z * 9 + 1, 3));
+    const up = Math.max(0, n.y) ** 2, d = dust * up * (0.15 + 0.85 * sstep(0.35, 0.7, fbm(dustNz, p.x * 9 + 3, p.z * 9 + 1, 3)));
     const v = BLK * (0.9 + 0.2 * dustNz(p.x * 40, p.y * 40 + p.z * 40)) + d * 0.09; return [v, v, v * 1.02];
   };
   // ---- base: hub + 5 arms
   const baseRot = 0.31;
   {
-    const hub = lathe([[0, 0.104], [0.043, 0.104], [0.051, 0.112], [0.053, 0.128], [0.052, 0.148], [0.047, 0.158], [0.036, 0.166], [0.031, 0.168], [0.03, 0.172]], 36);
+    const hub = lathe([[0, 0.104], [0.043, 0.104], [0.051, 0.112], [0.053, 0.128], [0.052, 0.148], [0.047, 0.158], [0.036, 0.166], [0.031, 0.168], [0.03, 0.172]], 24);
     add('plastic', vcol(hub, plasticCol(0.6)));
     for (let k = 0; k < 5; k++) {
       const a = baseRot + k * Math.PI * 2 / 5, d = V3(Math.cos(a), 0, Math.sin(a)), side = V3(-Math.sin(a), 0, Math.cos(a)), secs = [];
@@ -442,13 +442,13 @@ export function build(THREE) {
         const y = lerp(0.139, 0.104, sstep(0, 1, t)) + 0.004 * Math.sin(t * Math.PI);
         secs.push({ c: d.clone().multiplyScalar(r).setY(y), ax: side, ay: V3(0, 1, 0), w: lerp(0.031, 0.0225, t) * tip, hT: lerp(0.02, 0.0155, t) * tip, hB: 0.011 * tip, e: 3.2 });
       }
-      const arm = sweep(secs, 20);
+      const arm = sweep(secs, 16);
       add('plastic', vcol(arm, (p, n) => { const c = plasticCol(1)(p, n), r = Math.hypot(p.x, p.z), sc = sstep(0.29, 0.33, r) * Math.max(0, n.y + 0.3) * (0.4 + 0.6 * dustNz(p.x * 80, p.z * 80)); return c.map((v) => v + sc * 0.03); }));
       // caster socket boss under the tip
       const boss = new THREE.CylinderGeometry(0.0145, 0.016, 0.02, 18); add('plastic', vcol(boss, plasticCol(0)), mat4([d.x * 0.312, 0.088, d.z * 0.312]));
       // ---- caster
       const ca = rr(0, Math.PI * 2), cm = new THREE.Matrix4().multiplyMatrices(mat4([d.x * 0.312, 0, d.z * 0.312]), mat4([0, 0, 0], [0, ca, 0]));
-      const tyre = lathe([[0.006, -0.0085], [0.022, -0.0085], [0.0275, -0.0075], [0.0298, -0.004], [0.0302, 0], [0.0298, 0.004], [0.0275, 0.0075], [0.022, 0.0085], [0.006, 0.0085]], 20);
+      const tyre = lathe([[0.006, -0.0085], [0.022, -0.0085], [0.0275, -0.0075], [0.0298, -0.004], [0.0302, 0], [0.0298, 0.004], [0.0275, 0.0075], [0.022, 0.0085], [0.006, 0.0085]], 16);
       for (const sx of [-1, 1]) {
         add('wheel', tyre.clone(), new THREE.Matrix4().multiplyMatrices(cm, mat4([sx * 0.0195, 0.0302, -0.022], [0, 0, Math.PI / 2])));
         add('plastic', vcol(new THREE.CylinderGeometry(0.012, 0.014, 0.003, 18), plasticCol(0)), new THREE.Matrix4().multiplyMatrices(cm, mat4([sx * 0.0285, 0.0302, -0.022], [0, 0, Math.PI / 2])));
@@ -457,7 +457,7 @@ export function build(THREE) {
       for (let i = 0; i <= 10; i++) { const th = (-15 + i * 7.5) * Math.PI / 180; const px = zc + R * Math.cos(th), py = yc + R * Math.sin(th); i ? body.lineTo(px, py) : body.moveTo(px, py); }
       body.lineTo(0.011, 0.077); body.lineTo(-0.009, 0.079);
       for (let i = 0; i <= 10; i++) { const th = (115 + i * 8) * Math.PI / 180; body.lineTo(zc + R * Math.cos(th), yc + R * Math.sin(th)); }
-      const bg = new THREE.ExtrudeGeometry(body, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 2, curveSegments: 6 });
+      const bg = new THREE.ExtrudeGeometry(body, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1, curveSegments: 6 });
       add('plastic', vcol(bg, plasticCol(0.8)), new THREE.Matrix4().multiplyMatrices(cm, mat4([0.011, 0, 0], [0, -Math.PI / 2, 0])));
       const hood = new THREE.Shape(); for (let i = 0; i <= 16; i++) { const th = (12 + i * 9.8) * Math.PI / 180; const px = zc + 0.0372 * Math.cos(th), py = yc + 0.0372 * Math.sin(th); i ? hood.lineTo(px, py) : hood.moveTo(px, py); }
       for (let i = 16; i >= 0; i--) { const th = (12 + i * 9.8) * Math.PI / 180; hood.lineTo(zc + 0.0335 * Math.cos(th), yc + 0.0335 * Math.sin(th)); }
@@ -473,7 +473,7 @@ export function build(THREE) {
     pts.push([0.0305, 0.228], [0.0305, 0.232], [0.0272, 0.234]);
     for (let y = 0.236; y < 0.285; y += 0.006) pts.push([0.0272, y], [0.0262, y + 0.003]);
     pts.push([0.027, 0.287], [0.025, 0.29], [0.0, 0.29]);
-    add('plastic', vcol(lathe(pts, 32), plasticCol(0.25)));
+    add('plastic', vcol(lathe(pts, 20), plasticCol(0.25)));
     add('chrome', new THREE.CylinderGeometry(0.0128, 0.0128, 0.05, 24), mat4([0, 0.31, 0]));
   }
   // ---- seat tilt mechanism, levers, knob
@@ -505,7 +505,7 @@ export function build(THREE) {
     add('plastic', vcol(sweep(secs, 24), plasticCol(0.3)));
     add('plastic', vcol(new RoundedBoxGeometry(0.008, 0.03, 0.018, 2, 0.003), plasticCol(0)), mat4([xp + s * 0.019, 0.6, zp + 0.02]));
     // pad
-    const pad = new RoundedBoxGeometry(0.09, 0.034, 0.25, 4, 0.013), pp = pad.attributes.position;
+    const pad = new RoundedBoxGeometry(0.09, 0.034, 0.25, 3, 0.013), pp = pad.attributes.position;
     for (let i = 0; i < pp.count; i++) if (pp.getY(i) > 0) pp.setY(i, pp.getY(i) + 0.004 * (1 - (pp.getX(i) / 0.045) ** 2) * (1 - (pp.getZ(i) / 0.125) ** 4));
     pad.computeVertexNormals();
     add('pad', pad, mat4([xp - s * 0.004, 0.668, zp + 0.035], [0, s * 0.02, 0]));
@@ -533,7 +533,7 @@ export function build(THREE) {
 
   // ------------------------------------------------------------ striped throw draped over the seat
   {
-    const nu = 38, nt = 50, U = 0.31, TL = 0.64, zs = -0.19, zr = SEAT.zf, off = 0.005;
+    const nu = 32, nt = 46, U = 0.31, TL = 0.64, zs = -0.19, zr = SEAT.zf, off = 0.005;
     const Pt = [], NMt = [], UVt = [];
     const top = (x, z) => { const a0 = sW(z) - sRR, t = Math.min(Math.abs(x) / a0, 1), h = sHt(clamp(x, -a0, a0), t, z), cr = sHt(Math.sign(x || 1) * a0, 1, z); return h + 0.5 * (cr - h) * (1 - t) ** 0.5 * 0.9; };
     for (let j = 0; j <= nt; j++) {
@@ -542,25 +542,29 @@ export function build(THREE) {
         const u = -U + 2 * U * i / nu; let xw = u + 0.025 + 0.06 * (t - 0.3);
         let y, z, hang = 0; const zt = zs + t;
         const a0 = sW(Math.min(zt, zr)) - sRR, ax = Math.abs(xw);
-        const ymid = (sHt(0, 0, zr) + sHb(0, 0, zr)) / 2, Ry = sHt(clamp(xw, -a0, a0), Math.min(ax / a0, 1), zr) - ymid + off, Rz = 0.05 + off;
+        const ymid = (sHt(0, 0, zr) + sHb(0, 0, zr)) / 2, Ry = sHt(clamp(xw, -a0, a0), Math.min(ax / a0, 1), zr) - ymid + off, Rz = 0.05 + off + 0.008;
         const arcQ = Math.PI / 4 * (Ry + Rz);
         if (zt <= zr) { z = zt; y = top(xw, zt) + off; }
         else {
           const d = zt - zr;
           if (d < arcQ) { const f = d / arcQ * Math.PI / 2; z = zr + Rz * Math.sin(f); y = ymid + Ry * Math.cos(f); }
-          else { const e = d - arcQ; hang = e; z = zr + Rz + 0.07 * e + (0.004 + 0.09 * e) * (0.55 * Math.sin(u * 2 * Math.PI / 0.13 + 0.7) + 0.3 * Math.sin(u * 2 * Math.PI / 0.071 + 2.1)); y = ymid - e; xw *= 1 + 0.12 * e; }
+          else { const e = d - arcQ; hang = e; z = zr + Rz + 0.004 + 0.07 * e + (0.1 * e) * (0.55 * Math.sin(u * 2 * Math.PI / 0.13 + 0.7) + 0.3 * Math.sin(u * 2 * Math.PI / 0.071 + 2.1)); y = ymid - e; xw *= 1 + 0.12 * e; }
         }
         // side wrap over the bolster rim
         let x = xw; const ex = ax - a0;
         if (ex > 0) {
           const zz = Math.min(zt, zr), cr = sHt(Math.sign(xw) * a0, 1, zz), mid = (cr + SEAT.bot) / 2, Rr = sRR + off, Ryy = cr - mid + off, aq = Math.PI / 4 * (Rr + Ryy);
-          const fade = 1 - sstep(0.0, 0.05, hang);
+          const fade = 1;
           let dx, dy; if (ex < aq) { const f = ex / aq * Math.PI / 2; dx = Rr * Math.sin(f); dy = Ryy * (1 - Math.cos(f)); } else { dx = Rr + 0.05 * (ex - aq); dy = Ryy + (ex - aq); }
           x = Math.sign(xw) * (a0 + dx * fade + (ex) * (1 - fade)); y -= dy * fade;
         }
         // soft folds and a diagonal ridge on the seat
         y += 0.004 * (fbm(nzB, u * 9 + 3, t * 9, 3) - 0.5) + 0.007 * Math.exp(-(((u * 0.7 + t - 0.22) / 0.025) ** 2)) * (1 - hang * 6) * (zt < zr ? 1 : 0);
         y += 0.006 * Math.sin(u * 40 + 1) * sstep(0.1, 0.2, hang);
+        if (zt < zr + 0.02) { // a couple of soft folds lying across the seat
+          y += 0.009 * Math.exp(-(((u * 0.35 - t + 0.36) / 0.018) ** 2)) * sstep(-0.3, -0.1, u) + 0.006 * Math.exp(-(((u * -0.5 - t + 0.12) / 0.015) ** 2)) * sstep(-0.05, 0.15, u);
+          y += 0.004 * Math.exp(-(((t - 0.03) / 0.02) ** 2)); // rolled back edge
+        }
         row.push(V3(x, y, z)); UVt.push(u, t);
       }
       Pt.push(row);
@@ -576,7 +580,7 @@ export function build(THREE) {
     const id = (j, i) => j * (nu + 1) + i;
     for (let j = 0; j < nt; j++) for (let i = 0; i < nu; i++) {
       const a = id(j, i), b = id(j, i + 1), c = id(j + 1, i), d = id(j + 1, i + 1);
-      idx.push(topI[a], topI[d], topI[b], topI[a], topI[c], topI[d]); idx.push(botI[a], botI[b], botI[d], botI[a], botI[d], botI[c]);
+      idx.push(topI[a], topI[d], topI[b], topI[a], topI[c], topI[d]);
     }
     const edge = (list) => { for (let k = 0; k < list.length - 1; k++) { const [a, b] = [list[k], list[k + 1]]; const p0 = Pt[a[0]][a[1]], p1 = Pt[b[0]][b[1]]; const n = V3().subVectors(p1, p0).cross(NMt[a[0]][a[1]]).normalize();
       const i0 = pushV(p0, n, 0, 0), i1 = pushV(p1, n, 0.01, 0), i2 = pushV(p1.clone().addScaledVector(NMt[b[0]][b[1]], -th), n, 0.01, 0.003), i3 = pushV(p0.clone().addScaledVector(NMt[a[0]][a[1]], -th), n, 0, 0.003); idx.push(i0, i3, i2, i0, i2, i1); } };

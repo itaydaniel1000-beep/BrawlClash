@@ -120,7 +120,7 @@ export function build(THREE) {
     }
     // recessed plinth: darker, shaded under the bottom flap's overhang, dirtier toward the floor
     const p = mctx.createLinearGradient(0, pxY(PLINTH_H), 0, pxY(0));
-    p.addColorStop(0, 'rgba(50,42,34,0.42)'); p.addColorStop(0.25, 'rgba(60,52,44,0.20)'); p.addColorStop(0.8, 'rgba(70,62,52,0.12)'); p.addColorStop(1, 'rgba(50,44,36,0.22)');
+    p.addColorStop(0, 'rgba(50,42,34,0.34)'); p.addColorStop(0.3, 'rgba(60,52,44,0.14)'); p.addColorStop(0.8, 'rgba(70,62,52,0.06)'); p.addColorStop(1, 'rgba(50,44,36,0.14)');
     mctx.fillStyle = p; mctx.fillRect(0, pxY(PLINTH_H + 0.002), TW, pxY(0) - pxY(PLINTH_H + 0.002));
   }
   // shoe scuffs on the plinth
@@ -182,8 +182,8 @@ export function build(THREE) {
 
   // fronts + plinth (textured melamine, planar UV)
   const fronts = [];
-  const plinth = rbox(W - 2 * SIDE + 0.002, PLINTH_H, 0.016, 0.0015, 0, PLINTH_H / 2, ZC - 0.013 - 0.008);
-  fronts.push(plinth);
+  const plinth = rbox(W - 2 * SIDE + 0.002, PLINTH_H, 0.016, 0.0015, 0, PLINTH_H / 2, ZF - 0.012 - 0.008);
+  const plinthGeo = planarUV(prep(plinth));
   const tilts = [0.0055, 0.0068, 0.0048];        // top of each flap leans out ~1 mm
   const rolls = [0.0005, -0.0028, 0.0009];       // middle flap droops ~1 mm on one side
   const frontCentres = [];
@@ -204,6 +204,9 @@ export function build(THREE) {
   // RoundedBox only has corner vertices: subdivide fronts would be costly, the bow is cosmetic.
   const frontGeo = merged(fronts); planarUV(frontGeo); frontGeo.computeVertexNormals();
   add(frontGeo, matFront, 'fronts');
+  // recessed kick plinth: same board, sits in the shadow of the bottom flap's overhang
+  const matPlinth = matFront.clone(); matPlinth.color.set(0xd6cfc1);
+  add(plinthGeo, matPlinth, "plinth");
 
   // ------------------------------------------------------------------ bar pulls (satin nickel)
   const matNickel = new THREE.MeshPhysicalMaterial({ color: 0xb9b7b1, metalness: 1.0, roughness: 0.34, anisotropy: 0.55, anisotropyRotation: Math.PI / 2 });
@@ -327,7 +330,7 @@ export function build(THREE) {
     const u = x / FN * Math.PI * 2, v = y / FN * Math.PI * 2;
     const tw = (fx, fy, s) => vnoise(Math.cos(u) * fx + s, Math.sin(u) * fx + Math.cos(v) * fy) * 0.5 + vnoise(Math.sin(v) * fy + s, Math.cos(u) * fx * 0.7 + 3);
     const twill = 0.5 + 0.5 * Math.sin(((x + y) % 8) / 8 * Math.PI * 2);
-    hfab[y * FN + x] = tw(2, 2, 0) * 0.5 + tw(6, 6, 5) * 0.2 + twill * 0.18 + hash(x, y) * 0.06;
+    hfab[y * FN + x] = tw(2, 2, 0) * 0.5 + tw(6, 6, 5) * 0.2 + twill * 0.10 + hash(x, y) * 0.06;
   }
   const fabN = tex(normalFromHeight(hfab, FN, FN, 2.2), false, [6, 6]);
   // colour map: very dark charcoal with slight fibre mottling and lint
@@ -414,13 +417,15 @@ export function build(THREE) {
       for (let j = 0; j <= nT; j++) {
         const th = (j / nT) * Math.PI * 2 - Math.PI;     // seam at the back centre
         const s = Math.sin(th), c = Math.cos(th);
-        const W = o.w(v), xc = o.xc(v);
+        const Lx = o.lx(v), Rx = o.rx(v), W = (Rx - Lx) / 2, xc = (Rx + Lx) / 2;
         let D = o.d(v, s), DB = o.db;
         // rounded hem
         const k = v > o.v0 ? Math.sqrt(Math.max(0, 1 - ((v - o.v0) / (1 - o.v0)) ** 2)) : 1;
         D = 0.004 + (D - 0.004) * k; DB = 0.002 + (DB - 0.002) * k;
         const deep = smooth(0.12, 1.0, v);
-        const fold = o.fold * deep * (0.55 * Math.sin(s * Math.PI * o.f1 + o.seed) + 0.3 * Math.sin(s * Math.PI * o.f2 + o.seed * 2.1) + 0.15 * Math.sin(s * Math.PI * 13 + o.seed * 0.7));
+        const fan = 0.7 + 0.3 * v;
+        let fold = o.fold * deep * (0.5 * Math.sin(s * Math.PI * o.f1 * fan + o.seed) + 0.3 * Math.sin(s * Math.PI * o.f2 * fan + o.seed * 2.1 + v * 1.5) + 0.2 * Math.sin(s * Math.PI * 11 * fan + o.seed * 0.7 - v * 3));
+        if (o.plk !== undefined) fold += smooth(0.08, 0.2, v) * (-0.007 * Math.exp(-(((s - o.plk) / 0.05) ** 2)) + 0.004 * smooth(o.plk - 0.02, o.plk + 0.06, s));
         const lump = n3(s * 2 + o.seed, v * 4, o.seed) * 0.25;
         let x = xc + W * s * (1 + 0.03 * Math.sin(v * 9 + o.seed)) + (c > 0 ? 0 : 0);
         let z = o.zb + DB;
@@ -450,11 +455,14 @@ export function build(THREE) {
   const hookY = BAR_BOT - 0.038, hookZ = ZW + 0.040;
   const XR = W / 2 + 0.004;                // cabinet top's right edge (with overhang)
   // fabric that would sink into the cabinet top piles up on it and slides a little forward
-  const pileOnTop = (lift, spread, zMax) => (x, y, z) => {
-    const floor = H + 0.006;
-    if (y < floor && x < XR - 0.004 && z < ZF) {
-      const drop = floor - y;
-      return [x - drop * 0.05, floor + drop * lift + 0.004 * Math.sin(x * 70 + z * 40), Math.min(z + drop * spread, zMax)];
+  // the part below the top surface is laid forward over the top and folded back on itself
+  // (accordion), its thickness turning into height: a crumpled pile resting on the board
+  const pileOnTop = (zb, Lz) => (x, y, z) => {
+    const floor = H + 0.004;
+    if (y < floor && x < XR - 0.004) {
+      const drop = floor - y, t = Math.max(0, z - zb);
+      // tucked under the crumpled heap modelled separately below
+      return [x, floor + 0.002 + t * 0.4, zb + 0.008 + Math.min(drop, Lz) * 0.55 + t * 0.3];
     }
     if (y < floor && x < XR + 0.012) return [XR + 0.012 + (x - XR + 0.004) * 0.15, y, z];
     return [x, y, z];
@@ -463,11 +471,11 @@ export function build(THREE) {
   // --- (a1) rear coat: long, narrow, hangs flat against the wall past the cabinet's right side
   const coatB = coat({
     nV: 64, nT: 44, yTop: hookY + 0.022, L: hookY + 0.022 - 0.735, v0: 0.975, zb: ZW + 0.002, db: 0.006,
-    xc: (v) => HX + 0.012 + (0.355 - HX) * smooth(0.0, 0.4, v),
-    w: (v) => 0.012 + 0.098 * Math.pow(smooth(0.0, 0.2, v), 0.7) + 0.012 * v,
+    lx: (v) => HX - 0.004 + (0.296 - HX) * smooth(0.0, 0.45, v),
+    rx: (v) => HX + 0.022 + (0.462 - HX) * Math.pow(smooth(0.0, 0.32, v), 0.8),
     d: (v) => 0.008 + 0.034 * smooth(0.0, 0.15, v),
     fold: 0.010, f1: 2.2, f2: 5.1, seed: 4.3, shoulder: 0.02, hem1: 0.012, hem2: 0.005,
-    deform: pileOnTop(0.10, 0.25, 0.0),
+    deform: pileOnTop(ZW + 0.002, 0.12),
   });
   add(coatB, matCoatB, 'coat_rear');
 
@@ -475,32 +483,43 @@ export function build(THREE) {
   const ZA = ZW + 0.034;
   const coatA = coat({
     nV: 70, nT: 52, yTop: hookY + 0.030, L: hookY + 0.030 - 0.800, v0: 0.972, zb: ZA, db: 0.012,
-    xc: (v) => HX + 0.008 + (0.285 - HX - 0.008) * smooth(0.0, 0.42, v),
-    w: (v) => 0.016 + 0.150 * Math.pow(smooth(0.0, 0.22, v), 0.65) + 0.012 * v,
+    lx: (v) => HX - 0.012 - 0.022 * smooth(0.02, 0.2, v) + 0.01 * smooth(0.3, 0.6, v),
+    rx: (v) => HX + 0.014 + (0.438 - HX) * Math.pow(smooth(0.0, 0.34, v), 0.75),
     d: (v, s) => (0.012 + 0.050 * smooth(0.0, 0.18, v)) * (1 - 0.25 * s * s),
-    fold: 0.016, f1: 2.7, f2: 6.3, seed: 1.7, shoulder: 0.035, hem1: 0.018, hem2: 0.007,
-    deform: pileOnTop(0.16, 0.32, 0.075),
+    fold: 0.024, f1: 2.7, f2: 6.3, seed: 1.7, plk: 0.25, shoulder: 0.012, hem1: 0.018, hem2: 0.007,
+    deform: pileOnTop(ZA, 0.17),
   });
   // hanging sleeve down the front of the coat's right half, beside the cabinet
   const sleevePath = [
-    new THREE.Vector3(0.405, 1.47, ZA + 0.060),
-    new THREE.Vector3(0.400, 1.30, ZA + 0.078),
-    new THREE.Vector3(0.392, 1.10, ZA + 0.080),
-    new THREE.Vector3(0.388, 0.90, ZA + 0.074),
+    new THREE.Vector3(0.388, 1.42, ZA + 0.025),
+    new THREE.Vector3(0.392, 1.28, ZA + 0.064),
+    new THREE.Vector3(0.386, 1.10, ZA + 0.068),
+    new THREE.Vector3(0.378, 0.95, ZA + 0.062),
   ];
   const sleeve = sweep(sleevePath, 40, 18, (t, th) => {
-    let r = (0.044 - 0.010 * t);
-    const fold = 0.004 * Math.sin(th * 3 + 1.2) + 0.002 * Math.sin(th * 7);
+    let r = (0.050 - 0.014 * t);
+    const fold = 0.004 * Math.sin(th * 3 + 1.2 + t * 4) + 0.003 * Math.sin(th * 7 - t * 9) + 0.004 * n3(Math.cos(th), Math.sin(th), t * 8);
     const cap = t > 0.96 ? Math.sqrt(Math.max(0, 1 - ((t - 0.96) / 0.04) ** 2)) : 1;
-    const r0 = t < 0.04 ? Math.sqrt(Math.max(0, 1 - ((0.04 - t) / 0.04) ** 2)) : 1;
+    const r0 = smooth(0.0, 0.18, t) * 0.85 + 0.15;
     r = (r + fold) * Math.max(0.15, Math.min(cap, r0));
-    return [r * 0.55, r, 0, 0, 0];
+    return [r * 0.32, r * (1 + 0.12 * smooth(0.86, 0.93, t) * (1 - smooth(0.95, 0.99, t))), 0, 0, 0];
   });
   // hanger loop over the hook (fabric tape)
   const loopA = new THREE.TorusGeometry(0.013, 0.0024, 6, 16).rotateY(Math.PI / 2).translate(HX, hookY + 0.004, hookZ - 0.008);
   // collar roll gathered under the hook
-  const collar = blob(0.03, 0.022, 0.028, 0.9, 0.12, 2.5, 8.1, 20, 14).translate(HX + 0.012, hookY - 0.012, ZA + 0.02);
-  add(merged([coatA, sleeve, loopA, collar]), matCoatA, 'coat_front');
+  const collar = blob(0.032, 0.024, 0.03, 0.9, 0.12, 2.5, 8.1, 20, 14).translate(HX + 0.010, hookY - 0.010, ZA + 0.022);
+  // hood hanging down the back of the collar, folded forward
+  const hood = blob(0.055, 0.085, 0.032, 0.8, 0.14, 2.2, 14.2, 28, 22, (x, y, z, nx, ny, nz) => {
+    const tip = smooth(-0.2, 1, ny);
+    return [x * (1 - 0.45 * tip) + 0.012 * Math.sin(ny * 5), y, z * (1 - 0.3 * tip) + (nz > 0 ? 0.008 * Math.sin(nx * 8 + ny * 3) : 0)];
+  }).rotateZ(-0.35).translate(HX + 0.045, hookY - 0.085, ZA + 0.055);
+  const pileA = blob(0.135, 0.05, 0.10, 0.75, 0.14, 2.2, 31.7, 46, 26, (x, y, z, nx, ny, nz) => {
+    const up = ny > -0.2 ? 1 : 0;
+    const ridge = 0.016 * Math.sin(nx * 7.5 + nz * 3.2 + 0.6) + 0.010 * Math.sin(nz * 9.0 - nx * 4.1) + 0.006 * Math.sin(nx * 17 + nz * 11);
+    const rise = 0.02 * smooth(0.0, 1.0, nx) * smooth(-0.8, 0.2, -nz);   // climbs into the hanging part
+    return [x, Math.max(y + (ridge + rise) * up * smooth(-0.4, 0.6, ny), -0.046), z];
+  }).rotateY(0.12).translate(0.165, H + 0.050, -0.012);
+  add(merged([coatA, sleeve, loopA, collar, hood, pileA]), matCoatA, 'coat_front');
 
   // --- (c) pile on the cabinet top
   // slouched black tote / shoulder bag on the left half: flat-bottomed, sagging, matte
@@ -527,11 +546,11 @@ export function build(THREE) {
   add(merged(pile), matBlack, 'bag');
 
   // crumpled dark fabric (folded scarf / hoodie) between the bag and the coat
-  const heap = blob(0.085, 0.045, 0.085, 0.8, 0.16, 2.3, 11.3, 34, 20, (x, y, z, nx, ny, nz) => {
+  const heap = blob(0.06, 0.042, 0.08, 0.8, 0.16, 2.3, 11.3, 34, 20, (x, y, z, nx, ny, nz) => {
     const f = 0.008 * Math.sin(nx * 7 + nz * 3) + 0.005 * Math.sin(nz * 10 - nx * 4);
     return [x, Math.max(y + f * (ny > 0 ? 1 : 0), -0.038), z];
   });
-  heap.rotateY(-0.3).translate(0.025, H + 0.043, 0.0);
+  heap.rotateY(-0.3).translate(-0.02, H + 0.040, 0.01);
   add(heap, matCoatB, 'heap');
 
   // --- (b) green carrier bag with a pink item showing, on a middle hook (clear of the coats)
@@ -541,7 +560,7 @@ export function build(THREE) {
     x2.fillStyle = '#a3b78f'; x2.fillRect(0, 0, w, w);
     const img = x2.getImageData(0, 0, w, w), d = img.data;
     for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
-      const n = (fbm(x / 10, y / 30, 3) - 0.5) * 30 + Math.abs(Math.sin((x * 0.6 + y * 0.2) / 6 + fbm(x / 15, y / 15) * 6)) * -14;
+      const n = (fbm(x / 30, y / 50, 3) - 0.5) * 16 + (Math.abs(Math.sin((x * 0.3 + y * 0.1) / 9 + fbm(x / 25, y / 25) * 5)) < 0.08 ? -10 : 0);
       const i = (y * w + x) * 4; d[i] += n; d[i + 1] += n; d[i + 2] += n * 0.9;
     }
     x2.putImageData(img, 0, 0);
@@ -549,10 +568,10 @@ export function build(THREE) {
   })();
   const crinkle = new Float32Array(128 * 128);
   for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) crinkle[y * 128 + x] = Math.abs(fbm(x / 9, y / 9, 4) - 0.5) * 2;
-  const matPlastic = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: bagPlastic, roughness: 0.42, metalness: 0, normalMap: tex(normalFromHeight(crinkle, 128, 128, 3), false, [2, 2]), normalScale: new THREE.Vector2(0.6, 0.6), clearcoat: 0.25, clearcoatRoughness: 0.4, side: THREE.DoubleSide });
-  const carrier = blob(0.062, 0.105, 0.045, 0.85, 0.14, 2.4, 23.7, 40, 30, (x, y, z, nx, ny, nz) => {
+  const matPlastic = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: bagPlastic, roughness: 0.42, metalness: 0, normalMap: tex(normalFromHeight(crinkle, 128, 128, 1.5), false, [1, 1]), normalScale: new THREE.Vector2(0.15, 0.15), clearcoat: 0.25, clearcoatRoughness: 0.4, side: THREE.DoubleSide });
+  const carrier = blob(0.062, 0.105, 0.045, 0.85, 0.07, 1.6, 23.7, 40, 30, (x, y, z, nx, ny, nz) => {
     const top = smooth(0.25, 1.0, ny);
-    const crease = 1 - 0.07 * Math.abs(Math.sin(ny * 8 + nx * 3 + nz * 2)) - 0.05 * Math.abs(Math.sin(nx * 6 - ny * 4));
+    const crease = 1 - 0.05 * Math.abs(Math.sin(ny * 6 + nx * 2 + nz * 2)) - 0.03 * Math.abs(Math.sin(nx * 5 - ny * 3));
     return [x * (1 - 0.6 * top) * crease, y, z * (1 - 0.55 * top) * crease];
   });
   const BCY = BAR_BOT - 0.165, BCZ = ZW + 0.062;
@@ -565,11 +584,9 @@ export function build(THREE) {
   add(merged([carrier, ...bagHandles]), matPlastic, 'carrier_bag');
   // pink knitted item bunched in the opening and bulging out of the bag's front
   const matPink = new THREE.MeshPhysicalMaterial({ color: 0xd98aa6, roughness: 0.92, metalness: 0, sheen: 0.6, sheenColor: new THREE.Color(0xf0b8c8), sheenRoughness: 0.7, normalMap: fabN, normalScale: new THREE.Vector2(0.6, 0.6) });
-  const pink = blob(0.042, 0.035, 0.03, 0.85, 0.2, 3.0, 5.5, 22, 16);
-  pink.translate(BX + 0.004, BCY + 0.068, BCZ + 0.008);
-  const pink2 = blob(0.05, 0.045, 0.012, 0.8, 0.15, 2.0, 9.5, 18, 12);
-  pink2.translate(BX - 0.006, BCY - 0.01, BCZ + 0.045);
-  add(merged([pink, pink2]), matPink, 'pink_item');
+  const pink = blob(0.036, 0.034, 0.026, 0.85, 0.2, 3.0, 5.5, 22, 16);
+  pink.translate(BX + 0.003, BCY + 0.064, BCZ + 0.012);
+  add(prep(pink), matPink, 'pink_item');
 
   return group;
 }

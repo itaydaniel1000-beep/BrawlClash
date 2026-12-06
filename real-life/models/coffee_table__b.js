@@ -15,7 +15,7 @@ export function build(THREE) {
   // ------------------------------------------------------------ dimensions
   const L = 1.00, W = 0.64, T = 0.062, H = 0.44;
   const LEG = 0.05, PAD = 0.0025;
-  const R_TOP = 0.0028, R_LEG = 0.0045;
+  const R_TOP = 0.0042, R_LEG = 0.0065;
   const YB = H - T;                        // underside of the top
 
   // ------------------------------------------------------------ noise helpers
@@ -31,11 +31,9 @@ export function build(THREE) {
   const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
   // ------------------------------------------------------------ wood texture
-  // Glued solid-pine / knotty light-oak panel: 5 strips of uneven width across the top,
-  // each flat- or rift-sawn (cathedral arches or straight lines), with readable latewood,
-  // open pore flecks, small dark knots with swirled grain, and fine glue seams.
-  // u along the grain (table length), v across. Rows v 0..W+0.02 = top face,
-  // EB0.. = long-edge band, EB1.. = short-end band.
+  // One continuous orange-amber beech/oak veneer sheet: straight low-contrast grain along the
+  // long axis, fine ray flecks, same veneer wrapped over the edges. u along the grain (length),
+  // v across. Rows v 0..W+0.02 = top face, EB0.. = long-edge band, EB1.. = short-end band.
   const TU = 1.04, TV = 0.82;
   const TW = 2048, TH = 1616;
   const pxU = TW / TU, pxV = TH / TV;
@@ -46,84 +44,34 @@ export function build(THREE) {
   const cimg = cctx.createImageData(TW, TH), rimg = rctx.createImageData(TW, TH), nimg = nctx.createImageData(TW, TH);
   const hgt = new Float32Array(TW * TH);
 
-  // neutral daylight albedo: honey knotty pine / light oak
-  const early = [214, 165, 112];   // pale early-wood
-  const mid = [198, 142, 88];      // #C9955F
-  const lateC = [150, 92, 48];    // latewood lines
-
-  // strips across the top face (v in metres from the back edge of the texture's top region)
-  const strips = [];
-  {
-    const widths = [0.115, 0.15, 0.125, 0.14, 0.135];
-    let v0 = 0;
-    const kinds = ['flat', 'rift', 'flat', 'flat', 'rift'];
-    const tones = [0.02, -0.035, 0.045, -0.01, 0.025];
-    const hues = [0.0, 0.02, -0.015, 0.01, -0.02];
-    for (let s = 0; s < widths.length; s++) {
-      strips.push({ v0, v1: v0 + widths[s], kind: kinds[s], tone: tones[s], hue: hues[s],
-        vc: v0 + widths[s] * (0.35 + 0.3 * hash(s, 3)), d0: 0.012 + 0.02 * hash(s, 5),
-        slope: (hash(s, 7) - 0.5) * 0.09, uc: 0.2 + 0.6 * hash(s, 9), spacing: 0.0042 + 0.0022 * hash(s, 11) });
-      v0 += widths[s];
-    }
-  }
-  const knots = [
-    [-0.31, 0.075, 0.0065], [-0.10, 0.09, 0.0050], [0.17, 0.065, 0.0072], [0.39, 0.085, 0.0045],
-    [-0.40, -0.19, 0.0055], [0.04, -0.205, 0.0040], [0.29, -0.12, 0.0060],
-  ].map(([x, z, r]) => ({ u: x + TU / 2, v: z + ZOFF, r: r * 1.35 }));
+  // neutral albedo: saturated orange-amber beech/oak veneer (one continuous sheet)
+  const early = [216, 136, 72];
+  const mid = [200, 116, 56];
+  const lateC = [170, 90, 40];
 
   function woodAt(u, v, mode) {
-    // mode 0: top face; 1: long-edge band (straight grain); 2: short ends (straight, darker)
-    let st, ring, kn = 0, knotDark = 0;
-    if (mode === 0) {
-      const vv = clamp(v - 0.01, 0, W - 1e-6);
-      st = strips[0];
-      for (const s of strips) if (vv >= s.v0 && vv < s.v1) st = s;
-      for (const k of knots) {
-        const dx = (u - k.u), dy = (v - k.v);
-        const d2 = (dx * dx * 0.35 + dy * dy) / (k.r * k.r);
-        kn += 2.2 * k.r * Math.exp(-d2 * 0.12);
-        const dd = Math.sqrt(dx * dx + dy * dy) / k.r;
-        knotDark = Math.max(knotDark, dd < 1 ? 1 - 0.25 * dd * dd : Math.exp(-(dd - 1) * 1.1) * 0.6);
-      }
-      const wob = 0.003 * (fbm(u * 2.2 + st.v0 * 40, v * 6, 3) - 0.5) + 0.0008 * Math.sin(u * 9 + st.v0 * 50);
-      if (st.kind === 'flat') {
-        const du = u - st.uc;
-        const d = st.d0 + st.slope * du + 0.006 * (fbm(u * 0.8 + st.v0 * 13, 1.3, 2) - 0.5);
-        const dv = (v - st.vc) + wob;
-        ring = Math.sqrt(dv * dv + d * d) - kn;
-      } else {
-        ring = (v + wob * 1.5) * 0.85 - kn * 0.8;
-      }
-      ring /= st.spacing;
-    } else {
-      st = { tone: mode === 2 ? -0.05 : -0.015, hue: 0.01, v0: 0.3 };
-      const wob = 0.0025 * (fbm(u * 2.5 + mode * 7, v * 9, 3) - 0.5);
-      ring = (v * 0.8 + wob + 0.004 * fbm(u * 0.7 + mode, v * 30, 2)) / (0.0042 + 0.0015 * Math.sin(v * 900 + u * 2));
-    }
-    ring += 0.35 * fbm(u * 1.5, ring * 0.05, 2);
+    // straight, low-contrast grain along u; same veneer on the top and the wrapped edges
+    const vs = mode === 0 ? v : v * 0.35 + 0.37 * mode;
+    const wob = 0.0035 * (fbm(u * 1.6, vs * 5, 3) - 0.5) + 0.0012 * Math.sin(u * 4.1 + vs * 30);
+    const spacing = 0.0055 + 0.0025 * fbm(vs * 9 + 3, 0.5, 2);
+    let ring = (vs + wob + 0.004 * (fbm(u * 0.5, vs * 20, 2) - 0.5)) / spacing;
+    ring += 0.25 * fbm(u * 1.2, ring * 0.04, 2);
     const band = ring - Math.floor(ring);
-    // sharp-ish latewood line, softer early->late transition
-    const lw = Math.pow(clamp((band - 0.55) / 0.45, 0, 1), 1.7) + 0.6 * Math.exp(-Math.pow((band - 0.97) / 0.03, 2));
-    const latewood = clamp(lw, 0, 1);
-    // pores: short dark dashes along the grain, denser in latewood
-    const pore = Math.max(0, vnoise(u * 260, v * 2600) - (0.86 - latewood * 0.12)) * 6;
-    const fibre = vnoise(u * 50, v * 2200) - 0.5;
-    const broad = fbm(u * 1.1 + 9 + st.v0 * 21, v * 3.0, 3) - 0.5;   // yellow-beige paler zones
-    const streak = fbm(u * 0.3 + st.v0 * 5, v * 70, 3) - 0.5;
-    let t = 0.5 + broad * 0.5 + streak * 0.35 + st.tone * 3;
-    t = clamp(t, 0, 1);
+    const latewood = clamp(Math.pow(clamp((band - 0.6) / 0.4, 0, 1), 2) + 0.5 * Math.exp(-Math.pow((band - 0.96) / 0.035, 2)), 0, 1);
+    // beech rays: tiny short darker flecks
+    const ray = Math.max(0, vnoise(u * 900, vs * 420) - 0.88) * 4;
+    const pore = Math.max(0, vnoise(u * 300, vs * 2600) - 0.9) * 3;
+    const fibre = vnoise(u * 60, vs * 2400) - 0.5;
+    const broad = fbm(u * 0.9 + 9, vs * 2.2, 3) - 0.5;
+    const streak = fbm(u * 0.25, vs * 45, 3) - 0.5;
+    const t = clamp(0.5 + broad * 0.35 + streak * 0.3, 0, 1);
     let r = mid[0] + (early[0] - mid[0]) * (t * 2 - 1), g = mid[1] + (early[1] - mid[1]) * (t * 2 - 1), b = mid[2] + (early[2] - mid[2]) * (t * 2 - 1);
-    const lwAmt = (mode === 0 ? 0.6 : 0.38) * latewood;
+    const lwAmt = 0.32 * latewood;
     r += (lateC[0] - r) * lwAmt; g += (lateC[1] - g) * lwAmt; b += (lateC[2] - b) * lwAmt;
-    const f = 1 + fibre * 0.03 - pore * 0.22;
-    r *= f; g *= f * (1 - st.hue); b *= f * (1 - st.hue * 2.5);
-    if (knotDark > 0) {
-      const kd = knotDark;
-      const kc = [90, 53, 32];
-      const a = Math.min(1, kd * 1.05);
-      r += (kc[0] - r) * a; g += (kc[1] - g) * a; b += (kc[2] - b) * a;
-    }
-    const h = -latewood * 0.35 + fibre * 0.4 - pore * 0.8 - (knotDark > 0.7 ? 0.2 : 0);
+    const f = 1 + fibre * 0.025 - pore * 0.12 - ray * 0.14;
+    r *= f; g *= f * (1 + broad * 0.03); b *= f * (1 + broad * 0.05);
+    if (mode !== 0) { r *= 1.05; g *= 1.05; b *= 1.04; }
+    const h = -latewood * 0.25 + fibre * 0.3 - pore * 0.6 - ray * 0.4;
     return [r, g, b, h, latewood];
   }
 
@@ -139,8 +87,8 @@ export function build(THREE) {
       // satin lacquer: 0.40..0.5 base with broad variation, smudges duller
       const big = fbm(u * 1.3 + 40, v * 1.7 + 7, 3);
       const smudge = Math.pow(Math.max(0, fbm(u * 7 + 11, v * 7 + 2, 3) - 0.55) / 0.45, 1.2);
-      let ro = 0.42 + (big - 0.5) * 0.14 + smudge * 0.16 + lw * 0.03;
-      ro = clamp(ro, 0.3, 0.62);
+      let ro = 0.3 + (big - 0.5) * 0.12 + smudge * 0.18 + lw * 0.02;
+      ro = clamp(ro, 0.22, 0.6);
       const rv = Math.round(ro * 255);
       rimg.data[i] = rv; rimg.data[i + 1] = rv; rimg.data[i + 2] = rv; rimg.data[i + 3] = 255;
     }
@@ -164,35 +112,12 @@ export function build(THREE) {
   const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   const X = (x) => (x + TU / 2) * pxU, Z = (z) => (z + ZOFF) * pxV;
 
-  // glue seams between strips: a fine dark line + a groove in the normal map
-  for (const s of strips.slice(1)) {
-    const y = (s.v0 + 0.01) * pxV;
-    cctx.strokeStyle = 'rgba(95,58,30,0.55)'; cctx.lineWidth = 1.1;
-    cctx.beginPath();
-    for (let x = 0; x <= TW; x += 32) cctx.lineTo(x, y + (vnoise(x * 0.01, s.v0 * 99) - 0.5) * 0.8);
-    cctx.stroke();
-    nctx.fillStyle = 'rgb(128,105,240)'; nctx.fillRect(0, y - 1.5, TW, 1.2);
-    nctx.fillStyle = 'rgb(128,151,240)'; nctx.fillRect(0, y + 0.4, TW, 1.2);
-    rctx.fillStyle = 'rgba(160,160,160,0.6)'; rctx.fillRect(0, y - 1, TW, 2);
-  }
-  // knots: cracked dark centre ring + slightly glossier resin
-  for (const k of knots) {
-    const x = k.u * pxU, y = k.v * pxV, rr = k.r * pxU;
-    cctx.strokeStyle = 'rgba(55,30,16,0.6)'; cctx.lineWidth = 1.4;
-    cctx.beginPath(); cctx.ellipse(x, y, rr * 0.95, rr * 0.85, 0.1, 0, Math.PI * 2); cctx.stroke();
-    cctx.fillStyle = 'rgba(60,34,18,0.35)';
-    cctx.beginPath(); cctx.ellipse(x, y, rr * 0.45, rr * 0.4, 0, 0, Math.PI * 2); cctx.fill();
-    const gr = rctx.createRadialGradient(x, y, 0, x, y, rr);
-    gr.addColorStop(0, 'rgba(80,80,80,0.6)'); gr.addColorStop(1, 'rgba(80,80,80,0)');
-    rctx.fillStyle = gr; rctx.fillRect(x - rr, y - rr, rr * 2, rr * 2);
-  }
-
   // ---- wear on the top face
   // paler, sun-faded / rubbed patches where hands and cups go (and their slightly polished sheen)
   for (const [x, z, rad, a] of [[-0.14, 0.07, 0.24, 0.16], [0.22, -0.04, 0.2, 0.12], [-0.34, 0.2, 0.12, 0.12], [0.36, 0.2, 0.1, 0.08]]) {
     cctx.globalCompositeOperation = 'soft-light';
     let gr = cctx.createRadialGradient(X(x), Z(z), 5, X(x), Z(z), rad * pxU);
-    gr.addColorStop(0, `rgba(255,240,215,${a * 1.6})`); gr.addColorStop(1, 'rgba(255,240,215,0)');
+    gr.addColorStop(0, `rgba(255,215,170,${a * 0.9})`); gr.addColorStop(1, 'rgba(255,215,170,0)');
     cctx.fillStyle = gr; cctx.fillRect(0, 0, TW, Z(W / 2) + 4);
     gr = rctx.createRadialGradient(X(x), Z(z), 5, X(x), Z(z), rad * pxU * 0.8);
     gr.addColorStop(0, `rgba(80,80,80,${a})`); gr.addColorStop(1, 'rgba(80,80,80,0)');
@@ -203,17 +128,38 @@ export function build(THREE) {
   for (let k = 0; k < 40; k++) {
     const x = X(-0.5 + rnd()), y = Z(W / 2 - 0.004 - rnd() * 0.02);
     const gr = cctx.createRadialGradient(x, y, 1, x, y, 30 + rnd() * 50);
-    gr.addColorStop(0, 'rgba(95,55,28,0.05)'); gr.addColorStop(1, 'rgba(95,55,28,0)');
+    gr.addColorStop(0, 'rgba(110,50,20,0.07)'); gr.addColorStop(1, 'rgba(95,55,28,0)');
     cctx.fillStyle = gr; cctx.fillRect(x - 80, y - 80, 160, 160);
+  }
+  // soft darker stains / spills soaked under worn lacquer + small dark marks
+  for (const [x, z, rx, rz, a] of [[0.12, 0.05, 0.05, 0.03, 0.09], [-0.36, -0.12, 0.035, 0.028, 0.08], [0.33, -0.2, 0.06, 0.04, 0.06], [-0.05, 0.23, 0.07, 0.025, 0.07]]) {
+    cctx.save(); cctx.translate(X(x), Z(z)); cctx.scale(rx / rz, 1);
+    const gr = cctx.createRadialGradient(0, 0, 2, 0, 0, rz * pxV);
+    gr.addColorStop(0, `rgba(120,55,20,${a})`); gr.addColorStop(0.7, `rgba(120,55,20,${a * 0.6})`); gr.addColorStop(1, 'rgba(120,55,20,0)');
+    cctx.fillStyle = gr; cctx.beginPath(); cctx.arc(0, 0, rz * pxV, 0, 6.29); cctx.fill(); cctx.restore();
+  }
+  for (let k = 0; k < 22; k++) {
+    const x = X((rnd() - 0.5) * 0.9), y = Z((rnd() - 0.5) * (W - 0.06));
+    cctx.fillStyle = `rgba(70,38,18,${0.12 + rnd() * 0.2})`;
+    cctx.beginPath(); cctx.ellipse(x, y, 1.5 + rnd() * 4, 1 + rnd() * 2.5, rnd() * 3, 0, 6.29); cctx.fill();
+  }
+  // dull, slightly hazy area around the sticker (rubbed with a cloth)
+  {
+    const gr = rctx.createRadialGradient(X(-0.17), Z(0.19), 10, X(-0.17), Z(0.19), 0.09 * pxU);
+    gr.addColorStop(0, 'rgba(150,150,150,0.8)'); gr.addColorStop(1, 'rgba(150,150,150,0)');
+    rctx.fillStyle = gr; rctx.fillRect(0, 0, TW, Z(W / 2) + 4);
+    const g2 = cctx.createRadialGradient(X(-0.17), Z(0.19), 10, X(-0.17), Z(0.19), 0.08 * pxU);
+    g2.addColorStop(0, 'rgba(235,190,140,0.12)'); g2.addColorStop(1, 'rgba(235,190,140,0)');
+    cctx.fillStyle = g2; cctx.fillRect(0, 0, TW, Z(W / 2) + 4);
   }
   // faint cup rings (water-whitened lacquer, duller)
   for (const [x, z, rad] of [[0.27, 0.12, 0.036], [0.31, 0.15, 0.036], [-0.22, -0.1, 0.041]]) {
     const cx = X(x), cy = Z(z), rp = rad * pxU;
     for (let s = 0; s < 3; s++) {
       const a0 = rnd() * 6.28, a1 = a0 + 3.5 + rnd() * 2.5;
-      cctx.strokeStyle = `rgba(240,220,190,${0.05 + rnd() * 0.05})`; cctx.lineWidth = 1.5 + rnd() * 1.5;
+      cctx.strokeStyle = `rgba(240,200,160,${0.015 + rnd() * 0.02})`; cctx.lineWidth = 1.5 + rnd() * 1.5;
       cctx.beginPath(); cctx.arc(cx, cy, rp + s * 0.8, a0, a1); cctx.stroke();
-      rctx.strokeStyle = 'rgba(170,170,170,0.7)'; rctx.lineWidth = 4;
+      rctx.strokeStyle = 'rgba(140,140,140,0.35)'; rctx.lineWidth = 3;
       rctx.beginPath(); rctx.arc(cx, cy, rp + s * 0.8, a0, a1); rctx.stroke();
     }
   }
@@ -222,10 +168,10 @@ export function build(THREE) {
     const x = (rnd() - 0.5) * 0.92, z = (rnd() - 0.5) * (W - 0.06);
     const len = 0.008 + rnd() * rnd() * 0.12, ang = (rnd() - 0.5) * (rnd() < 0.7 ? 0.5 : 3);
     const x0 = X(x), y0 = Z(z), x1 = x0 + Math.cos(ang) * len * pxU, y1 = y0 + Math.sin(ang) * len * pxV;
-    const a = 0.08 + rnd() * 0.16;
-    cctx.strokeStyle = `rgba(238,205,160,${a})`; cctx.lineWidth = 0.7 + rnd() * 0.8;
+    const a = 0.03 + rnd() * 0.07;
+    cctx.strokeStyle = `rgba(238,190,140,${a})`; cctx.lineWidth = 0.7 + rnd() * 0.8;
     cctx.beginPath(); cctx.moveTo(x0, y0); cctx.quadraticCurveTo((x0 + x1) / 2 + (rnd() - 0.5) * 6, (y0 + y1) / 2 + (rnd() - 0.5) * 6, x1, y1); cctx.stroke();
-    rctx.strokeStyle = `rgba(175,175,175,0.8)`; rctx.lineWidth = 1.4;
+    rctx.strokeStyle = `rgba(165,165,165,0.5)`; rctx.lineWidth = 1.2;
     rctx.beginPath(); rctx.moveTo(x0, y0); rctx.lineTo(x1, y1); rctx.stroke();
   }
   // small dents (dark specks + normal dimple)
@@ -248,18 +194,20 @@ export function build(THREE) {
   for (const E of [EB0, EB1]) {
     const yv = (d) => (E + d) * pxV;
     // thin banding line just under the top arris + slightly darker lower arris
-    cctx.fillStyle = 'rgba(80,46,22,0.5)'; cctx.fillRect(0, yv(0.0032), TW, 1.3);
-    cctx.fillStyle = 'rgba(255,235,205,0.25)'; cctx.fillRect(0, yv(0.0014), TW, 1.2);
-    nctx.fillStyle = 'rgb(128,108,240)'; nctx.fillRect(0, yv(0.0032) - 1, TW, 1.2);
+    // slightly paler rubbed veneer right on the arris, broken along its length
+    for (let x = 0; x < TW; x += 6) {
+      const a = 0.03 + 0.07 * Math.max(0, fbm(x * 0.004, E * 9, 2) - 0.35);
+      cctx.fillStyle = `rgba(245,200,150,${a})`; cctx.fillRect(x, yv(0.0), 6, 0.004 * pxV);
+    }
     cctx.globalCompositeOperation = 'multiply';
     const gr = cctx.createLinearGradient(0, yv(0), 0, yv(T));
-    gr.addColorStop(0, 'rgb(250,246,238)'); gr.addColorStop(0.65, 'rgb(246,240,230)'); gr.addColorStop(1, 'rgb(225,214,200)');
+    gr.addColorStop(0, 'rgb(255,255,255)'); gr.addColorStop(0.75, 'rgb(252,250,246)'); gr.addColorStop(1, 'rgb(238,232,224)');
     cctx.fillStyle = gr; cctx.fillRect(0, yv(0.004), TW, T * pxV);
     cctx.globalCompositeOperation = 'source-over';
     // dings and pale scuffs
     for (let k = 0; k < 16; k++) {
       const x = rnd() * TW, y = yv(0.006 + rnd() * (T - 0.01));
-      cctx.fillStyle = `rgba(96,56,30,${0.25 + rnd() * 0.25})`;
+      cctx.fillStyle = `rgba(110,60,28,${0.15 + rnd() * 0.2})`;
       cctx.beginPath(); cctx.ellipse(x, y, 1.5 + rnd() * 3, 1 + rnd() * 1.5, 0, 0, Math.PI * 2); cctx.fill();
       nctx.fillStyle = 'rgb(128,150,235)'; nctx.beginPath(); nctx.ellipse(x, y - 1, 2.5, 1, 0, 0, Math.PI * 2); nctx.fill();
       nctx.fillStyle = 'rgb(128,106,235)'; nctx.beginPath(); nctx.ellipse(x, y + 1, 2.5, 1, 0, 0, Math.PI * 2); nctx.fill();
@@ -276,11 +224,11 @@ export function build(THREE) {
   for (const t of [colTex, rouTex, norTex]) { t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 8; }
 
   const wood = new THREE.MeshPhysicalMaterial({
-    name: 'knotty_pine_satin_lacquer',
+    name: 'amber_veneer_satin_lacquer',
     map: colTex, roughnessMap: rouTex, roughness: 1.0,
     normalMap: norTex, normalScale: new THREE.Vector2(0.35, 0.35),
-    metalness: 0, clearcoat: 0.12, clearcoatRoughness: 0.38,
-    specularIntensity: 0.45,
+    metalness: 0, clearcoat: 0.3, clearcoatRoughness: 0.3,
+    specularIntensity: 0.6, sheen: 0.15, sheenColor: new THREE.Color(0xffc890), sheenRoughness: 0.5,
   });
 
   // ------------------------------------------------------------ top slab
@@ -320,9 +268,11 @@ export function build(THREE) {
       const dirt = Math.pow(1 - y / (pS * 4), 6);  // canvas top row = leg foot -> grime at the foot
       const ao = Math.pow(clamp((y / (pS * 4) - 0.9) / 0.1, 0, 1), 2);   // occlusion just under the slab
       hh[i] = orange;
-      const k = 1 + tone * 0.05 - dirt * 0.14 - ao * 0.16 + (vnoise(x * 0.05, y * 0.4) - 0.5) * 0.025;
-      ci.data[i * 4] = clamp(232 * k, 0, 255); ci.data[i * 4 + 1] = clamp(224 * k, 0, 255); ci.data[i * 4 + 2] = clamp(208 * k * 0.99, 0, 255); ci.data[i * 4 + 3] = 255;
-      const rv = clamp(0.42 + (orange - 0.5) * 0.08 + dirt * 0.15, 0, 1) * 255;
+      const brush = (vnoise(x * 0.35, y * 0.012) - 0.5) + 0.5 * (vnoise(x * 1.1, y * 0.03) - 0.5);
+      hh[i] = orange * 0.6 + brush * 0.8;
+      const k = 1 + tone * 0.04 - dirt * 0.12 - ao * 0.18 + brush * 0.025;
+      ci.data[i * 4] = clamp(240 * k, 0, 255); ci.data[i * 4 + 1] = clamp(232 * k * (1 - dirt * 0.03), 0, 255); ci.data[i * 4 + 2] = clamp(214 * k * (1 - dirt * 0.07), 0, 255); ci.data[i * 4 + 3] = 255;
+      const rv = clamp(0.68 + (orange - 0.5) * 0.08 + brush * 0.05 + dirt * 0.12, 0, 1) * 255;
       ri.data[i * 4] = ri.data[i * 4 + 1] = ri.data[i * 4 + 2] = rv; ri.data[i * 4 + 3] = 255;
     }
     for (let y = 0; y < pS * 4; y++) for (let x = 0; x < pS; x++) {
@@ -344,11 +294,11 @@ export function build(THREE) {
   const legNor = new THREE.CanvasTexture(pn), legRou = new THREE.CanvasTexture(pr);
   for (const t of [legCol, legNor, legRou]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; }
   const paint = new THREE.MeshPhysicalMaterial({
-    name: 'cream_satin_paint', map: legCol, normalMap: legNor, normalScale: new THREE.Vector2(0.15, 0.15),
-    roughnessMap: legRou, roughness: 1.0, metalness: 0, clearcoat: 0.15, clearcoatRoughness: 0.4,
+    name: 'cream_satin_paint', map: legCol, normalMap: legNor, normalScale: new THREE.Vector2(0.25, 0.25),
+    roughnessMap: legRou, roughness: 1.0, metalness: 0, specularIntensity: 0.5,
   });
 
-  const REV = 0.003;                 // 3 mm recessed reveal between leg top and underside
+  const REV = 0.004;                 // 3 mm recessed reveal between leg top and underside
   const LEG_H = YB - PAD - REV;
   const legPos = [];
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) legPos.push([sx * (L / 2 - LEG / 2 - 0.0015), sz * (W / 2 - LEG / 2 - 0.0015)]);
@@ -371,7 +321,7 @@ export function build(THREE) {
 
   // dark seam: a recessed dowel/glue block between leg top and underside (reads as a shadow line)
   const seamMat = new THREE.MeshStandardMaterial({ name: 'seam_shadow', color: 0x1e1712, roughness: 0.95, metalness: 0 });
-  const seamGeos = legPos.map(([lx, lz]) => { const g = new THREE.BoxGeometry(LEG - 0.008, REV + 0.0004, LEG - 0.008); g.translate(lx, YB - REV / 2, lz); return g; });
+  const seamGeos = legPos.map(([lx, lz]) => { const g = new THREE.BoxGeometry(LEG - 0.012, REV + 0.0004, LEG - 0.012); g.translate(lx, YB - REV / 2, lz); return g; });
   const seams = new THREE.Mesh(mergeGeometries(seamGeos, false), seamMat);
   seams.name = 'leg_seams';
   group.add(seams);
@@ -388,11 +338,16 @@ export function build(THREE) {
   // printed abstract pattern only, one corner peeling up slightly)
   {
     const S = 256, sc = mkCanvas(S, S), c = sc.getContext('2d');
-    c.fillStyle = '#6a7a8e'; c.fillRect(0, 0, S, S);
-    c.fillStyle = '#56677c'; c.fillRect(14, 14, S - 28, S - 28);
-    c.fillStyle = '#8796a8'; c.fillRect(30, 30, S - 60, 60);
-    c.fillStyle = '#3f4f63';
-    for (let k = 0; k < 9; k++) c.fillRect(34 + k * 21, 120, 9 + (k % 3) * 3, 90);
+    const S2 = S;
+    c.fillStyle = '#c9ccd0'; c.fillRect(0, 0, S, S2);                 // light silvery border
+    c.fillStyle = '#7f8790'; c.fillRect(16, 16, S - 32, S2 - 32);     // grey-blue field
+    const lg = c.createLinearGradient(0, 0, S, S2);
+    lg.addColorStop(0, 'rgba(255,255,255,0.18)'); lg.addColorStop(0.5, 'rgba(255,255,255,0)'); lg.addColorStop(1, 'rgba(20,30,50,0.15)');
+    c.fillStyle = lg; c.fillRect(16, 16, S - 32, S2 - 32);
+    c.fillStyle = '#a7b2bf'; c.fillRect(30, 30, S * 0.45, 26);
+    c.fillStyle = '#5f6d7e';
+    for (let k = 0; k < 6; k++) c.fillRect(30, 76 + k * 22, (S - 60) * (0.5 + 0.5 * hash(k, 3)), 8);
+    c.strokeStyle = '#97a3b1'; c.lineWidth = 3; c.strokeRect(S - 92, S2 - 92, 60, 60);
     // paper fibre noise + rubbed print
     const id = c.getImageData(0, 0, S, S);
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
@@ -404,14 +359,14 @@ export function build(THREE) {
     // dirt collected at the edges
     c.strokeStyle = 'rgba(70,60,50,0.35)'; c.lineWidth = 4; c.strokeRect(2, 2, S - 4, S - 4);
     const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace;
-    const sm = new THREE.MeshStandardMaterial({ name: 'sticker_paper', map: st, roughness: 0.82, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
-    const SZ = 0.045, sg = new THREE.PlaneGeometry(SZ, SZ, 6, 6);
+    const sm = new THREE.MeshPhysicalMaterial({ name: 'sticker_foil', map: st, roughness: 0.38, metalness: 0.15, clearcoat: 0.4, clearcoatRoughness: 0.25, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+    const SZ = 0.05, sg = new THREE.PlaneGeometry(SZ * 1.4, SZ, 8, 6);
     sg.rotateX(-Math.PI / 2);
     const pp = sg.attributes.position;
     for (let k = 0; k < pp.count; k++) {
       // corner at (+x,+z) lifts: distance past a diagonal fold line
-      const t = (pp.getX(k) + pp.getZ(k)) / SZ - 0.62;
-      if (t > 0) pp.setY(k, t * t * 0.006);
+      const t = (pp.getX(k) / 1.4 + pp.getZ(k)) / SZ - 0.75;
+      if (t > 0) pp.setY(k, t * t * 0.004);
     }
     sg.computeVertexNormals();
     sg.rotateY(0.12);
@@ -419,6 +374,37 @@ export function build(THREE) {
     sticker.position.set(-0.17, H + 0.0003, 0.19);
     sticker.name = 'sticker'; sticker.receiveShadow = true; sticker.castShadow = true;
     group.add(sticker);
+  }
+
+  // ------------------------------------------------------------ underside: unfinished hardboard skin
+  {
+    const S = 512, uc = mkCanvas(S, S), c = uc.getContext('2d');
+    const id = c.createImageData(S, S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const i = (y * S + x) * 4;
+      const n = (hash(x, y + 77) - 0.5) * 18 + (fbm(x * 0.02, y * 0.02, 3) - 0.5) * 26 + (vnoise(x * 0.5, y * 0.05) - 0.5) * 10;
+      id.data[i] = clamp(150 + n, 0, 255); id.data[i + 1] = clamp(112 + n * 0.85, 0, 255); id.data[i + 2] = clamp(78 + n * 0.7, 0, 255); id.data[i + 3] = 255;
+    }
+    c.putImageData(id, 0, 0);
+    const ut = new THREE.CanvasTexture(uc); ut.colorSpace = THREE.SRGBColorSpace;
+    const um = new THREE.MeshStandardMaterial({ name: 'underside_hardboard', map: ut, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+    const ug = new THREE.PlaneGeometry(L - 0.012, W - 0.012);
+    ug.rotateX(Math.PI / 2);
+    const under = new THREE.Mesh(ug, um);
+    under.position.set(0, YB - 0.0006, 0);
+    under.name = 'underside'; under.receiveShadow = true;
+    group.add(under);
+    // screw heads fixing each leg's hidden plate (4 per corner, just outside the leg)
+    const steel = new THREE.MeshStandardMaterial({ name: 'screw_zinc', color: 0x9a9a96, roughness: 0.45, metalness: 0.9 });
+    const sgeo = [];
+    for (const [lx, lz] of legPos) for (const [ox, oz] of [[-1, 0], [0, -1]]) {
+      const g = new THREE.CylinderGeometry(0.0038, 0.0038, 0.0012, 10);
+      g.translate(lx - Math.sign(lx) * (LEG / 2 + 0.008) * (ox ? 1 : 0), YB - 0.0012, lz - Math.sign(lz) * (LEG / 2 + 0.008) * (oz ? 1 : 0));
+      sgeo.push(g);
+    }
+    const screws = new THREE.Mesh(mergeGeometries(sgeo, false), steel);
+    screws.name = 'screws';
+    group.add(screws);
   }
 
   return group;

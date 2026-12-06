@@ -57,10 +57,10 @@ export function build(THREE, opts = {}) {
       const sag = Math.max(0, nB(u * 32, v * 6) - 0.72) * 3; // paint runs / thick spots
       paintH[y * PW + x] = grain * 0.6 + peel * 0.3 + brush * 0.9 + sag * 0.4;
       const yel = nD(u * 16 + 3, v * 16 + 9);
-      const k = 1 + (mott - 0.5) * 0.07 + (grain - 0.5) * 0.02 + brush * 0.03 - sag * 0.02;
+      const k = 1 + (mott - 0.5) * 0.08 + (grain - 0.5) * 0.03 + brush * 0.035 - sag * 0.03;
       const i = (y * PW + x) * 4;
-      img.data[i] = Math.min(255, 236 * k); img.data[i + 1] = Math.min(255, (224 - yel * 6) * k); img.data[i + 2] = Math.min(255, (190 - yel * 14) * k); img.data[i + 3] = 255;
-      const r = 0.5 + (mott - 0.5) * 0.2 + (peel - 0.5) * 0.08 - brush * 0.22 - sag * 0.1; rim.data[i] = rim.data[i + 1] = rim.data[i + 2] = r * 255; rim.data[i + 3] = 255;
+      img.data[i] = Math.min(255, 233 * k); img.data[i + 1] = Math.min(255, (219 - yel * 7) * k); img.data[i + 2] = Math.min(255, (178 - yel * 16) * k); img.data[i + 3] = 255;
+      const r = 0.56 + (mott - 0.5) * 0.3 + (peel - 0.5) * 0.1 - brush * 0.3 - sag * 0.1 + (grain - 0.5) * 0.1; rim.data[i] = rim.data[i + 1] = rim.data[i + 2] = r * 255; rim.data[i + 3] = 255;
     }
     ctx.putImageData(img, 0, 0); rctx.putImageData(rim, 0, 0);
   }
@@ -83,14 +83,14 @@ export function build(THREE, opts = {}) {
       const ph = u * b[3] + warp; const fr = ph - Math.floor(ph);
       const late = Math.pow(Math.max(0, Math.sin(fr * Math.PI)), 14) * (0.6 + 0.4 * n5(u * 32, v * 4)); // thin soft late-wood bands
       const fibre = n3(u * 256, v * 10), fl = n2(u * 64, v * 7), patch = n4(u * 8 + 3 + b[4], v * 4);
-      let r = 186, g = 160, bl = 122;
-      const k = b[2] * (1 - late * 0.075 - (fibre - 0.5) * 0.05 - (fl - 0.5) * 0.05 - (patch - 0.5) * 0.06);
+      let r = 196, g = 153, bl = 100;
+      const k = b[2] * (1 - late * 0.2 - (fibre - 0.5) * 0.09 - (fl - 0.5) * 0.05 - (patch - 0.5) * 0.06);
       r *= k * (1 + b[5]); g *= k; bl *= k * (1 - b[5]);
       // wear: lighter, duller at the front-edge centre where legs rub; slight grey grime near the front edge
       const dx = (u - 0.5) / 0.24, dy = (v - 0.03) / 0.13, wear = Math.max(0, 1 - (dx * dx + dy * dy));
       r += wear * 8; g += wear * 8; bl += wear * 9;
       const i = (y * WS + x) * 4; img.data[i] = Math.min(255, r); img.data[i + 1] = Math.min(255, g); img.data[i + 2] = Math.min(255, bl); img.data[i + 3] = 255;
-      woodH[y * WS + x] = late * 0.35 + fibre * 0.3;
+      woodH[y * WS + x] = late * 0.5 + fibre * 0.35;
       const rough = 0.42 + wear * 0.25 + (fl - 0.5) * 0.06 + late * 0.05; rim.data[i] = rim.data[i + 1] = rim.data[i + 2] = Math.min(255, rough * 255); rim.data[i + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
@@ -99,7 +99,7 @@ export function build(THREE, opts = {}) {
     seed = 99; ctx.lineWidth = 0.6;
     for (let i = 0; i < 70; i++) {
       const x = (0.1 + rnd() * 0.8) * WS, y = (0.02 + rnd() * 0.8) * WS, a = (rnd() - 0.5) * 2.8, l = 8 + rnd() * 45;
-      ctx.strokeStyle = `rgba(240,225,195,${0.1 + rnd() * 0.16})`; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+      ctx.strokeStyle = `rgba(235,205,160,${0.06 + rnd() * 0.1})`; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
     }
     rctx.putImageData(rim, 0, 0);
   }
@@ -119,7 +119,7 @@ export function build(THREE, opts = {}) {
       const h = tw * 0.6 + th * 0.3 + slub * 0.3; fabH[y * FS + x] = h;
       const fade = n3(x / 64, y / 64);
       const k = 0.88 + h * 0.12 + (slub - 0.5) * 0.12 + (fade - 0.5) * 0.08;
-      const i = (y * FS + x) * 4; img.data[i] = 38 * k; img.data[i + 1] = 65 * k; img.data[i + 2] = 48 * k; img.data[i + 3] = 255;
+      const i = (y * FS + x) * 4; img.data[i] = 26 * k; img.data[i + 1] = 56 * k; img.data[i + 2] = 36 * k; img.data[i + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
   }
@@ -127,14 +127,14 @@ export function build(THREE, opts = {}) {
 
   // ---------------------------------------------------------------- materials
   const paintMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(1.0, 1.0, 1.0).multiplyScalar(tone), map: paintMap, roughnessMap: paintRough, normalMap: paintNormal,
-    normalScale: new THREE.Vector2(0.34, 0.34), roughness: 1.0, metalness: 0, vertexColors: true,
-    specularIntensity: 0.45, clearcoat: 0.15, clearcoatRoughness: 0.5,
+    color: new THREE.Color(1.0, 0.99, 0.98).multiplyScalar(tone), map: paintMap, roughnessMap: paintRough, normalMap: paintNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45), roughness: 1.0, metalness: 0, vertexColors: true,
+    specularIntensity: 0.45, clearcoat: 0.12, clearcoatRoughness: 0.5,
   });
   // world-placed wear: grime on the feet, chips to bare wood on low edges, hand polish and smudges on the crest rail
   paintMat.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'attribute vec4 sec; attribute float pv;\nvarying vec3 vObj; varying vec4 vSec; varying vec3 vObjN; varying float vPv;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vSec = sec; vObjN = normal; vPv = pv;');
-    sh.fragmentShader = `varying vec3 vObj; varying vec4 vSec; varying vec3 vObjN; varying float vPv;
+    sh.vertexShader = 'attribute vec4 sec;\nvarying vec3 vObj; varying vec4 vSec; varying vec3 vObjN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vSec = sec; vObjN = normal;');
+    sh.fragmentShader = `varying vec3 vObj; varying vec4 vSec; varying vec3 vObjN;
 float wHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float wNoise(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(wHash(i), wHash(i + vec3(1,0,0)), f.x), mix(wHash(i + vec3(0,1,0)), wHash(i + vec3(1,1,0)), f.x), f.y),
@@ -150,28 +150,28 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
   float wFst = (1.0 - smoothstep(0.008, 0.02, abs(wP.y - ${FST_Y.toFixed(3)}))) * step(0.17, wP.z);
   float wZone = max(wLow, wFst) * 0.85 + 0.15;
   float wCn = wFbm(wP * 160.0);
-  float wChipV = wCn + 0.34 * wEdge * wZone - 0.25 * (1.0 - wEdge) - 0.1 * (1.0 - wZone);
-  float wChip = smoothstep(0.9, 0.912, wChipV);
-  float wChipRim = smoothstep(0.87, 0.9, wChipV) - wChip;
-  float wG = pow(wLow, 1.6) * (0.2 + 0.4 * wFbm(wP * vec3(35.0, 90.0, 35.0))) + (1.0 - smoothstep(0.0, 0.012, wP.y)) * 0.6 + wEdge * wLow * 0.15
-           + wFst * smoothstep(0.2, 0.8, vObjN.y + vObjN.z * 0.6) * (0.12 + 0.25 * wFbm(wP * 70.0));
-  diffuseColor.rgb *= 1.0 + (wFbm(wP * 5.0 + vPv * 40.0) - 0.47) * 0.08;
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.985, 0.95), vPv);
-  // paint build-up: slightly deeper, more yellowed tone where the paint pools along arrises
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.93, 0.87), (1.0 - smoothstep(0.0015, 0.006, wdE)) * (0.5 + 0.5 * wFbm(wP * 60.0)));
+  float wFoot = 1.0 - smoothstep(0.015, 0.05, wP.y);
+  float wSeatF = (1.0 - smoothstep(0.0, 0.02, abs(wP.y - 0.42))) * step(0.2, wP.z);
+  float wChipV = (wCn + 0.22) * wEdge * max(wFoot, wSeatF) - 0.3 * (1.0 - wEdge);
+  float wChip = smoothstep(0.74, 0.76, wChipV);
+  float wChipRim = smoothstep(0.68, 0.72, wChipV) - wChip;
+  float wG = pow(wLow, 1.6) * (0.25 + 0.2 * wFbm(wP * vec3(6.0, 14.0, 6.0))) + (1.0 - smoothstep(0.0, 0.014, wP.y)) * 0.9 + wEdge * wLow * 0.2
+           + wFst * smoothstep(0.2, 0.8, vObjN.y + vObjN.z * 0.6) * (0.15 + 0.2 * wFbm(wP * 20.0));
+  diffuseColor.rgb *= 1.0 + (wFbm(wP * 5.0) - 0.47) * 0.09;
   // scuff marks: short grey streaks on the lower legs / stretchers
-  float wSc = smoothstep(0.66, 0.78, wFbm(wP * vec3(260.0, 30.0, 260.0) + 11.0)) * wLow;
-  diffuseColor.rgb *= 1.0 - 0.06 * wSc;
+  float wSc = smoothstep(0.62, 0.75, wFbm(wP * vec3(260.0, 30.0, 260.0) + 11.0)) * wZone * (0.4 + 0.6 * wLow);
+  
   // handling grime on edges (slightly greyer, warmer)
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.96, 0.94, 0.9), wEdge * wLow * (0.4 + 0.6 * wFbm(wP * 40.0)));
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.55, 0.46), clamp(wG * 0.9, 0.0, 0.8));
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.93, 0.905, 0.84), wEdgeW * (0.5 + 0.5 * wFbm(wP * 40.0)));
+  diffuseColor.rgb *= 1.0 + (wFbm(wP * vec3(8.0, 2.0, 8.0) + 3.0) - 0.5) * 0.06;
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.52, 0.47, 0.39), clamp(wG * 0.45, 0.0, 0.4));
   float wCrest = smoothstep(0.86, 0.885, wP.y);
   float wTop = wCrest * smoothstep(0.3, 0.9, vObjN.y);
   float wFp = smoothstep(0.58, 0.72, wFbm(wP * vec3(110.0, 110.0, 50.0) + 4.0)) * wCrest * (1.0 - smoothstep(0.03, 0.16, abs(wP.x)));
-  diffuseColor.rgb *= (1.0 - 0.07 * wTop) * (1.0 - 0.045 * wFp) * (1.0 - 0.12 * wChipRim);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.64, 0.42) * (0.88 + 0.24 * wNoise(wP * 900.0)), wChip);`)
+  diffuseColor.rgb *= (1.0 - 0.07 * wTop) * (1.0 - 0.045 * wFp) * (1.0 - 0.06 * wChipRim);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.75, 0.55) * (0.92 + 0.16 * wNoise(wP * 900.0)), wChip);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = clamp(roughnessFactor + (vPv - 0.5) * 0.16 + wG * 0.14 - wEdge * 0.08 - wTop * 0.14 - wFp * 0.12, 0.2, 1.0);
+  roughnessFactor = clamp(roughnessFactor + wG * 0.1 + (wFbm(wP * 3.0 + 9.0) - 0.5) * 0.14 - wEdge * 0.08 - wTop * 0.14 - wFp * 0.12, 0.2, 1.0);
   roughnessFactor = mix(roughnessFactor, 0.85, wChip);`);
   };
   const woodMat = new THREE.MeshPhysicalMaterial({
@@ -188,7 +188,8 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
   // ring: {c, hu, hv, r, k}; frames from the tangent + hint. Optional eased caps.
   function loft(rings, o = {}) {
     const S = o.seg ?? 3, colorFn = o.color || paintColor, uvs = o.uvScale ?? 1;
-    const tint = o.color ? 1 : 1 + (rnd() - 0.5) * 0.045; const pvv = rnd(); const uOff = o.uOff ?? rnd() * 3, vOff = o.vOff ?? rnd() * 2; // each painted part is a slightly different ivory
+    if (!o.color && o.uOff == null) { o.uOff = rnd() * 4; o.vOff = rnd() * 3; }
+    const tint = o.color ? 1 : 1 + (rnd() - 0.5) * 0.07; // each painted part is a slightly different ivory
     for (let i = 0; i < rings.length; i++) {
       const a = rings[Math.max(0, i - 1)].c, b = rings[Math.min(rings.length - 1, i + 1)].c;
       const t = b.clone().sub(a).normalize(); const hint = rings[i].hint || o.hint || V(1, 0, 0);
@@ -214,8 +215,8 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
         const [a, b, ca, sa] = pts[j]; if (j) per += Math.hypot(a - pts[j - 1][0], b - pts[j - 1][1]);
         const p = R.c.clone().addScaledVector(R.u, a).addScaledVector(R.v, b);
         const n = R.u.clone().multiplyScalar(ca * R.nc).addScaledVector(R.v, sa * R.nc).addScaledVector(R.t, R.ns).normalize();
-        pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); uv.push(per * uvs + uOff, R.len * uvs + vOff);
-        const c = colorFn(p, n, R); col.push(c[0] * tint, c[1] * tint, c[2] * tint * (2 - tint) ** 0.5);
+        pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); uv.push(per * uvs + (o.uOff || 0), R.len * uvs + (o.vOff || 0));
+        const c = colorFn(p, n, R); col.push(c[0] * tint, c[1] * tint, c[2] * tint * (tint > 1 ? 0.985 : 1.0));
         // cross-section coords for edge detection in the shader; on caps the section shrinks -> treat as edge
         const capE = R.nc < 0.99 ? (R.h0u - R.hu) : 0;
         sec.push(a, b, R.hu - capE, R.hv - capE);
@@ -234,7 +235,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setAttribute('sec', new THREE.Float32BufferAttribute(sec, 4)); g.setAttribute('pv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(pvv), 1)); g.setIndex(idx);
+    g.setAttribute('sec', new THREE.Float32BufferAttribute(sec, 4)); g.setIndex(idx);
     return g;
   }
 
@@ -255,6 +256,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
       let ao = 0; if (inward > 0.15) ao += 0.22 * depth; if (n.y < -0.5) ao += 0.12;
       r -= ao; g -= ao * 1.04; b -= ao * 1.1;
     }
+    if (R.side) { const ax = Math.abs(n.x); if (ax > 0.5) { const f = 1 - R.side * (ax - 0.5) * 2; r *= f; g *= f; b *= f * 0.98; } }
     if (R.grime) { const f = R.grime * (n.y > 0.3 ? 1 : n.z > 0.5 ? 0.6 : 0.25); r -= f * 0.12; g -= f * 0.15; b -= f * 0.21; }
     return [r * k, g * Math.pow(k, 1.15) * 0.996, b * Math.pow(k, 1.7) * 0.988];
   }
@@ -319,7 +321,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
   }
   // stretchers: one low side stretcher each side, one front stretcher a little higher (slim, rounded rectangles)
   {
-    const sec = { hu: 0.0095, hv: 0.0115, r: 0.0055, seg: 3 };
+    const sec = { hu: 0.0115, hv: 0.0135, r: 0.0045, seg: 3 };
     for (const sx of [-1, 1]) {
       const y = SST_Y, a = flC(sx, y), b = rlC(sx, y);
       paint.push(member(a, b, { ...sec, hint: V(1, 0, 0), j0: flHalf(y), j1: rlHalf(y), grime: 0.15 }));
@@ -332,8 +334,8 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
     const sag = 0.015, topC = (TOP_S0 + TOP_S1) / 2, Nt = Nb(topC);
     const ext = []; for (let i = 1; i < 14; i++) ext.push([POST_W + (2 * XI) * i / 14, 1]);
     paint.push(member(P(-POST_X, topC), P(POST_X, topC), {
-      hu: 0.0115, hv: (TOP_S1 - TOP_S0) / 2, r: 0.0065, hint: Nt, j0: POST_W, j1: POST_W, extra: ext, seg: 4, ao: 0.9,
-      offAt: (f, d) => { const x = -POST_X + d; const q = Math.min(1, Math.abs(x) / XI); return Nt.clone().multiplyScalar(-sag * (1 - q * q)); },
+      hu: 0.0135, hv: (TOP_S1 - TOP_S0) / 2, hvAt: (f) => (TOP_S1 - TOP_S0) / 2 + 0.0035 * Math.sin(Math.PI * f) - 0.0035, r: 0.009, hint: Nt, j0: POST_W, j1: POST_W, extra: ext, seg: 5, ao: 0.9,
+      offAt: (f, d) => { const x = -POST_X + d; const q = Math.min(1, Math.abs(x) / XI); return Nt.clone().multiplyScalar(-sag * (1 - q * q)).add(Nt.clone().cross(V(1, 0, 0)).multiplyScalar(0.0035 * Math.sin(Math.PI * f) - 0.0035)); },
     }));
     const midC = (MID_S0 + MID_S1) / 2;
     paint.push(member(P(-POST_X, midC), P(POST_X, midC), { hu: 0.011, hv: (MID_S1 - MID_S0) / 2, r: 0.004, hint: Nb(midC), j0: POST_W, j1: POST_W }));
@@ -343,10 +345,10 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
       const A = P(x0, s0, toff), B = P(x1, s1, toff), dir = B.clone().sub(A).normalize();
       const A2 = A.clone().addScaledVector(dir, -e), B2 = B.clone().addScaledVector(dir, e), L = A2.distanceTo(B2);
       const h = L / 2, lap = W / Math.sin(2 * Math.atan2(TOP_S0 - MID_S1, 2 * XI));
-      return member(A2, B2, { hu: ht, hv: W, r: 0.003, hint: Nx, extra: [[0, DARK], [e - 0.004, DARK], [e + 0.006, 0.82], [e + 0.03, 1], [L - e - 0.03, 1], [L - e - 0.006, 0.82], [L - e + 0.004, DARK], [L, DARK], [h - lap - 0.01, 1], [h - lap, toff > 0 ? 1 : 0.9], [h + lap, toff > 0 ? 1 : 0.9], [h + lap + 0.01, 1]] });
+      return member(A2, B2, { hu: ht, hv: W, r: 0.003, hint: Nx, extra: [[0, DARK], [e - 0.004, DARK], [e + 0.006, 0.82], [e + 0.03, 1], [L - e - 0.03, 1], [L - e - 0.006, 0.82], [L - e + 0.004, DARK], [L, DARK], [h - lap - 0.01, 1], [h - lap, 1], [h + lap, 1], [h + lap + 0.01, 1]] });
     };
-    paint.push(bar(-XI, TOP_S0, XI, MID_S1, 0.0098, 0.0006));
-    paint.push(bar(-XI, MID_S1, XI, TOP_S0, 0.0098, -0.0006));
+    paint.push(bar(-XI, TOP_S0, XI, MID_S1, 0.0098, 0));
+    paint.push(bar(-XI, MID_S1, XI, TOP_S0, 0.0097, 0));
     // half-lap seam: hairlines where one bar's edges cross the other (front: bar 1 on top, back: bar 2 on top)
     {
       const mid = P(-XI, TOP_S0).add(P(XI, MID_S1)).multiplyScalar(0.5);
@@ -364,16 +366,16 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
           paint.push(loft([a, a.clone().lerp(b, 0.5), b].map((c) => ({ c, hu: 0.0005, hv: 0.0006, r: 0.0003, k: 0.6 })), { hint: Nx, seg: 1 }));
         }
       };
-      seam(d1, p1, p2, 0.0098 - 0.0006 + 0.0002);
-      seam(d2, p2, p1, -(0.0098 - 0.0006 + 0.0002));
+      seam(d1, p1, p2, 0.0098 - 0.0003);
+      seam(d1, p1, p2, -(0.0098 - 0.0003));
     }
     // lower slats, following the curve of the back, running into the seat
-    const nS = 6, sw = 0.032, gap = (2 * XI - nS * sw) / (nS + 1);
+    const nS = 5, sw = 0.034, gap = (2 * XI - nS * sw) / (nS + 1);
     for (let i = 0; i < nS; i++) {
       const x = -XI + gap * (i + 1) + sw * i + sw / 2, rings = [];
       const ss = [-0.012, 0.0012, 0.0035, 0.012, 0.03, 0.06, 0.1, 0.14, MID_S0 - 0.03, MID_S0 - 0.012, MID_S0 - 0.0035, MID_S0 - 0.0012, MID_S0 + 0.01];
       const ks = [DARK, DARK, 0.8, 0.88, 0.96, 1, 1, 1, 1, 0.94, 0.86, DARK, DARK];
-      ss.forEach((s, j) => rings.push({ c: P(x, s, -0.001), hu: 0.008, hv: sw / 2, r: 0.0026, k: ks[j], hint: Nb(s) }));
+      ss.forEach((s, j) => rings.push({ c: P(x, s, -0.001), hu: 0.0085, hv: sw / 2, r: 0.0032, k: ks[j], hint: Nb(s), side: 0.32 }));
       paint.push(loft(rings, {}));
     }
   }
@@ -448,13 +450,13 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
     const Cc = [0, 0.01];
     const nrm = out.map((p, j) => { const a = out[(j - 1 + NP) % NP], b = out[(j + 1) % NP]; let nx = b[1] - a[1], nz = -(b[0] - a[0]); const l = Math.hypot(nx, nz); nx /= l; nz /= l; if (nx * (p[0] - Cc[0]) + nz * (p[1] - Cc[1]) < 0) { nx = -nx; nz = -nz; } return [nx, nz]; });
     const nPad = makeNoise(16, 71), nPad2 = makeNoise(32, 83);
-    const H = 0.0235, HE = 0.0135, HS = 0.0074;
+    const H = 0.0275, HE = 0.0135, HS = 0.0074;
     const droop = (x, z) => 0.005 * smooth(0.06, 0.226, z) + 0.0035 * smooth(0.13, 0.215, Math.abs(x)) * smooth(0.12, 0.226, z);
     // compression folds: radiating from the back corners (pulled by the ties) and the front corners
     const creases = [[0.172, -0.18, 0.1, -0.1, 0.0016], [0.17, -0.172, 0.13, -0.06, 0.0012], [-0.172, -0.18, -0.09, -0.11, 0.0017], [-0.168, -0.17, -0.14, -0.07, 0.0011],
       [0.2, 0.215, 0.09, 0.08, 0.0014], [-0.195, 0.21, -0.07, 0.09, 0.0013], [0.03, 0.22, 0.0, 0.12, 0.0008], [0.2, -0.05, 0.11, 0.0, 0.0008], [-0.205, 0.02, -0.12, 0.04, 0.0007]];
     const topY = (x, z, s) => {
-      let y = HE + (H - HE) * Math.pow(Math.max(0, 1 - Math.pow(s, 4.5)), 0.5);
+      let y = HE + (H - HE) * Math.pow(Math.max(0, 1 - Math.pow(s, 2.8)), 0.55);
       y -= 0.0058 * Math.exp(-((x / 0.11) ** 2 + ((z - 0.035) / 0.1) ** 2)); // compressed where people sit
       y -= droop(x, z) * Math.max(0.35, s);
       const wr = nPad2(x * 30 + z * 12, z * 22 - x * 6);
@@ -477,10 +479,10 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
       let x, y, z, k;
       if (rd[0] === 'top') {
         x = Cc[0] + (ox - Cc[0]) * rd[1]; z = Cc[1] + (oz - Cc[1]) * rd[1]; y = topY(x, z, rd[1]);
-        k = 1.0 - 0.08 * Math.pow(rd[1], 6);
+        k = 1.0 - 0.22 * Math.pow(rd[1], 5);
       } else if (rd[0] === 'side') {
         const dro = droop(ox, oz), w = (nPad(j * 0.37, 3.1) - 0.5) * 0.0012; x = ox + nx * (rd[1] + dro * 0.25 + w); z = oz + nz * (rd[1] + dro * 0.25 + w); y = rd[2] * (1 - dro * 18) + (rd[2] > 0.001 ? -dro * 0.25 : 0);
-        k = 0.94 - (1 - rd[2] / HE) * 0.14;
+        k = 0.74 - (1 - rd[2] / HE) * 0.18;
       } else { x = Cc[0] + (ox - Cc[0]) * rd[1]; z = Cc[1] + (oz - Cc[1]) * rd[1]; y = 0; k = 0.5; }
       pos.push(x, y, z); col.push(k, k, k); uv.push((x + 0.24) / 0.48, 1 - (z + 0.24) / 0.48);
     }
@@ -511,7 +513,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
         const pill = f4(px / 3, py / 3) > 0.72 ? (wear + frontW) * 0.5 : 0;
         const k = (0.9 + h * 0.1 + (slub - 0.5) * 0.1 + (fade - 0.5) * 0.14) * (1 + 0.22 * wear + 0.12 * frontW + pill * 0.25);
         const grey = Math.min(1, 0.35 * wear + 0.15 * frontW); // worn fibres lose dye toward grey-green
-        let r = 33 * k, gg = 58 * k, b = 42 * k; const L = (r + gg + b) / 3;
+        let r = 24 * k, gg = 54 * k, b = 34 * k; const L = (r + gg + b) / 3;
         r += (L * 1.05 - r) * grey; gg += (L * 1.05 - gg) * grey; b += (L * 1.0 - b) * grey;
         const i = (py * N + px) * 4; img.data[i] = Math.min(255, r); img.data[i + 1] = Math.min(255, gg); img.data[i + 2] = Math.min(255, b); img.data[i + 3] = 255;
       }
@@ -547,12 +549,12 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
       return loft(rings, { color: fabColor, uvScale: 10, seg: 1, caps: [false, capEnd], ease: 0.0006 });
     };
     for (const sx of [-1, 1]) {
-      const s0 = 0.05, s1 = 0.063, sm = (s0 + s1) / 2, pd = postD(sm) + 0.0012, pw = POST_W + 0.0012;
+      const s0 = 0.052, s1 = 0.061, sm = (s0 + s1) / 2, pd = postD(sm) + 0.0012, pw = POST_W + 0.0012;
       fabric.push(loft([{ c: P(sx * POST_X, s0), hu: pw, hv: pd, r: 0.0048, k: 0.92 }, { c: P(sx * POST_X, sm), hu: pw + 0.0003, hv: pd + 0.0003, r: 0.005, k: 1 }, { c: P(sx * POST_X, s1), hu: pw, hv: pd, r: 0.0048, k: 0.96 }], { hint: V(1, 0, 0), color: fabColor, uvScale: 10, caps: [true, true], ease: 0.0009 }));
       // strap: pad back corner -> front-inner of the band, sagging slightly
       const a = V(sx * 0.181, SEAT_TOP + HE - 0.004, -0.19), b = P(sx * (POST_X - POST_W * 0.4), sm, pd + 0.0006);
       const strap = []; for (let i = 0; i <= 6; i++) { const f = i / 6; strap.push(a.clone().lerp(b, f).add(V(0, -0.004 * Math.sin(f * Math.PI), 0))); }
-      fabric.push(loft(strap.map((c) => ({ c, hu: 0.0008, hv: 0.0068, r: 0.0007, k: 0.96 })), { hint: V(0, 1, 0), color: fabColor, uvScale: 10, seg: 1 }));
+      fabric.push(loft(strap.map((c) => ({ c, hu: 0.0008, hv: 0.0048, r: 0.0007, k: 0.96 })), { hint: V(0, 1, 0), color: fabColor, uvScale: 10, seg: 1 }));
       // knot on the back-outer corner of the post (a small wrapped bundle)
       const knot = P(sx * (POST_X + POST_W * 0.3), sm - 0.001, -pd - 0.0028);
       fabric.push(loft([{ c: knot.clone().add(V(0, -0.0055, 0)), hu: 0.0042, hv: 0.0032, r: 0.0026, k: 0.9 }, { c: knot.clone().add(V(0, 0.0055, 0)), hu: 0.0045, hv: 0.0034, r: 0.0028, k: 0.95 }], { hint: V(1, 0, 0), color: fabColor, caps: [true, true], ease: 0.0024, uvScale: 10 }));
@@ -573,7 +575,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
           const swing = side * (0.0035 + 0.008 * Math.sin(f * 1.6)) + sx * 0.0015 * f;
           pts.push(V(knot.x + swing, yy, Math.min(knot.z - 0.0008 * f, zPost) - 0.0035 * Math.sin(f * Math.PI) * f));
         }
-        fabric.push(ribbon(pts, (f) => 0.0068 - 0.0008 * f, 1.9, (f) => V(side * 0.75 * Math.sin(f * 2.6 + side), 0.25 * Math.cos(f * 3), 1).normalize()));
+        fabric.push(ribbon(pts, (f) => 0.0052 - 0.0006 * f, 1.9, (f) => V(side * 0.75 * Math.sin(f * 2.6 + side), 0.25 * Math.cos(f * 3), 1).normalize()));
       }
     }
     for (const fg of fabric) {
@@ -609,8 +611,8 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color, alphaMap: map, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.customDepthMaterial = noShadow; m.castShadow = false; m.renderOrder = 1; group.add(m); return m;
     };
-    for (const sx of [-1, 1]) { const f = flC(sx, 0), r = rlC(sx, 0); mk(0.06, 0.06, f.x, 0.0006, f.z, 0.6); mk(0.06, 0.06, r.x, 0.0006, r.z, 0.6); }
-    mk(0.46, 0.5, 0, 0.0005, -0.015, 0.18);
+    for (const sx of [-1, 1]) { const f = flC(sx, 0), r = rlC(sx, 0); mk(0.075, 0.075, f.x, 0.0006, f.z, 0.72); mk(0.075, 0.075, r.x, 0.0006, r.z, 0.72); }
+    mk(0.44, 0.5, 0, 0.0005, -0.02, 0.32);
     if (withPad) { // dark soft halo where the pad presses on the wood
       const pc = canvas(256, 256), p2 = pc.getContext('2d'); p2.fillStyle = '#000'; p2.fillRect(0, 0, 256, 256);
       p2.filter = 'blur(4px)'; p2.fillStyle = '#fff'; p2.beginPath(); p2.roundRect(12, 12, 232, 232, 18); p2.fill();

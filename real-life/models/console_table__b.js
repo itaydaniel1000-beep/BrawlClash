@@ -121,39 +121,45 @@ export function build(THREE) {
   const cavityMat = new THREE.MeshStandardMaterial({ color: 0x1e1915, roughness: 1 });
   const rawMat = new THREE.MeshStandardMaterial({ color: 0x5a4f43, roughness: 0.95 });
 
-  // paint tint: grime on the feet, faint yellowing on the frieze, scuffs low on the legs
+  // paint tint (vertex colour): warm yellowing, soft occlusion, wear only where it really happens:
+  // a little darkening at the feet and on the knees, small chips on the foot arrises, scuffs on
+  // the lower apron. No vertical streaks.
   const paintTint = (x, y, z, nx, ny, nz) => {
     let r = 1, g = 1, b = 1;
-    if (y < 0.24) {
-      const k = Math.pow(1 - y / 0.24, 1.8) * (0.32 + 0.24 * fbm(x * 60 + z * 40, y * 90, 2));
-      r -= k * 0.95; g -= k; b -= k * 1.08;
+    // feet: floor dirt / mop line, quickly fading upward
+    if (y < 0.09) { const k = Math.pow(1 - y / 0.09, 2.2) * (0.16 + 0.06 * vnoise(x * 90 + z * 70, 3.1)); r -= k * 0.9; g -= k; b -= k * 1.15; }
+    if (y < 0.006) { r *= 0.86; g *= 0.85; b *= 0.82; }
+    // small paint chips on the pad foot and lower shaft (front/outer faces), showing grey primer/MDF
+    if (y < 0.16 && Math.abs(ny) < 0.7) {
+      const s = vnoise(x * 520 + z * 470, y * 520);
+      const th = 0.86 + 0.07 * smooth(0.0, 0.16, y);
+      if (s > th) { const k = Math.min(1, (s - th) * 14); r -= k * 0.30; g -= k * 0.33; b -= k * 0.36; }
     }
-    if (y < 0.012) { r *= 0.86; g *= 0.85; b *= 0.83; }
-    // scuffs/kicks on the front faces of the front legs
-    if (y < 0.3 && nz > 0.5) { const s = vnoise(x * 300, y * 70); if (s > 0.8) { const k = (s - 0.8) * 0.5; r -= k; g -= k; b -= k * 1.1; } }
-    // slightly warmer / yellowed under the overhang and on upward faces near the top
-    if (y > 0.74) { const k = 0.02; b -= k * 2; g -= k * 0.6; }
-    // paint chips / worn primer on the lower legs (where mops and shoes hit)
-    if (y < 0.09) { const s = vnoise(x * 420 + z * 380, y * 260); if (s > 0.83) { const k = Math.min(1, (s - 0.83) * 9) * (1 - y / 0.09); r -= k * 0.30; g -= k * 0.36; b -= k * 0.44; } }
-    // occlusion on the underside of the skirt / band and on the inner faces under the top
-    if (ny < -0.5 && y > 0.45 && y < 0.79) { r *= 0.80; g *= 0.79; b *= 0.77; }
-    if (nz < -0.5 && y > 0.5 && y < 0.78 && z > 0) { r *= 0.78; g *= 0.77; b *= 0.75; }
-    // grime collecting in the cusp corners and along the lower apron edge
-    if (nz > 0.5 && y > 0.49 && y < 0.62) { const e = smooth(0.012, 0.0, y - skirtY(Math.min(Math.abs(x), 0.53))); r -= e * 0.07; g -= e * 0.075; b -= e * 0.085; }
-    // large-scale dinginess: dust settles on upper faces, hands grey the front corners
-    { const gN = fbm(x * 7 + 3, y * 5 + z * 4, 3); const k = (gN - 0.5) * 0.07; r -= k; g -= k; b -= k * 1.2; }
-    if (ny > 0.6 && y < 0.7) { r *= 0.93; g *= 0.92; b *= 0.89; }
-    // worn arrises on the legs: rubbed paint (greyer) with chips to dark primer/MDF low down
-    if (Math.abs(x) > 0.44 && y < 0.64 && Math.min(Math.abs(nx), Math.abs(nz)) > 0.33 && Math.abs(ny) < 0.6) {
-      const ch = vnoise(y * 140 + x * 30, z * 50 + 3);
-      const low = 1 - smooth(0.05, 0.4, y);
-      r -= 0.05; g -= 0.055; b -= 0.06;
-      if (ch > 0.72 - 0.1 * low) { const k = Math.min(1, (ch - 0.62) * 4) * (0.25 + 0.4 * low); r -= k * 0.42; g -= k * 0.47; b -= k * 0.52; }
+    // knees: hands and bags rub the outer swelling -> faintly greyed satin, no streaks
+    if (Math.abs(x) > 0.46 && y > 0.44 && y < 0.62) { const k = 0.035 * Math.exp(-(((y - 0.54) / 0.05) ** 2)) * (0.6 + 0.8 * fbm(x * 30 + z * 40, y * 30, 2)); r -= k; g -= k * 1.05; b -= k * 1.15; }
+    // occlusion on the underside of the skirt / band and the inner faces under the top
+    if (ny < -0.5 && y > 0.45 && y < 0.79) { r *= 0.82; g *= 0.81; b *= 0.78; }
+    if (nz < -0.5 && y > 0.5 && y < 0.78 && z > 0) { r *= 0.80; g *= 0.79; b *= 0.76; }
+    // scuffs / grime on the lower apron edge and in the cusp points
+    if (nz > 0.3 && y > 0.48 && y < 0.62) {
+      const e = smooth(0.016, 0.0, y - skirtY(Math.min(Math.abs(x), 0.53)));
+      const sc = vnoise(x * 160, y * 60) > 0.72 ? 0.05 : 0;
+      r -= e * (0.06 + sc); g -= e * (0.065 + sc); b -= e * (0.08 + sc * 1.2);
     }
-    // grubby touch zone at the front corners of the frieze / top of the front legs
-    if (nz > 0.5 && y > 0.6 && Math.abs(x) > 0.47) { const k = 0.06 * smooth(0.47, 0.55, Math.abs(x)) * (0.6 + 0.8 * vnoise(x * 80, y * 80)); r -= k; g -= k * 1.05; b -= k * 1.15; }
-    // drip of yellowing toward the top (old varnish/sun)
-    if (y > 0.62) { const k = 0.025 * smooth(0.62, 0.78, y); b -= k * 1.6; g -= k * 0.4; }
+    // back rail: dusty against the wall
+    if (nz < -0.5 && z < -0.15) { const k = 0.04 + 0.05 * smooth(Y_BAND0 + 0.05, Y_BAND0, y) + 0.03 * fbm(x * 12, y * 30, 2); r -= k; g -= k; b -= k * 1.1; }
+    // large-scale tonal drift: some areas a little more yellowed / greyed than others
+    { const gN = fbm(x * 3.1 + 3, y * 2.7 + z * 2, 3), yN = fbm(x * 2.3 - 7, y * 1.9 + 11, 2);
+      const k = (gN - 0.5) * 0.06; r -= k; g -= k; b -= k * 1.15;
+      const yl = (yN - 0.45) * 0.07; g -= yl * 0.25; b -= yl; }
+    // upward faces collect a little dust
+    if (ny > 0.6 && y < 0.7) { r *= 0.95; g *= 0.94; b *= 0.91; }
+    // grubby touch zone at the front corners of the frieze / tops of the front legs
+    if (nz > 0.5 && y > 0.6 && Math.abs(x) > 0.47) { const k = 0.045 * smooth(0.47, 0.55, Math.abs(x)) * (0.6 + 0.8 * vnoise(x * 80, y * 80)); r -= k; g -= k * 1.05; b -= k * 1.15; }
+    // older yellowing near the top (sun / varnish under the overhang)
+    if (y > 0.6) { const k = 0.03 * smooth(0.6, 0.78, y); b -= k * 1.6; g -= k * 0.45; }
+    // rounded arrises catch light and are rubbed slightly brighter (the satin is burnished there)
+    { const edge = Math.min(Math.abs(nx), Math.abs(nz)); if (edge > 0.3 && Math.abs(ny) < 0.5 && y > 0.1) { const k = 0.025 * smooth(0.3, 0.6, edge); r += k; g += k; b += k * 0.8; } }
     return [r, g, b];
   };
 
@@ -161,20 +167,25 @@ export function build(THREE) {
   // outward offset of the outer faces and section width as functions of height
   // simplified cabriole: knee swells out under the apron, shaft sweeps in to a slim ankle,
   // then kicks out again into a small pad foot
-  const legO = spline([[0, 0.0010], [0.008, 0.0016], [0.020, -0.0010], [0.040, -0.0100], [0.075, -0.0175], [0.15, -0.0190], [0.29, -0.0140], [0.41, -0.0040], [0.49, 0.0070], [0.545, 0.0165], [0.585, 0.0175], [0.615, 0.0080], [0.640, 0.0], [0.70, 0], [0.78, 0]]);
-  const legWf = spline([[0, 0.0400], [0.008, 0.0420], [0.020, 0.0395], [0.040, 0.0355], [0.075, 0.0335], [0.15, 0.0345], [0.29, 0.0380], [0.41, 0.0440], [0.49, 0.0520], [0.545, 0.0600], [0.585, 0.0610], [0.615, 0.0540], [0.640, 0.045], [0.70, 0.045], [0.78, 0.045]]);
+  // fuller French cabriole: a round swelling knee under the apron, a lathe-smooth shaft that
+  // sweeps in to a slim ankle, then a small rounded pad foot. The section stays square (eased)
+  // where it joins the aprons and turns progressively rounder below the knee.
+  const legO = spline([[0, -0.0010], [0.006, 0.0012], [0.016, 0.0010], [0.030, -0.0070], [0.055, -0.0150], [0.10, -0.0195], [0.20, -0.0185], [0.30, -0.0125], [0.40, -0.0020], [0.47, 0.0095], [0.525, 0.0210], [0.565, 0.0245], [0.600, 0.0170], [0.630, 0.0050], [0.650, 0.0], [0.70, 0], [0.78, 0]]);
+  const legWf = spline([[0, 0.0380], [0.006, 0.0450], [0.016, 0.0465], [0.030, 0.0400], [0.055, 0.0350], [0.10, 0.0350], [0.20, 0.0375], [0.30, 0.0420], [0.40, 0.0490], [0.47, 0.0590], [0.525, 0.0700], [0.565, 0.0730], [0.600, 0.0640], [0.630, 0.0510], [0.650, 0.047], [0.70, 0.047], [0.78, 0.047]]);
+  // corner radius as a fraction of the half-width: square-ish at the top, round on the shaft, a disc at the pad
+  const legRf = spline([[0, 0.98], [0.012, 0.95], [0.035, 0.80], [0.10, 0.62], [0.40, 0.56], [0.52, 0.42], [0.60, 0.26], [0.64, 0.15], [0.66, 0.11], [0.78, 0.11]]);
   function legGeom(sx, sz) {
     const ys = [];
-    ys.push(0, 0.003, 0.007);
-    for (let y = 0.012; y <= 0.13; y += 0.007) ys.push(y);
-    for (let y = 0.14; y < 0.40; y += 0.025) ys.push(y);
-    for (let y = 0.40; y <= 0.65; y += 0.008) ys.push(y);
-    ys.push(0.68, 0.72, Y_TOP0 + 0.004);
-    const R = 0.0042, CS = 3, ring = [];
+    ys.push(0, 0.002, 0.005, 0.009, 0.013, 0.018, 0.024);
+    for (let y = 0.031; y <= 0.11; y += 0.009) ys.push(y);
+    for (let y = 0.125; y < 0.40; y += 0.03) ys.push(y);
+    for (let y = 0.40; y <= 0.66; y += 0.011) ys.push(y);
+    ys.push(0.69, 0.73, Y_TOP0 + 0.004);
+    const CS = 4;
     const corners = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
     const pos = [];
     for (const y of ys) {
-      const o = legO(y), w = legWf(y), hw = w / 2;
+      const o = legO(y), w = legWf(y), hw = w / 2, R = hw * legRf(y);
       const ox = CX + o, oz = sz > 0 ? ZF + o : -ZB + Math.min(o, 0.0025);           // outer face distance
       const cx = sx * (ox - hw), cz = sz * (oz - hw);
       for (let k = 0; k < 4; k++) {
@@ -185,6 +196,7 @@ export function build(THREE) {
         }
       }
     }
+    // bottom cap (felt-pad face) so the foot is closed
     const per = 4 * (CS + 1), idx = [];
     for (let r = 0; r < ys.length - 1; r++) for (let k = 0; k < per; k++) {
       const a = r * per + k, b = r * per + (k + 1) % per, c = a + per, d = b + per;
@@ -195,7 +207,9 @@ export function build(THREE) {
     // ensure outward normals
     const n = g.attributes.normal, p = g.attributes.position;
     let cxm = 0; for (let i = 0; i < per; i++) cxm += p.getX(i) / per;
-    if ((p.getX(0) - cxm) * n.getX(0) < 0) { const ii = g.index.array; for (let i = 0; i < ii.length; i += 3) { const t = ii[i + 1]; ii[i + 1] = ii[i + 2]; ii[i + 2] = t; } g.computeVertexNormals(); }
+    const i0 = per * 3;
+    let cxm3 = 0; for (let i = i0; i < i0 + per; i++) cxm3 += p.getX(i) / per;
+    if ((p.getX(i0) - cxm3) * n.getX(i0) < 0) { const ii = g.index.array; for (let i = 0; i < ii.length; i += 3) { const t = ii[i + 1]; ii[i + 1] = ii[i + 2]; ii[i + 2] = t; } g.computeVertexNormals(); }
     return prep(g);
   }
 
@@ -337,6 +351,9 @@ export function build(THREE) {
   for (const ox of openX) for (const s of [-1, 1]) cav.push(rbox(ox + s * (OPEN_W / 2) - 0.0005 - (s > 0 ? 0 : 0.002) + (s > 0 ? 0.0005 : 0), ox + s * (OPEN_W / 2) + (s > 0 ? 0.002 : 0), OPEN_Y0, OPEN_Y1, ZF - DF_T - 0.012, ZF - APRON_T + 0.001, 0.0002));
   for (const s of [-1, 1]) cav.push(rbox(s * XI - 0.0006, s * XI + 0.0006, Y_BAND0 - 0.01, Y_TOP0 - 0.002, ZF - 0.002, ZF + 0.0003, 0.0002));
   cav.push(rbox(-CX + 0.004, CX - 0.004, Y_TOP0 - 0.0012, Y_TOP0 + 0.0004, ZF - 0.002, ZF + 0.0004, 0.0002));
+  // back: hairline joints where the back rail meets the legs, and four dark fixing screws
+  for (const s of [-1, 1]) cav.push(rbox(s * XI - 0.0006, s * XI + 0.0006, Y_BAND0 + 0.002, Y_TOP0 - 0.002, ZB - 0.0004, ZB + 0.002, 0.0002));
+  for (const sx of [-0.42, -0.14, 0.14, 0.42]) { const c = new THREE.CylinderGeometry(0.0038, 0.0042, 0.0012, 10); c.rotateX(Math.PI / 2); c.translate(sx, Y_BAND0 + 0.075, ZB); cav.push(prep(c)); }
   const cavG = mergeGeometries(cav); worldUV(cavG);
   const cavMesh = new THREE.Mesh(cavG, cavityMat); group.add(cavMesh);
   const deck = worldUV(rbox(-XI, XI, Y_BAND0 + 0.002, OPEN_Y0 - 0.001, ZB + 0.018, ZF - APRON_T + 0.0005, 0.0005));
@@ -697,7 +714,8 @@ export function build(THREE) {
       if (ax > 0 && az > 0) { const a = Math.atan2(az, ax); k *= 1 - 0.10 * Math.exp(-(((a - Math.PI / 4) / 0.18) ** 2)); }
       // shadow line under the lid overhang
       if (y > bh - 0.035 && y < ly0 + 0.006 && ny < 0.5) k *= 0.58 + 0.42 * smooth(ly0 + 0.006, bh - 0.035, y);
-      if (ny < -0.5 && y > bh - 0.01) k *= 0.55;
+      if (ny >= 0.5 && y > bh - 0.01 && y < bh + 0.002) k *= 0.45;
+      if (ny < -0.15 && y > bh - 0.01 && y < ly0 + 0.03) k *= 0.6 + 0.4 * smooth(-0.15, 0.1, ny);
       // pilled / dulled front top edge (slightly lighter)
       let lift = 0;
       if (y > ly0 + lh - 0.035 && nz > 0.3) lift = 0.05 * smooth(0.3, 0.8, nz) * (1 - Math.abs(x) / lx);

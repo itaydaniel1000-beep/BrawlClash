@@ -8,7 +8,7 @@ import { mergeGeometries } from '../vendor/addons/utils/BufferGeometryUtils.js';
 
 export function build(THREE) {
   const group = new THREE.Group();
-  group.name = 'console_table';
+  group.name = 'console_table__a';
 
   // ------------------------------------------------------------------ dimensions
   const W = 1.15, D = 0.38, TOP_T = 0.025, H = 0.80;
@@ -103,8 +103,9 @@ export function build(THREE) {
       const u = x / 512, v = y / 512;
       const n1 = fbm(Math.cos(u * 6.283) * 2 + 5, Math.sin(u * 6.283) * 2 + Math.cos(v * 6.283) * 2, 3);
       const n2 = vnoise(x / 3, y / 3);
-      const m = (n1 - 0.5) * 0.035 + (n2 - 0.5) * 0.01, i = (y * 512 + x) * 4;
-      d[i] = clamp(234 * (1 + m), 0, 255); d[i + 1] = clamp(225 * (1 + m), 0, 255); d[i + 2] = clamp(205 * (1 + m * 1.2), 0, 255); d[i + 3] = 255;
+      const n3 = vnoise(x / 64, y * 0.9) * 0.6 + vnoise(x / 23, y * 2.3) * 0.4;   // faint brush drag
+      const m = (n1 - 0.5) * 0.06 + (n2 - 0.5) * 0.012 + (n3 - 0.5) * 0.02, i = (y * 512 + x) * 4;
+      d[i] = clamp(233 * (1 + m), 0, 255); d[i + 1] = clamp(222 * (1 + m), 0, 255); d[i + 2] = clamp(197 * (1 + m * 1.2), 0, 255); d[i + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
   }
@@ -117,36 +118,47 @@ export function build(THREE) {
   const paintMap = tex(paintC, true, [2, 2]);
   const paintN = tex(normalFromHeight(peel, PN, PN, 2.2, true), false, [12.5, 12.5]);
   const paintMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: paintMap, normalMap: paintN, normalScale: new THREE.Vector2(0.12, 0.12), roughness: 0.47, metalness: 0, vertexColors: true });
-  const cavityMat = new THREE.MeshStandardMaterial({ color: 0x1e1915, roughness: 1 });
+  const cavityMat = new THREE.MeshStandardMaterial({ color: 0x3b332a, roughness: 1 });
   const rawMat = new THREE.MeshStandardMaterial({ color: 0x5a4f43, roughness: 0.95 });
 
   // paint tint: grime on the feet, faint yellowing on the frieze, scuffs low on the legs
   const paintTint = (x, y, z, nx, ny, nz) => {
     let r = 1, g = 1, b = 1;
-    // aged, slightly yellowed cream with broad uneven mottling (hand-brushed, handled daily)
-    const mo = fbm(x * 4.5 + z * 3.1, y * 4.5 + z * 2.3, 3);
-    r -= (mo - 0.5) * 0.05; g -= (mo - 0.5) * 0.055 + 0.008; b -= (mo - 0.5) * 0.065 + 0.03;
-    // floor dirt, mop marks and kick grime climbing the legs
-    if (y < 0.20) {
-      const k = Math.pow(1 - y / 0.20, 1.8) * (0.22 + 0.22 * fbm(x * 60 + z * 40, y * 90, 3));
-      r -= k * 0.92; g -= k; b -= k * 1.12;
+    if (y < 0.24) {
+      const k = Math.pow(1 - y / 0.24, 2.4) * (0.22 + 0.10 * fbm(x * 20 + z * 20, y * 8, 2));
+      r -= k * 0.95; g -= k; b -= k * 1.08;
     }
-    if (y < 0.014) { r *= 0.74; g *= 0.72; b *= 0.69; }
-    // scuffs/kicks on the front faces of the front legs and the ottoman-facing inner faces
-    if (y < 0.36 && (nz > 0.5 || Math.abs(nx) > 0.5)) { const s = vnoise(x * 260 + z * 200, y * 55); if (s > 0.72) { const k = (s - 0.72) * 0.75; r -= k; g -= k * 1.02; b -= k * 1.12; } }
-    // slightly warmer / yellowed under the overhang and near the top
-    if (y > 0.70) { const k = 0.03 * smooth(0.70, 0.78, y); b -= k * 2; g -= k * 0.6; }
+    if (y < 0.012) { r *= 0.86; g *= 0.85; b *= 0.83; }
+    // scuffs/kicks on the front faces of the front legs
+    if (y < 0.3 && nz > 0.5) { const s = vnoise(x * 300, y * 300); if (s > 0.86) { const k = (s - 0.86) * 0.5; r -= k; g -= k; b -= k * 1.1; } }
+    // slightly warmer / yellowed under the overhang and on upward faces near the top
+    if (y > 0.74) { const k = 0.02; b -= k * 2; g -= k * 0.6; }
     // paint chips / worn primer on the lower legs (where mops and shoes hit)
-    if (y < 0.12) { const s = vnoise(x * 380 + z * 340, y * 220); if (s > 0.78) { const k = Math.min(1, (s - 0.78) * 7) * (1 - y / 0.12); r -= k * 0.36; g -= k * 0.42; b -= k * 0.52; } }
+    if (y < 0.09) { const s = vnoise(x * 420 + z * 380, y * 420); if (s > 0.88) { const k = Math.min(1, (s - 0.83) * 9) * (1 - y / 0.09); r -= k * 0.30; g -= k * 0.36; b -= k * 0.44; } }
     // occlusion on the underside of the skirt / band and on the inner faces under the top
-    if (ny < -0.5 && y > 0.45 && y < 0.79) { r *= 0.74; g *= 0.72; b *= 0.69; }
-    if (nz < -0.5 && y > 0.5 && y < 0.78 && z > 0) { r *= 0.74; g *= 0.73; b *= 0.70; }
+    if (ny < -0.5 && y > 0.45 && y < 0.79) { r *= 0.80; g *= 0.79; b *= 0.77; }
+    if (nz < -0.5 && y > 0.5 && y < 0.78 && z > 0) { r *= 0.78; g *= 0.77; b *= 0.75; }
     // grime collecting in the cusp corners and along the lower apron edge
-    if (nz > 0.3 && y > 0.49 && y < 0.62) { const e = smooth(0.016, 0.0, y - skirtY(Math.min(Math.abs(x), 0.53))) * (0.7 + 0.6 * fbm(x * 30, y * 30, 2)); r -= e * 0.10; g -= e * 0.11; b -= e * 0.13; }
-    // finger-worn grey at the top corners of the carcass sides and front stiles
-    if (y > 0.62 && Math.abs(x) > 0.50) { const k = 0.05 * fbm(x * 50, y * 50 + z * 30, 2); r -= k; g -= k; b -= k * 1.1; }
-    // dusty back face (against the wall)
-    if (nz < -0.5 && z < -0.15) { const k = 0.05 + 0.04 * fbm(x * 8, y * 20, 2); r -= k; g -= k; b -= k * 1.05; }
+    if (nz > 0.5 && y > 0.49 && y < 0.62) { const e = smooth(0.012, 0.0, y - skirtY(Math.min(Math.abs(x), 0.53))); r -= e * 0.07; g -= e * 0.075; b -= e * 0.085; }
+    // back rail: dusty / scuffed against the wall, darker toward its lower edge
+    if (nz < -0.5 && z < -0.15) { const k = 0.05 + 0.06 * smooth(Y_BAND0 + 0.05, Y_BAND0, y) + 0.04 * fbm(x * 12, y * 30, 2); r -= k; g -= k; b -= k * 1.1; }
+    // large-scale dinginess: dust settles on upper faces, hands grey the front corners
+    { const gN = fbm(x * 7 + 3, y * 5 + z * 4, 3); const k = (gN - 0.5) * 0.09; r -= k; g -= k; b -= k * 1.2;
+      const yl = fbm(x * 3 - 7, y * 3 + z * 2, 3); const kk = (yl - 0.4) * 0.07; b -= kk * 1.6; g -= kk * 0.35; }
+    // softened edges catch light (worn satin) - slight lift on rounded arrises
+    { const arr = Math.min(Math.abs(nx) + Math.abs(ny) * 0.5, Math.abs(nz) + Math.abs(ny) * 0.5); if (arr > 0.35 && arr < 0.75) { r += 0.025; g += 0.022; b += 0.015; } }
+    if (ny > 0.6 && y < 0.7) { r *= 0.93; g *= 0.92; b *= 0.89; }
+    // legs: soft darkening at the knees (hands/bags) and small isolated edge chips only
+    if (Math.abs(x) > 0.44 && y < 0.64) {
+      const knee = Math.exp(-(((y - 0.55) / 0.05) ** 2)) * 0.035;
+      r -= knee; g -= knee * 1.05; b -= knee * 1.2;
+      const edge = Math.min(Math.abs(nx), Math.abs(nz)) > 0.3 && Math.abs(ny) < 0.6;
+      if (edge) { const ch = hash(Math.floor(y * 160), Math.floor((x + z) * 40) + 7); if (ch > 0.93 && y < 0.45) { const k = 0.18 + 0.2 * (1 - y / 0.45); r -= k * 0.8; g -= k * 0.9; b -= k; } }
+    }
+    // grubby touch zone at the front corners of the frieze / top of the front legs
+    if (nz > 0.5 && y > 0.6 && Math.abs(x) > 0.47) { const k = 0.06 * smooth(0.47, 0.55, Math.abs(x)) * (0.6 + 0.8 * vnoise(x * 80, y * 80)); r -= k; g -= k * 1.05; b -= k * 1.15; }
+    // drip of yellowing toward the top (old varnish/sun)
+    if (y > 0.62) { const k = 0.025 * smooth(0.62, 0.78, y); b -= k * 1.6; g -= k * 0.4; }
     return [r, g, b];
   };
 
@@ -154,20 +166,21 @@ export function build(THREE) {
   // outward offset of the outer faces and section width as functions of height
   // simplified cabriole: knee swells out under the apron, shaft sweeps in to a slim ankle,
   // then kicks out again into a small pad foot
-  const legO = spline([[0, -0.0010], [0.008, 0.0012], [0.020, -0.0012], [0.040, -0.0085], [0.075, -0.0140], [0.15, -0.0160], [0.30, -0.0110], [0.42, -0.0005], [0.50, 0.0095], [0.548, 0.0160], [0.588, 0.0150], [0.618, 0.0055], [0.645, 0.0], [0.70, 0], [0.78, 0]]);
-  const legWf = spline([[0, 0.0400], [0.008, 0.0430], [0.020, 0.0405], [0.040, 0.0360], [0.075, 0.0342], [0.15, 0.0345], [0.30, 0.0370], [0.42, 0.0425], [0.50, 0.0510], [0.548, 0.0575], [0.588, 0.0585], [0.618, 0.0515], [0.645, 0.045], [0.70, 0.045], [0.78, 0.045]]);
+  const legO = spline([[0, -0.0030], [0.005, 0.0008], [0.014, 0.0018], [0.028, -0.0035], [0.050, -0.0125], [0.080, -0.0180], [0.15, -0.0200], [0.29, -0.0145], [0.41, -0.0030], [0.49, 0.0100], [0.54, 0.0200], [0.578, 0.0225], [0.608, 0.0120], [0.635, 0.0], [0.70, 0], [0.78, 0]]);
+  const legWf = spline([[0, 0.0340], [0.005, 0.0415], [0.014, 0.0430], [0.028, 0.0385], [0.050, 0.0335], [0.080, 0.0310], [0.15, 0.0320], [0.29, 0.0370], [0.41, 0.0450], [0.49, 0.0550], [0.54, 0.0640], [0.578, 0.0660], [0.608, 0.0560], [0.635, 0.045], [0.70, 0.045], [0.78, 0.045]]);
   function legGeom(sx, sz) {
     const ys = [];
-    ys.push(0, 0.003, 0.007);
-    for (let y = 0.012; y <= 0.13; y += 0.009) ys.push(y);
+    ys.push(0, 0.0015, 0.004, 0.008);
+    for (let y = 0.012; y <= 0.13; y += 0.007) ys.push(y);
     for (let y = 0.14; y < 0.40; y += 0.025) ys.push(y);
-    for (let y = 0.40; y <= 0.65; y += 0.010) ys.push(y);
+    for (let y = 0.40; y <= 0.65; y += 0.008) ys.push(y);
     ys.push(0.68, 0.72, Y_TOP0 + 0.004);
-    const R = 0.0042, CS = 3, ring = [];
+    const CS = 3, ring = [];
     const corners = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
     const pos = [];
     for (const y of ys) {
       const o = legO(y), w = legWf(y), hw = w / 2;
+      const R = 0.004 + (w * 0.30 - 0.004) * (1 - smooth(0.60, 0.64, y));
       const ox = CX + o, oz = sz > 0 ? ZF + o : -ZB + Math.min(o, 0.0025);           // outer face distance
       const cx = sx * (ox - hw), cz = sz * (oz - hw);
       for (let k = 0; k < 4; k++) {
@@ -196,17 +209,13 @@ export function build(THREE) {
   // serpentine front skirt: lower edge height as a function of |x|
   // Louis apron: pointed cusps between shallow scallops, a hanging centre lobe, and a
   // bracket that sweeps down into each leg knee (lower edge height as a function of |x|)
-  const skirtSeg = [[0.15, 0.19, 0.556, 0.556, -0.0055], [0.19, 0.42, 0.556, 0.553, 0.024], [0.42, 0.445, 0.553, 0.556, -0.004]];
-  const skirtY = (ax) => {
-    if (ax < 0.15) return 0.556 + 0.033 * Math.cos(Math.PI / 2 * ax / 0.15);
-    for (const [x0, x1, yA, yB, amp] of skirtSeg) if (ax <= x1) { const t = (ax - x0) / (x1 - x0); return yA + (yB - yA) * t + amp * Math.sin(Math.PI * t); }
-    const t = clamp((ax - 0.445) / 0.085, 0, 1); return 0.556 - 0.05 * Math.pow(t, 1.7);
-  };
+  // centre lobe hangs lowest, deep scallops either side, sharp cusps, then a long bracket into each knee
+  const skirtY = spline([[0, 0.548], [0.05, 0.551], [0.10, 0.562], [0.14, 0.578], [0.165, 0.590], [0.178, 0.584], [0.20, 0.566], [0.25, 0.552], [0.31, 0.550], [0.37, 0.560], [0.405, 0.580], [0.425, 0.590], [0.440, 0.582], [0.465, 0.560], [0.49, 0.535], [0.51, 0.515], [0.53, 0.500]]);
   const paintGeoms = [];
   {
     const sh = new THREE.Shape(), X1 = 0.53;
     sh.moveTo(-X1, Y_TOP0 + 0.004); sh.lineTo(X1, Y_TOP0 + 0.004);
-    const N = 220;
+    const N = 200;
     for (let i = 0; i <= N; i++) { const x = X1 - (2 * X1 * i) / N; sh.lineTo(x, skirtY(Math.abs(x))); }
     sh.lineTo(-X1, Y_TOP0 + 0.004);
     for (const ox of openX) {
@@ -214,8 +223,8 @@ export function build(THREE) {
       hp.moveTo(x0, OPEN_Y0); hp.lineTo(x0, OPEN_Y1); hp.lineTo(x1, OPEN_Y1); hp.lineTo(x1, OPEN_Y0); hp.lineTo(x0, OPEN_Y0);
       sh.holes.push(hp);
     }
-    const bev = 0.0038;
-    const g = new THREE.ExtrudeGeometry(sh, { depth: APRON_T - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev * 0.9, bevelSegments: 3, curveSegments: 4 });
+    const bev = 0.0045;
+    const g = new THREE.ExtrudeGeometry(sh, { depth: APRON_T - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev * 0.9, bevelSegments: 2, curveSegments: 4 });
     g.translate(0, 0, ZF - 0.0005 - APRON_T + bev);
     paintGeoms.push(prep(g));
   }
@@ -277,44 +286,40 @@ export function build(THREE) {
     g.globalAlpha = Math.min(1, gw);
     for (let k = 0; k < (i === 1 ? 3 : 2); k++) {
       const rg = g.createRadialGradient(hx, hy, 0.006 * ppm, hx, hy, 0.065 * ppm);
-      rg.addColorStop(0, 'rgba(96,86,72,0.22)'); rg.addColorStop(0.5, 'rgba(105,95,80,0.10)'); rg.addColorStop(1, 'rgba(105,95,80,0)');
+      rg.addColorStop(0, 'rgba(96,86,72,0.16)'); rg.addColorStop(0.5, 'rgba(105,95,80,0.07)'); rg.addColorStop(1, 'rgba(105,95,80,0)');
       g.save(); g.translate(hx, hy); g.scale(1.25, 0.8); g.translate(-hx, -hy); g.fillStyle = rg; g.fillRect(0, 0, cw, ch); g.restore();
     }
     g.globalAlpha = 1;
     // paint pooled / dirt along both sides of the applied bead and in its corners
-    const ins = 0.019, bwd = 0.0085;
-    for (const [o, a] of [[ins - 0.0006, 0.22], [ins + bwd + 0.0006, 0.26]]) {
+    const ins = 0.017, bwd = 0.0055;
+    for (const [o, a] of [[ins - 0.0004, 0.10], [ins + bwd + 0.0004, 0.12]]) {
       g.strokeStyle = `rgba(92,82,68,${a})`; g.lineWidth = Math.max(1.5, 0.0013 * ppm);
       g.strokeRect(o * ppm, o * ppm, cw - 2 * o * ppm, ch - 2 * o * ppm);
       g.fillStyle = `rgba(92,82,68,${a * 0.9})`;
       for (const [qx, qy] of [[o, o], [w - o, o], [o, h - o], [w - o, h - o]]) { g.beginPath(); g.arc(qx * ppm, qy * ppm, 0.0022 * ppm, 0, 7); g.fill(); }
     }
     // dark 1 px reveal shading right at the outer edge
-    g.strokeStyle = 'rgba(70,62,52,0.45)'; g.lineWidth = 4; g.strokeRect(1, 1, cw - 2, ch - 2);
+    g.strokeStyle = 'rgba(70,62,52,0.35)'; g.lineWidth = 3; g.strokeRect(1, 1, cw - 2, ch - 2);
     for (let k = 0; k < Math.round(60 * gw); k++) { g.fillStyle = `rgba(85,76,64,${0.025 + rnd() * 0.05})`; g.beginPath(); g.ellipse(hx + (rnd() - 0.5) * 0.09 * ppm, hy + (rnd() - 0.2) * 0.05 * ppm, 2 + rnd() * 5, 1.5 + rnd() * 3.5, rnd() * 3, 0, 7); g.fill(); }
+    // contact shadow / tarnish ring around each backplate, and a dull rub mark where the bail knocks
+    {
+      const px0 = cw / 2 + [0.0007, -0.0005, 0.0010][i] * 0, py0 = ch / 2 - 0.010 * ppm, spx = 0.0275 * 1.15 * ppm;
+      for (const sgn of [-1, 1]) {
+        const rg = g.createRadialGradient(px0 + sgn * spx, py0 + 0.001 * ppm, 0.006 * ppm, px0 + sgn * spx, py0 + 0.001 * ppm, 0.0145 * ppm);
+        rg.addColorStop(0, 'rgba(40,32,24,0.55)'); rg.addColorStop(0.35, 'rgba(60,50,40,0.22)'); rg.addColorStop(1, 'rgba(60,50,40,0)');
+        g.fillStyle = rg; g.fillRect(0, 0, cw, ch);
+      }
+      g.save(); g.translate(px0, py0 + 0.028 * ppm); g.scale(1, 0.32);
+      const rb = g.createRadialGradient(0, 0, 0, 0, 0, 0.026 * ppm); rb.addColorStop(0, 'rgba(70,60,48,0.22)'); rb.addColorStop(1, 'rgba(70,60,48,0)');
+      g.fillStyle = rb; g.beginPath(); g.arc(0, 0, 0.026 * ppm, 0, 7); g.fill(); g.restore();
+    }
     // grime along the lower edge and the side edges (where fingers pull)
-    let lg = g.createLinearGradient(0, ch, 0, ch - 0.012 * ppm); lg.addColorStop(0, 'rgba(100,90,76,0.26)'); lg.addColorStop(1, 'rgba(100,90,76,0)'); g.fillStyle = lg; g.fillRect(0, 0, cw, ch);
+    let lg = g.createLinearGradient(0, ch, 0, ch - 0.012 * ppm); lg.addColorStop(0, 'rgba(100,90,76,0.16)'); lg.addColorStop(1, 'rgba(100,90,76,0)'); g.fillStyle = lg; g.fillRect(0, 0, cw, ch);
     for (const side of [0, 1]) { lg = g.createLinearGradient(side ? cw : 0, 0, side ? cw - 0.01 * ppm : 0.01 * ppm, 0); lg.addColorStop(0, 'rgba(100,90,76,0.10)'); lg.addColorStop(1, 'rgba(100,90,76,0)'); g.fillStyle = lg; g.fillRect(0, 0, cw, ch); }
-    // contact shadow / tarnish ring around each pull rosette and a faint swing mark of the bail
-    for (const s of [-1, 1]) {
-      const rx = cx + s * 0.0316 * ppm, ry = cy - 0.0085 * ppm;
-      const rg = g.createRadialGradient(rx, ry + 0.0012 * ppm, 0.006 * ppm, rx, ry + 0.0012 * ppm, 0.016 * ppm);
-      rg.addColorStop(0, 'rgba(50,42,34,0.45)'); rg.addColorStop(1, 'rgba(50,42,34,0)'); g.fillStyle = rg; g.fillRect(0, 0, cw, ch);
-    }
-    g.strokeStyle = 'rgba(80,70,58,0.10)'; g.lineWidth = 0.006 * ppm; g.beginPath(); g.ellipse(cx, cy - 0.006 * ppm, 0.034 * ppm, 0.026 * ppm, 0, 0.25, Math.PI - 0.25); g.stroke();
-    // edge chips: paint knocked off the arrises showing darker filler/wood, plus grey dents
-    for (let k = 0; k < 9; k++) {
-      const side = Math.floor(rnd() * 4), t = rnd();
-      let ex = side < 2 ? t * cw : (side === 2 ? 2 : cw - 2), ey = side < 2 ? (side === 0 ? 2 : ch - 2) : t * ch;
-      const sz = (0.0008 + rnd() * 0.0018) * ppm;
-      g.fillStyle = `rgba(${120 + rnd() * 30},${100 + rnd() * 20},${75 + rnd() * 15},${0.55 + rnd() * 0.3})`;
-      g.beginPath(); g.ellipse(ex, ey, sz * (1 + rnd()), sz, rnd() * 3, 0, 7); g.fill();
-    }
-    for (let k = 0; k < 14; k++) { g.fillStyle = `rgba(110,100,86,${0.06 + rnd() * 0.08})`; g.beginPath(); g.ellipse(rnd() * cw, rnd() * ch, 1 + rnd() * 3, 1 + rnd() * 2, rnd() * 3, 0, 7); g.fill(); }
     const n = paintN.clone(); n.repeat.set(w / 0.08, h / 0.08); n.needsUpdate = true;
     return new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex(c, true), normalMap: n, normalScale: new THREE.Vector2(0.12, 0.12), roughness: 0.47 });
   }
-  const GAP = 0.0036, DF_T = 0.018;
+  const GAP = 0.0026, DF_T = 0.018;
   const pullSpots = [];
   openX.forEach((ox, i) => {
     const w = OPEN_W - 2 * GAP, h = (OPEN_Y1 - OPEN_Y0) - 2 * GAP, cy = (OPEN_Y0 + OPEN_Y1) / 2;
@@ -322,16 +327,21 @@ export function build(THREE) {
     const zf = ZF + proud;
     // each drawer sits a little differently in its opening (uneven reveals, tiny rack)
     const dx = [0.0007, -0.0005, 0.0010][i], dy = [-0.0006, 0.0005, -0.0002][i], rz = [0.0022, -0.0012, 0.0030][i];
-    const f = new RoundedBoxGeometry(w, h, DF_T, 3, 0.0040); f.translate(0, 0, -DF_T / 2);
+    const f = new RoundedBoxGeometry(w, h, DF_T, 3, 0.0024); f.translate(0, 0, -DF_T / 2);
     const fm = new THREE.Mesh(f, drawerMat(i, w, h)); fm.position.set(ox + dx, cy + dy, zf); fm.rotation.z = rz; group.add(fm);
-    const inset = 0.019, bw = 0.0085;
-    const m = beadFrame(w / 2 - inset - bw / 2, h / 2 - inset - bw / 2, bw, 0.0038); m.rotateZ(rz); m.translate(ox + dx, cy + dy, zf); paintGeoms.push(prep(m));
+    const inset = 0.017, bw = 0.0055;
+    const m = beadFrame(w / 2 - inset - bw / 2, h / 2 - inset - bw / 2, bw, 0.0013, 4); m.rotateZ(rz); m.translate(ox + dx, cy + dy, zf); paintGeoms.push(prep(m));
     pullSpots.push([ox + dx, cy + dy, zf]);
   });
   // drawer cavity (dark, seen through reveal gaps) and the deck under the drawers
   const cav = [];
   cav.push(rbox(-XI, XI, OPEN_Y0 - 0.002, OPEN_Y1 + 0.002, ZF - DF_T - 0.03, ZF - DF_T - 0.012, 0.0005));
   for (const ox of openX) for (const s of [-1, 1]) cav.push(rbox(ox + s * (OPEN_W / 2) - 0.0005 - (s > 0 ? 0 : 0.002) + (s > 0 ? 0.0005 : 0), ox + s * (OPEN_W / 2) + (s > 0 ? 0.002 : 0), OPEN_Y0, OPEN_Y1, ZF - DF_T - 0.012, ZF - APRON_T + 0.001, 0.0002));
+  for (const s of [-1, 1]) cav.push(rbox(s * XI - 0.0006, s * XI + 0.0006, Y_BAND0 - 0.01, Y_TOP0 - 0.002, ZF - 0.002, ZF + 0.0003, 0.0002));
+  cav.push(rbox(-CX + 0.004, CX - 0.004, Y_TOP0 - 0.0012, Y_TOP0 + 0.0004, ZF - 0.002, ZF + 0.0004, 0.0002));
+  // back: hairline joints where the back rail meets the legs, and four dark fixing screws
+  for (const s of [-1, 1]) cav.push(rbox(s * XI - 0.0006, s * XI + 0.0006, Y_BAND0 + 0.002, Y_TOP0 - 0.002, ZB - 0.0004, ZB + 0.002, 0.0002));
+  for (const sx of [-0.42, -0.14, 0.14, 0.42]) { const c = new THREE.CylinderGeometry(0.0038, 0.0042, 0.0012, 10); c.rotateX(Math.PI / 2); c.translate(sx, Y_BAND0 + 0.075, ZB); cav.push(prep(c)); }
   const cavG = mergeGeometries(cav); worldUV(cavG);
   const cavMesh = new THREE.Mesh(cavG, cavityMat); group.add(cavMesh);
   const deck = worldUV(rbox(-XI, XI, Y_BAND0 + 0.002, OPEN_Y0 - 0.001, ZB + 0.018, ZF - APRON_T + 0.0005, 0.0005));
@@ -343,29 +353,27 @@ export function build(THREE) {
 
   // ================================================================== BRONZE BAIL PULLS
   {
-    const bronze = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.8, roughness: 0.45, vertexColors: true });
+    const bronze = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.7, roughness: 0.55, vertexColors: true });
     const parts = [];
     const tilts = [0.24, 0.10, 0.33], rolls = [0.03, -0.015, -0.04];
     pullSpots.forEach(([x, y, z], i) => {
-      const parts0 = parts.length;
-      const py = y + 0.009, sp = 0.0275;
+      const PS = 1.32, py = y + 0.010, sp = 0.0275, p0 = parts.length;
       for (const s of [-1, 1]) {
         // round rosette backplate with a stepped edge, a domed post boss on it
-        const r = new THREE.CylinderGeometry(0.0072, 0.0078, 0.0014, 20, 1); r.rotateX(Math.PI / 2); r.translate(x + s * sp, py, z + 0.0043); parts.push(prep(r));
-        const r2 = new THREE.CylinderGeometry(0.0058, 0.0068, 0.0012, 20, 1); r2.rotateX(Math.PI / 2); r2.translate(x + s * sp, py, z + 0.0056); parts.push(prep(r2));
-        const b = new THREE.CylinderGeometry(0.0040, 0.0047, 0.0058, 14, 1); b.rotateX(Math.PI / 2); b.translate(x + s * sp, py, z + 0.0088); parts.push(prep(b));
-        const dm = new THREE.SphereGeometry(0.0040, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2); dm.scale(1, 1, 0.5); dm.rotateX(Math.PI / 2); dm.translate(x + s * sp, py, z + 0.0117); parts.push(prep(dm));
+        const r = new THREE.CylinderGeometry(0.0072, 0.0078, 0.0014, 20, 1); r.rotateX(Math.PI / 2); r.translate(x + s * sp, py, z + 0.0009); parts.push(prep(r));
+        const r2 = new THREE.CylinderGeometry(0.0058, 0.0068, 0.0012, 20, 1); r2.rotateX(Math.PI / 2); r2.translate(x + s * sp, py, z + 0.0022); parts.push(prep(r2));
+        const b = new THREE.CylinderGeometry(0.0040, 0.0047, 0.0058, 14, 1); b.rotateX(Math.PI / 2); b.translate(x + s * sp, py, z + 0.0054); parts.push(prep(b));
+        const dm = new THREE.SphereGeometry(0.0040, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2); dm.scale(1, 1, 0.5); dm.rotateX(Math.PI / 2); dm.translate(x + s * sp, py, z + 0.0083); parts.push(prep(dm));
       }
       // bail loop pivoting in the bosses, each hanging at a slightly different angle
       const pts = [
         new THREE.Vector3(-sp + 0.0025, 0, 0), new THREE.Vector3(-sp - 0.0038, -0.005, 0), new THREE.Vector3(-sp - 0.0025, -0.0135, 0),
         new THREE.Vector3(-0.015, -0.0212, 0), new THREE.Vector3(0, -0.0232, 0), new THREE.Vector3(0.015, -0.0212, 0),
         new THREE.Vector3(sp + 0.0025, -0.0135, 0), new THREE.Vector3(sp + 0.0038, -0.005, 0), new THREE.Vector3(sp - 0.0025, 0, 0)];
-      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.0021, 8, false);
-      tube.rotateX(tilts[i]); tube.rotateZ(rolls[i]); tube.translate(x, py, z + 0.0092);
+      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.0031, 8, false);
+      tube.rotateX(tilts[i]); tube.rotateZ(rolls[i]); tube.translate(x, py, z + 0.0058);
       parts.push(prep(tube));
-      // ~15 % larger hardware than the first pass (matches b/001, b/004)
-      for (let k = parts0; k < parts.length; k++) { const q = parts[k]; q.translate(-x, -py, -z); q.scale(1.15, 1.15, 1.15); q.translate(x, py, z); }
+      for (let k = p0; k < parts.length; k++) { parts[k].translate(-x, -py, -z); parts[k].scale(PS, PS, PS); parts[k].translate(x, py, z); }
     });
     const g = mergeGeometries(parts); worldUV(g);
     // antique bronze: dark oil-rubbed base, warm bronze rubbed through on the high points
@@ -373,7 +381,7 @@ export function build(THREE) {
       const n = vnoise(x * 900 + z * 700, y * 900);
       const hi = smooth(0.55, 0.95, nz) * 0.5 + smooth(0.4, 0.9, ny) * 0.35 + (n - 0.5) * 0.3;
       const k = clamp(hi, 0, 1);
-      return [0.065 + 0.20 * k, 0.052 + 0.13 * k, 0.042 + 0.08 * k];
+      return [0.032 + 0.10 * k * k, 0.027 + 0.07 * k * k, 0.024 + 0.045 * k * k];
     });
     group.add(new THREE.Mesh(g, bronze));
   }
@@ -386,7 +394,7 @@ export function build(THREE) {
       { z0: 0, z1: 0.33, tone: [1.0, 1.0, 1.0], zc: 0.17, h0: 0.030, sl: 0.055, ph: 0.3 },
       { z0: 0.33, z1: 0.665, tone: [0.955, 0.945, 0.93], zc: 0.48, h0: 0.052, sl: -0.04, ph: 1.7 },
       { z0: 0.665, z1: 1, tone: [1.03, 1.025, 1.035], zc: 0.85, h0: 0.022, sl: 0.07, ph: 2.9 }];
-    const base = [180, 151, 112], light = [199, 173, 134], dark = [146, 117, 82];
+    const base = [192, 148, 92], light = [212, 172, 116], dark = [160, 116, 66];
     const mix = (a, b, k) => a + (b - a) * k;
     for (let py = 0; py < TH; py++) {
       const v = py / TH;                       // 0 = front edge (canvas top), 1 = back
@@ -406,7 +414,7 @@ export function build(THREE) {
         const pore = vnoise(xm * 140, zm * 1300 + st.ph * 90);
         const fleck = vnoise(xm * 55 + st.ph * 9, zm * 700);
         const broad = fbm(xm * 1.6 + st.ph, zm * 3.5, 3);
-        let t = 0.52 + (broad - 0.5) * 0.75 - late * 0.26 + (streak - 0.5) * 0.10 - (pore > 0.8 ? (pore - 0.8) * 0.8 : 0) + (fleck > 0.86 ? (fleck - 0.86) * 0.9 : 0);
+        let t = 0.52 + (broad - 0.5) * 0.55 - late * 0.26 + (streak - 0.5) * 0.10 - (pore > 0.8 ? (pore - 0.8) * 0.8 : 0) + (fleck > 0.86 ? (fleck - 0.86) * 0.9 : 0);
         t = clamp(t, 0, 1);
         let R, G, B;
         if (t > 0.5) { const k = (t - 0.5) * 2; R = mix(base[0], light[0], k); G = mix(base[1], light[1], k); B = mix(base[2], light[2], k); }
@@ -433,24 +441,20 @@ export function build(THREE) {
     }
     for (let i = 0; i < 26; i++) { tctx.fillStyle = `rgba(110,78,45,${0.08 + rnd() * 0.1})`; tctx.beginPath(); tctx.ellipse(rnd() * TW, rnd() * TH * 0.7, 1 + rnd() * 2.5, 0.8 + rnd() * 1.5, rnd() * 3, 0, 7); tctx.fill(); }
     for (let i = 0; i < 40; i++) { const x0 = rnd() * TW, y0 = rnd() * TH; tctx.strokeStyle = `rgba(240,220,180,${0.05 + rnd() * 0.07})`; tctx.lineWidth = 0.7; tctx.beginPath(); tctx.moveTo(x0, y0); tctx.lineTo(x0 + (rnd() - 0.5) * 120, y0 + (rnd() - 0.5) * 14); tctx.stroke(); }
-    // darker grimy band round the perimeter (hands, oils), denser at the front edge
-    {
-      const bands = [[0, 0, TW, 40, 0, 1, 0.30], [0, TH - 18, TW, 18, 0, -1, 0.14], [0, 0, 34, TH, 1, 0, 0.22], [TW - 34, 0, 34, TH, -1, 0, 0.22]];
-      for (const [x0, y0, w0, h0, dx, dy, a] of bands) {
-        const lg = dy ? tctx.createLinearGradient(0, dy > 0 ? 0 : TH, 0, dy > 0 ? h0 : TH - h0) : tctx.createLinearGradient(dx > 0 ? 0 : TW, 0, dx > 0 ? w0 : TW - w0, 0);
-        lg.addColorStop(0, `rgba(96,66,34,${a})`); lg.addColorStop(1, 'rgba(96,66,34,0)'); tctx.fillStyle = lg; tctx.fillRect(x0, y0, w0, h0);
-      }
-      // worn-through lacquer along the front arris: pale rubbed patches and tiny dents
-      for (let i = 0; i < 70; i++) { const x0 = rnd() * TW; tctx.fillStyle = `rgba(226,200,152,${0.10 + rnd() * 0.18})`; tctx.beginPath(); tctx.ellipse(x0, 2 + rnd() * 6, 4 + rnd() * 22, 1 + rnd() * 2.5, 0, 0, 7); tctx.fill(); }
-      for (let i = 0; i < 30; i++) { tctx.fillStyle = `rgba(90,62,34,${0.18 + rnd() * 0.2})`; tctx.beginPath(); tctx.ellipse(rnd() * TW, 1 + rnd() * 10, 1 + rnd() * 2, 0.8 + rnd() * 1.4, rnd() * 3, 0, 7); tctx.fill(); }
-      // more cup / bottle rings and a faint dark sticky patch where the clutter stands
-      for (const [x, z, r] of [[-0.40, -0.05, 26], [-0.36, -0.09, 24], [0.05, -0.10, 36], [0.48, 0.0, 28], [-0.2, 0.06, 22]]) {
-        tctx.strokeStyle = `rgba(110,80,46,${0.10 + rnd() * 0.06})`; tctx.lineWidth = 1.5 + rnd() * 1.5; tctx.beginPath(); tctx.arc(px(x), pz(z), r, rnd() * 2, 5 + rnd() * 2); tctx.stroke();
-      }
-      for (const [x, z, rx, a] of [[0.12, -0.06, 180, 0.07], [-0.33, -0.08, 120, 0.06]]) {
-        const rg = tctx.createRadialGradient(px(x), pz(z), 4, px(x), pz(z), rx); rg.addColorStop(0, `rgba(120,86,48,${a})`); rg.addColorStop(1, 'rgba(120,86,48,0)'); tctx.fillStyle = rg; tctx.fillRect(px(x) - rx, pz(z) - rx, rx * 2, rx * 2);
-      }
+    // handling grime: darker band along the front edge and the two ends (hands, sleeves, keys)
+    { let lg = tctx.createLinearGradient(0, 0, 0, 0.045 / D * TH); lg.addColorStop(0, 'rgba(92,62,32,0.26)'); lg.addColorStop(0.35, 'rgba(92,62,32,0.10)'); lg.addColorStop(1, 'rgba(92,62,32,0)'); tctx.fillStyle = lg; tctx.fillRect(0, 0, TW, TH);
+      for (const sd of [0, 1]) { lg = tctx.createLinearGradient(sd ? TW : 0, 0, sd ? TW - 0.05 / W * TW : 0.05 / W * TW, 0); lg.addColorStop(0, 'rgba(92,62,32,0.16)'); lg.addColorStop(1, 'rgba(92,62,32,0)'); tctx.fillStyle = lg; tctx.fillRect(0, 0, TW, TH); }
+      lg = tctx.createLinearGradient(0, TH, 0, TH - 0.03 / D * TH); lg.addColorStop(0, 'rgba(110,80,45,0.12)'); lg.addColorStop(1, 'rgba(110,80,45,0)'); tctx.fillStyle = lg; tctx.fillRect(0, 0, TW, TH); }
+    // more water/cup rings and faint drink stains, plus a greyish damp mark where a bottle stood
+    for (const [x, z, r, a] of [[-0.43, 0.06, 28, 0.10], [-0.395, 0.09, 26, 0.07], [0.05, -0.1, 36, 0.06], [0.18, 0.01, 22, 0.09], [-0.21, -0.03, 31, 0.05]]) {
+      tctx.fillStyle = `rgba(130,96,58,${a * 0.35})`; tctx.beginPath(); tctx.arc(px(x), pz(z), r, 0, 7); tctx.fill();
+      tctx.strokeStyle = `rgba(105,74,40,${a + 0.04})`; tctx.lineWidth = 2.5; tctx.beginPath(); tctx.arc(px(x), pz(z), r, rnd() * 1.5, 4.5 + rnd() * 1.8); tctx.stroke();
     }
+    { const rg = tctx.createRadialGradient(px(0.47), pz(0.0), 10, px(0.47), pz(0.0), 140); rg.addColorStop(0, 'rgba(120,110,95,0.16)'); rg.addColorStop(1, 'rgba(120,110,95,0)'); tctx.fillStyle = rg; tctx.fillRect(0, 0, TW, TH); }
+    // fine sliding scratches (lighter, lacquer abraded) concentrated in the used middle
+    for (let i = 0; i < 140; i++) { const x0 = TW * (0.15 + rnd() * 0.7), y0 = rnd() * TH * 0.8; tctx.strokeStyle = `rgba(236,214,172,${0.04 + rnd() * 0.08})`; tctx.lineWidth = 0.6 + rnd() * 0.6; tctx.beginPath(); tctx.moveTo(x0, y0); tctx.lineTo(x0 + (rnd() - 0.5) * 70, y0 + (rnd() - 0.5) * 18); tctx.stroke(); }
+    // dents / dings along the front edge
+    for (let i = 0; i < 18; i++) { tctx.fillStyle = `rgba(95,64,34,${0.12 + rnd() * 0.15})`; tctx.beginPath(); tctx.ellipse(rnd() * TW, rnd() * 14, 1.5 + rnd() * 3, 1 + rnd() * 2, rnd() * 3, 0, 7); tctx.fill(); }
     // front edge slightly darker (handled with vertex colour too)
     for (let y = 0; y < 170; y++) for (let x = 0; x < 512; x++) {
       const n = fbm(x / 40, y / 25, 3), i = (y * 512 + x) * 4;
@@ -465,7 +469,7 @@ export function build(THREE) {
     for (let y = 0; y < NH; y++) for (let x = 0; x < NW; x++) h2[y * NW + x] = (hgt[(y * 2) * TW + x * 2] + hgt[(y * 2 + 1) * TW + x * 2 + 1]) * 0.5;
     const oakMap = tex(top, true), oakRough = tex(rough, false), oakN = tex(normalFromHeight(h2, NW, NH, 1.4, false), false);
     const oakMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: oakMap, roughness: 1, roughnessMap: oakRough, normalMap: oakN, normalScale: new THREE.Vector2(0.35, 0.35), vertexColors: true });
-    const g = prep(new RoundedBoxGeometry(W, TOP_T, D, 3, 0.0042));
+    const g = prep(new RoundedBoxGeometry(W, TOP_T, D, 4, 0.0065));
     g.translate(0, H - TOP_T / 2, ZBK + D / 2);
     const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2);
     for (let i = 0; i < p.count; i++) {
@@ -480,10 +484,10 @@ export function build(THREE) {
     }
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     colorize(g, (x, y, z, nx, ny, nz) => {
-      const e = fbm(x * 40, y * 300 + z * 40, 2);
+      if (ny > 0.25 && ny < 0.97) return [1.06, 1.03, 0.98];            // rubbed-through lacquer on the arris
       if (Math.abs(nx) > 0.6) return [0.80, 0.76, 0.71];
       if (ny < -0.6) return [0.80, 0.78, 0.76];
-      if (Math.abs(ny) < 0.6) { const k = 0.80 + 0.14 * e; return [k, k * 0.96, k * 0.91]; }
+      if (Math.abs(ny) < 0.6) return [0.84, 0.78, 0.70];
       return [1, 1, 1];
     });
     const m = new THREE.Mesh(g, oakMat); m.name = 'oak_top'; group.add(m);
@@ -491,31 +495,41 @@ export function build(THREE) {
 
   // ================================================================== STORAGE OTTOMAN
   {
-    // print tile: 0.264 m square = 4 x 4 cells of 6.6 cm, two dots per cell on a half-drop
-    // lattice (4.7 cm between neighbours), each dot slightly jittered / resized, soft printed edge
-    const TS = 1024, tileM = 0.264, CELL = 0.066;
+    // print tile: 0.40 m square = 6 x 6 cells of 6.67 cm, two dots per cell on a half-drop
+    // lattice (~4.7 cm apart). Hand-screen-printed look: dots wander off the grid, vary in
+    // size, ink density and roundness, and have soft bled edges. Low contrast off-white on warm grey.
+    const TS = 1024, NC = 6, tileM = 0.40, CELL = tileM / NC;
     const fc = canvas(TS, TS), fctx = fc.getContext('2d'), fimg = fctx.createImageData(TS, TS), fd = fimg.data;
-    const dots = [];
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) for (const [ox, oy] of [[0, 0], [0.5, 0.5]]) {
-      const id = j * 8 + i * 2 + (ox ? 1 : 0);
-      dots.push([(i + ox) * CELL + (hash(id, 3) - 0.5) * 0.0065, (j + oy) * CELL + (hash(id, 7) - 0.5) * 0.0065, 0.0050 * (0.82 + hash(id, 11) * 0.36), 0.70 + hash(id, 13) * 0.25]);
+    const buckets = Array.from({ length: NC * NC }, () => []);
+    for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) for (const [ox, oy] of [[0, 0], [0.5, 0.5]]) {
+      const id = j * 2 * NC + i * 2 + (ox ? 1 : 0);
+      const cx = (i + ox) * CELL + (hash(id, 3) - 0.5) * 0.009 + Math.sin(j * 1.7 + i * 0.4) * 0.002;
+      const cy = (j + oy) * CELL + (hash(id, 7) - 0.5) * 0.009;
+      const dot = [cx, cy, 0.0041 * (0.8 + hash(id, 11) * 0.4), 0.50 + hash(id, 13) * 0.28, 0.85 + hash(id, 17) * 0.3, hash(id, 19) * 3.14];
+      const bi = Math.floor(((cx / CELL) % NC + NC) % NC), bj = Math.floor(((cy / CELL) % NC + NC) % NC);
+      buckets[bj * NC + bi].push(dot);
     }
     for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) {
       const um = (x / TS) * tileM, vm = (y / TS) * tileM;
       // slub / heathered yarn variation (tileable via periodic hash)
       const sl = hash(y % TS, 21) * 0.5 + hash(Math.floor(x / 3) % 341, Math.floor(y / 2) % 512) * 0.5;
-      const mot = vnoise((x % TS) / 64, (y % TS) / 64);
+      const mot = vnoise((x % TS) / 80, (y % TS) / 80) * 0.6 + vnoise(x / 170, y / 170) * 0.4;
       let dot = 0;
-      for (const [cx, cy, r, op] of dots) {
-        let dx = um - cx, dy = vm - cy; dx -= Math.round(dx / tileM) * tileM; dy -= Math.round(dy / tileM) * tileM;
-        if (Math.abs(dx) > 0.0095 || Math.abs(dy) > 0.0095) continue;
-        const dd = Math.hypot(dx * 1.06, dy) + (hash(x, y) - 0.5) * 0.0009 + (vnoise(x / 6, y / 6) - 0.5) * 0.0012;
-        dot = Math.max(dot, op * (1 - smooth(r - 0.0017, r + 0.0015, dd)));
+      const ci = Math.floor(um / CELL), cj = Math.floor(vm / CELL);
+      for (let bj = cj - 1; bj <= cj + 1; bj++) for (let bi = ci - 1; bi <= ci + 1; bi++) {
+        for (const [cx, cy, r, op, el, an] of buckets[((bj % NC + NC) % NC) * NC + ((bi % NC + NC) % NC)]) {
+          let dx = um - cx, dy = vm - cy; dx -= Math.round(dx / tileM) * tileM; dy -= Math.round(dy / tileM) * tileM;
+          if (Math.abs(dx) > 0.009 || Math.abs(dy) > 0.009) continue;
+          const ca = Math.cos(an), sa = Math.sin(an), rx = dx * ca + dy * sa, ry = (-dx * sa + dy * ca) * el;
+          const dd = Math.hypot(rx, ry) + (hash(x, y) - 0.5) * 0.0008 + (vnoise(x / 3, y / 3) - 0.5) * 0.0007;
+          const ink = op * (0.85 + 0.15 * vnoise(x / 5 + cx * 99, y / 5));
+          dot = Math.max(dot, ink * (1 - smooth(r - 0.0024, r + 0.0016, dd)));
+        }
       }
-      const mot2 = vnoise((x % TS) / 200 + 3, (y % TS) / 200);
-      const tone = 0.95 + (sl - 0.5) * 0.10 + (mot - 0.5) * 0.05 + (mot2 - 0.5) * 0.05;
-      const gR = 136 * tone, gG = 131 * tone, gB = 124 * tone;
-      const wR = 214 * (0.96 + sl * 0.04), wG = 209 * (0.96 + sl * 0.04), wB = 197 * (0.96 + sl * 0.04);
+      const hth = hash(x, y * 3 + 1) - 0.5, hth2 = vnoise(x / 1.5, y / 9) - 0.5;   // heather: mixed light/dark fibres
+      const tone = 0.97 + (sl - 0.5) * 0.10 + (mot - 0.5) * 0.07 + hth * 0.07 + hth2 * 0.06;
+      const gR = 136 * tone, gG = 131 * tone, gB = 123 * tone;
+      const wR = 192 * (0.96 + sl * 0.04 + hth * 0.04), wG = 187 * (0.96 + sl * 0.04 + hth * 0.04), wB = 176 * (0.96 + sl * 0.04 + hth * 0.04);
       const i = (y * TS + x) * 4;
       fd[i] = gR + (wR - gR) * dot; fd[i + 1] = gG + (wG - gG) * dot; fd[i + 2] = gB + (wB - gB) * dot; fd[i + 3] = 255;
     }
@@ -530,7 +544,7 @@ export function build(THREE) {
     }
     const fabMap = tex(fc, true, [1 / tileM, 1 / tileM]);
     const fabN = tex(normalFromHeight(weave, WS, WS, 1.4, true), false, [1 / WM, 1 / WM]);
-    const fabric = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: fabMap, normalMap: fabN, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.9, sheen: 1.0, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xcfcac2), vertexColors: true });
+    const fabric = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: fabMap, normalMap: fabN, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.92, sheen: 0.45, sheenRoughness: 0.75, sheenColor: new THREE.Color(0x9c978f), vertexColors: true });
 
     // axis sample arrays: dense on the rounding, graded near the corners
     function samples(h, r0, r1, nr, mid) {
@@ -569,14 +583,9 @@ export function build(THREE) {
         for (const b of B) for (const a of A) {
           const p0 = mk(a, b), p = deform(project(p0), p0);
           pos.push(p[0], p[1] + cy, p[2]);
-          const wu = (fbm(p0[0] * 4 + p0[2] * 3, p0[1] * 4 + cy * 9, 2) - 0.5) * 0.008, wv = (fbm(p0[0] * 3 - 5, p0[2] * 4 + p0[1] * 3, 2) - 0.5) * 0.008;
-          let U, V;
-          if (f === 'py' || f === 'ny') { U = p[0] + wu; V = p[2] + wv; } else { U = perimU(p0[0], p0[2], f) + wu; V = p[1] + cy + wv; }
-          // each fabric panel is cut separately: its own offset and a slight skew, so the print
-          // never lines up across seams (corner diagonals, lid / body)
-          const fi = ['pz', 'px', 'nz', 'nx', 'py', 'ny'].indexOf(f) + Math.round(cy * 100) * 7;
-          const ang = (hash(fi, 41) - 0.5) * 0.05, ou = hash(fi, 43) * 0.07, ov = hash(fi, 47) * 0.07;
-          uvs.push(U * Math.cos(ang) - V * Math.sin(ang) + ou, U * Math.sin(ang) + V * Math.cos(ang) + ov);
+          const wu = (fbm(p0[0] * 4 + p0[2] * 3, p0[1] * 4 + cy * 9, 2) - 0.5) * 0.014, wv = (fbm(p0[0] * 3 - 5, p0[2] * 4 + p0[1] * 3, 2) - 0.5) * 0.014;
+          const fo = o.uvOff ? (o.uvOff[f] || [0, 0]) : [0, 0];
+          if (f === 'py' || f === 'ny') uvs.push(p[0] + wu + fo[0], p[2] + wv + fo[1]); else uvs.push(perimU(p0[0], p0[2], f) + wu + fo[0], p[1] + cy + wv + fo[1]);
         }
         const nA = A.length;
         for (let j = 0; j < B.length - 1; j++) for (let i = 0; i < nA - 1; i++) {
@@ -616,15 +625,17 @@ export function build(THREE) {
       return g.toNonIndexed();
     }
 
-    const OZ = 0.004;                       // ottoman front about flush with the top's front edge
+    const OZ = 0.006;                         // ottoman front about flush with the top's front edge
     // box body
-    const bx = 0.462, bz = 0.181, bh = 0.352;
+    const bx = 0.478, bz = 0.184, bh = 0.330;
     const body = softBox({
-      hx: bx, hy: bh / 2, hz: bz, rv: 0.022, rt: 0.006, rb: 0.010, cy: bh / 2, faces: ['pz', 'nz', 'px', 'nx'],
+      hx: bx, hy: bh / 2, hz: bz, rv: 0.024, rt: 0.006, rb: 0.009, cy: bh / 2, faces: ['pz', 'nz', 'px', 'nx'], uvOff: { pz: [0.011, 0.017], px: [0.029, 0.006], nx: [-0.017, 0.031], nz: [0.05, 0.02] },
       deform: (p) => {
         const xn = clamp(p[0] / bx, -1, 1), yn = clamp(p[1] / (bh / 2), -1, 1), zn = clamp(p[2] / bz, -1, 1);
         const by = (1 - yn * yn);
-        const dx = 0.008 * xn * (1 - zn * zn) * by, dz = 0.012 * zn * Math.pow(1 - xn * xn, 0.7) * by;
+        // slumped upholstery: belly low on each panel, fabric drawn in just under the lid
+        const sl = (Math.exp(-(((yn + 0.2) / 0.62) ** 2)) - 0.45 * Math.exp(-(((yn - 0.85) / 0.22) ** 2))) * by;
+        const dx = 0.007 * xn * (1 - zn * zn) * sl * (0.8 + 0.4 * vnoise(p[2] * 6 + 9, p[1] * 3)), dz = 0.012 * zn * Math.pow(1 - xn * xn, 0.6) * sl * (0.75 + 0.5 * vnoise(p[0] * 4 + 4, p[1] * 2 + 2.5));
         // tiny irregular waviness (foam / board unevenness)
         let w = (fbm(p[0] * 9 + 3, p[1] * 9 + p[2] * 5, 2) - 0.5) * 0.0025 * by;
         // fabric slack: soft diagonal draw folds running up from the lower corners, faint vertical ease
@@ -632,39 +643,41 @@ export function build(THREE) {
         const cdist = Math.min(bx - Math.abs(p[0]), bz - Math.abs(p[2])) < 0.02 ? 0 : 1;
         w += 0.0011 * Math.sin(along * 38 + p[1] * 22) * Math.exp(-((p[1] + bh / 2) / 0.12)) * cdist;
         w += 0.0007 * Math.sin(along * 17 + 1.3) * by;
-        // vertical ease creases beside each rounded corner, where the fabric is pulled round
-        const cdx = Math.abs(p[0]) > bx - 0.03 ? bz - Math.abs(p[2]) : bx - Math.abs(p[0]);
-        if (cdx < 0.09) w -= 0.0024 * Math.pow(Math.sin(cdx * 70 + p[1] * 3), 2) * Math.exp(-cdx / 0.035) * (0.4 + 0.6 * smooth(-bh / 2, bh / 2, p[1]));
-        // slight cave-in just below the lid where the board edge rolls
-        w -= 0.003 * smooth(bh / 2 - 0.04, bh / 2, p[1]) * (1 - Math.max(Math.abs(xn), Math.abs(zn)) ** 6);
+        // vertical creases / pulls bunching toward each vertical corner (stronger top and bottom)
+        { const sd = Math.max(bx - Math.abs(p[0]), bz - Math.abs(p[2]));
+          const ends = 0.45 + 0.55 * Math.max(smooth(0.3, 1, yn), smooth(-0.4, -1, yn));
+          w -= 0.0042 * Math.sin(sd * 120 + p[1] * 11) * Math.exp(-sd / 0.035) * ends; }
         const nl = Math.hypot(p[0] / bx, p[2] / bz) || 1;
         return [p[0] + dx + w * (p[0] / bx) / nl, p[1], p[2] + dz + w * (p[2] / bz) / nl];
       },
     });
     // padded lid
-    const lx = bx + 0.009, lz = bz + 0.009, lh = 0.100, ly0 = bh - 0.002;
-    const LRV = 0.026, LRT = 0.018;
+    const lx = bx + 0.006, lz = bz + 0.007, lh = 0.096, ly0 = bh - 0.002;
+    const LRV = 0.034, LRT = 0.028;
     const lidDeform = (p) => {
         const xn = clamp(p[0] / lx, -1, 1), zn = clamp(p[2] / lz, -1, 1), yn = clamp(p[1] / (lh / 2), -1, 1);
         const up = Math.max(0, yn);
         let dy = 0;
-        dy += 0.021 * Math.pow(up, 1.5) * (1 - xn * xn) * (1 - zn * zn);                  // crown
-        dy -= 0.0045 * Math.pow(up, 2) * Math.exp(-(((p[0] + 0.06) / 0.22) ** 2) - (((p[2] - 0.02) / 0.13) ** 2));   // sat-in dip
-        dy += (fbm(p[0] * 6, p[2] * 6, 2) - 0.5) * 0.004 * up;
+        dy += 0.019 * Math.pow(up, 1.5) * Math.pow((1 - xn * xn) * (1 - zn * zn), 0.7);   // crown
+        dy -= 0.013 * Math.pow(up, 2) * Math.exp(-(((p[0] + 0.10) / 0.22) ** 2) - (((p[2] - 0.01) / 0.12) ** 2));   // sat-in dip
+        dy -= 0.008 * Math.pow(up, 2) * Math.exp(-(((p[0] - 0.24) / 0.16) ** 2) - (((p[2] + 0.02) / 0.11) ** 2));
+        dy += (fbm(p[0] * 6, p[2] * 6, 2) - 0.5) * 0.006 * up;
+        // the rim of the cushion wanders (foam not perfectly cut, fabric pulled unevenly)
+        dy += 0.004 * (fbm(p[0] * 5 + p[2] * 5, 3.3, 2) - 0.5) * 2 * up * (1 - (1 - xn * xn) * (1 - zn * zn));
         // side faces bulge a little, lid sides pillow
         const by = Math.max(0, 1 - yn * yn);
-        let dx = 0.006 * xn * (1 - zn * zn) * by, dz = 0.007 * zn * (1 - xn * xn) * by;
+        let dx = 0.008 * xn * (1 - zn * zn) * by, dz = 0.011 * zn * Math.pow(1 - xn * xn, 0.6) * by;
         // tension wrinkles radiating from the four top corners
         const cxd = lx - Math.abs(p[0]), czd = lz - Math.abs(p[2]);
         const cd = Math.hypot(cxd, czd);
-        if (cd < 0.11 && yn > -0.3) {
+        if (cd < 0.14 && yn > -0.3) {
           const ang = Math.atan2(czd, cxd);
-          const wr = Math.sin(ang * 14 + cd * 40) * 0.0016 * Math.exp(-cd / 0.045) * smooth(-0.3, 0.6, yn);
+          const wr = Math.sin(ang * 11 + cd * 45) * 0.0032 * Math.exp(-cd / 0.05) * smooth(-0.3, 0.6, yn);
           dy += wr * up; const s = 1 - up; dx += wr * s * Math.sign(p[0]) * 0.6; dz += wr * s * Math.sign(p[2]) * 0.6;
         }
         return [p[0] + dx, p[1] + dy, p[2] + dz];
       };
-    const lid = softBox({ hx: lx, hy: lh / 2, hz: lz, rv: LRV, rt: LRT, rb: 0.017, cy: ly0 + lh / 2, faces: ['pz', 'nz', 'px', 'nx', 'py', 'ny'], deform: lidDeform });
+    const lid = softBox({ hx: lx, hy: lh / 2, hz: lz, rv: LRV, rt: LRT, rb: 0.017, cy: ly0 + lh / 2, faces: ['pz', 'nz', 'px', 'nx', 'py', 'ny'], deform: lidDeform, uvOff: { pz: [0.027, 0.009], py: [0.013, 0.021], px: [0.003, 0.019], nx: [0.031, 0.012] } });
     // self-fabric piping welt along the seam where the lid's top panel meets its side band
     const pipe = (() => {
       const ax = lx - LRV, az = lz - LRV, rr = LRV * 0.72 + 0.0022, yl = lh / 2 - LRT + LRT * 0.72 + 0.0016;
@@ -687,16 +700,18 @@ export function build(THREE) {
     const fabTint = (x, y, z, nx, ny, nz) => {
       // light linen-grey keeps some bounce light in shade (wall/floor bounce), so the faces
       // turned away from the key light do not sink to velvet-black
-      let k = 1 + 0.5 * Math.max(0, -nz) + 0.1 * Math.abs(nx);
-      k *= 0.94 + 0.10 * fbm(x * 5 + 2, y * 5 + z * 3, 3);
+      let k = 1 + 0.3 * Math.max(0, -nz) + 0.08 * Math.abs(nx);
+      k *= 0.96 + 0.08 * fbm(x * 2.5 + z * 3, y * 2.5, 3);
+      if (y < ly0 && nx > 0.6) k *= 1.03; if (y < ly0 && nx < -0.6) k *= 0.97;
       // ground occlusion
-      if (y < 0.05) k *= 0.80 + 0.20 * (y / 0.05);
+      if (y < 0.07) k *= 0.62 + 0.38 * smooth(0, 0.07, y);
       // vertical corner seams (faint darker line on the corner arcs)
-      const ax = Math.abs(x) - (bx - 0.018), az = Math.abs(z - OZ) - (bz - 0.018);
+      const ax = Math.abs(x) - (bx - 0.024), az = Math.abs(z - OZ) - (bz - 0.024);
       if (ax > 0 && az > 0) { const a = Math.atan2(az, ax); k *= 1 - 0.10 * Math.exp(-(((a - Math.PI / 4) / 0.18) ** 2)); }
       // shadow line under the lid overhang
-      if (y > bh - 0.035 && y < ly0 + 0.006 && ny < 0.5) k *= 0.55 + 0.45 * smooth(ly0 + 0.006, bh - 0.035, y);
-      if (y > ly0 && y < ly0 + 0.014 && ny < -0.2) k *= 0.6;
+      if (y > bh - 0.035 && y < ly0 + 0.006 && ny < 0.5) k *= 0.58 + 0.42 * smooth(ly0 + 0.006, bh - 0.035, y);
+      if (ny >= 0.5 && y > bh - 0.01 && y < bh + 0.002) k *= 0.45;
+      if (ny < -0.15 && y > bh - 0.01 && y < ly0 + 0.03) k *= 0.6 + 0.4 * smooth(-0.15, 0.1, ny);
       // pilled / dulled front top edge (slightly lighter)
       let lift = 0;
       if (y > ly0 + lh - 0.035 && nz > 0.3) lift = 0.05 * smooth(0.3, 0.8, nz) * (1 - Math.abs(x) / lx);

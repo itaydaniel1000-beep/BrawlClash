@@ -117,7 +117,7 @@ export function build(THREE) {
         const xi = ((Math.floor(cx) + dx) % W + W) % W, yi = ((Math.floor(cy) + dy) % W + W) % W; H[yi * W + xi] -= 0.18 * (1 - dd * dd);
       }
     }
-    const map = canvasTex(W, W, (d) => { for (let i = 0; i < W * W; i++) { const k = 0.8 + 0.35 * (H[i] + 0.1); d[i * 4] = clamp(44 * k, 0, 255); d[i * 4 + 1] = clamp(29 * k, 0, 255); d[i * 4 + 2] = clamp(19 * k, 0, 255); d[i * 4 + 3] = 255; } }, true);
+    const map = canvasTex(W, W, (d) => { for (let i = 0; i < W * W; i++) { const k = 0.78 + 0.3 * (H[i] + 0.1); d[i * 4] = clamp(40 * k, 0, 255); d[i * 4 + 1] = clamp(29 * k, 0, 255); d[i * 4 + 2] = clamp(19 * k, 0, 255); d[i * 4 + 3] = 255; } }, true);
     const R = new Float32Array(W * W).fill(0.74);
     return { map, nrm: normalFromHeight(H, W, W, 5), rough: greyTex(R, W, W) };
   }
@@ -147,7 +147,7 @@ export function build(THREE) {
       const tint = 0.86 + 0.24 * hash(r2 * 13 + 3, id + 1);
       let k = tint * (0.85 + 0.3 * gr) * (0.55 + 0.45 * clamp(edge * 6, 0, 1));
       if (side < 0.025) k *= 0.6;
-      const dust = 0.1 * fbm(n2, u * 10, v * 10, 10, 10, 2);
+      const dust = 0.035 * fbm(n2, u * 10, v * 10, 10, 10, 2);
       col[i * 3] = 50 * k + dust * 120; col[i * 3 + 1] = 30 * k + dust * 110; col[i * 3 + 2] = 19 * k + dust * 95;
       R[i] = 0.62 + 0.12 * (1 - clamp(edge * 6, 0, 1));
     }
@@ -223,6 +223,30 @@ export function build(THREE) {
     return { map, nrm: normalFromHeight(H, W, W, 3) };
   }
 
+  // Cast-iron pine-cone scales: u around (7 scales), v along (11 rows). Painted bronze-brown, rubbed tips.
+  function coneSet() {
+    const W = 256, Hh = 512, n = makeNoise(97), H = new Float32Array(W * Hh), col = new Float32Array(W * Hh * 3), R = new Float32Array(W * Hh);
+    const hex = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
+    const cB = hex(0x3b2c20), cT = hex(0x7a5c3e), cC = hex(0x150f0a);
+    for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+      const t = y / Hh, i = y * W + x;
+      const rv = t * 11 + 0.3, row = Math.floor(rv), fb = rv - row;
+      const fa = frac(x / W * 7 + (row % 2) * 0.5 + 0.13 * Math.sin(row * 1.7));
+      const across = Math.sqrt(Math.max(0, 1 - (2 * fa - 1) ** 2));
+      const bEdge = 1 - 0.45 * (1 - across);                     // rounded lower lip
+      const below = fb > bEdge;
+      const lift = below ? 0.08 * (fb - bEdge) : Math.pow(fb / bEdge, 1.3);
+      const edge = below ? clamp((fb - bEdge) / 0.06, 0, 1) * 0.6 : clamp(Math.min((bEdge - fb) / 0.05, across / 0.2), 0, 1);
+      const nn = fbm(n, x / W * 16, y / Hh * 32, 16, 32, 3);
+      H[i] = lift * Math.pow(across, 0.4) * edge + 0.05 * nn;
+      const w = clamp(Math.pow(lift * across, 2.2) * 1.1 + (nn - 0.5) * 0.3, 0, 1), cr = 1 - edge;
+      for (let c = 0; c < 3; c++) col[i * 3 + c] = ((cB[c] * (1 - w) + cT[c] * w) * (1 - cr) + cC[c] * cr) * (0.9 + 0.2 * nn);
+      R[i] = 0.62 - 0.18 * w + 0.15 * cr;
+    }
+    const map = canvasTex(W, Hh, (d) => { for (let i = 0; i < W * Hh; i++) { d[i * 4] = col[i * 3]; d[i * 4 + 1] = col[i * 3 + 1]; d[i * 4 + 2] = col[i * 3 + 2]; d[i * 4 + 3] = 255; } }, true);
+    return { map, nrm: normalFromHeight(H, W, Hh, 7), rough: greyTex(R, W, Hh) };
+  }
+
   // ------------------------------------------------------------ materials
   function addDust(m, amt = 0.14) {
     m.onBeforeCompile = (sh) => {
@@ -233,7 +257,7 @@ export function build(THREE) {
         .replace('#include <color_fragment>', `#include <color_fragment>
           float dUp = smoothstep(0.45, 0.95, normalize(vWNd).y);
           float dN = fract(sin(dot(floor(vWPd*900.0), vec3(12.9898,78.233,37.719)))*43758.5453);
-          float dP = 0.6 + 0.4*sin(vWPd.x*90.0+vWPd.z*70.0)*sin(vWPd.z*55.0-vWPd.x*30.0);
+          float dP = 0.85 + 0.15*sin(vWPd.x*310.0+vWPd.z*170.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54,0.50,0.44), dUp*${amt.toFixed(3)}*(0.6+0.5*dN)*dP);`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, dUp*0.5);');
     };
@@ -245,18 +269,18 @@ export function build(THREE) {
   const wPly = woodSet([150, 118, 82], { seed: 31, contrast: 1.2, rough: 0.75 });
   const wUnder = woodSet([104, 72, 48], { seed: 51, contrast: 0.8, rough: 0.7 });
   const wPale = woodSet([184, 152, 112], { seed: 41, contrast: 0.7, rough: 0.55 });
-  const lf = leafSet(), gr = groundSet(), sh = shingleSet(), cr = creamSet(), dl = dialSet();
+  const cn = coneSet(), lf = leafSet(), gr = groundSet(), sh = shingleSet(), cr = creamSet(), dl = dialSet();
 
   const matCase = addDust(new THREE.MeshStandardMaterial({ map: wCase.map, normalMap: wCase.nrm, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: wCase.rough, roughness: 1, metalness: 0 }));
   const matRoof = addDust(new THREE.MeshStandardMaterial({ map: wRoof.map, normalMap: wRoof.nrm, normalScale: new THREE.Vector2(0.4, 0.4), roughnessMap: wRoof.rough, roughness: 1 }));
-  const matShingle = addDust(new THREE.MeshStandardMaterial({ map: sh.map, normalMap: sh.nrm, normalScale: new THREE.Vector2(1.2, 1.2), roughnessMap: sh.rough, roughness: 1 }), 0.18);
+  const matShingle = addDust(new THREE.MeshStandardMaterial({ map: sh.map, normalMap: sh.nrm, normalScale: new THREE.Vector2(1.2, 1.2), roughnessMap: sh.rough, roughness: 1 }), 0.1);
   const matCarve = new THREE.MeshStandardMaterial({ map: lf.map, normalMap: lf.nrm, normalScale: new THREE.Vector2(1, 1), roughnessMap: lf.rough, roughness: 1, vertexColors: true });
   const matGround = new THREE.MeshStandardMaterial({ map: gr.map, normalMap: gr.nrm, normalScale: new THREE.Vector2(0.9, 0.9), roughnessMap: gr.rough, roughness: 1 });
   const matCream = new THREE.MeshStandardMaterial({ map: cr.map, normalMap: cr.nrm, normalScale: new THREE.Vector2(0.3, 0.3), roughness: 0.8 });
   const matDial = new THREE.MeshStandardMaterial({ map: dl.map, normalMap: dl.nrm, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.5 });
   const matBone = new THREE.MeshStandardMaterial({ color: 0xe6dcc0, roughness: 0.42 });
   const matBrass = new THREE.MeshStandardMaterial({ color: 0xa88f55, metalness: 1, roughness: 0.45, vertexColors: true });
-  const matIron = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.3, roughness: 0.55, vertexColors: true });
+  const matIron = new THREE.MeshStandardMaterial({ map: cn.map, normalMap: cn.nrm, normalScale: new THREE.Vector2(1, 1), roughnessMap: cn.rough, roughness: 1, metalness: 0.3, vertexColors: true });
   const matBlack = new THREE.MeshStandardMaterial({ color: 0x0e0805, roughness: 0.95 });
   const matUnder = new THREE.MeshStandardMaterial({ map: wUnder.map, normalMap: wUnder.nrm, normalScale: new THREE.Vector2(0.3, 0.3), roughnessMap: wUnder.rough, roughness: 1 });
   const matPly = new THREE.MeshStandardMaterial({ map: wPly.map, normalMap: wPly.nrm, normalScale: new THREE.Vector2(0.3, 0.3), roughnessMap: wPly.rough, roughness: 1 });
@@ -388,7 +412,7 @@ export function build(THREE) {
   // ------------------------------------------------------------ leaves
   const leafRecords = [];
   function leafGeo(o) {
-    const nu = 13, nv = 6, L = o.L, Wd = o.W;
+    const L = o.L, Wd = o.W, nu = L < 0.036 ? 10 : 13, nv = L < 0.036 ? 5 : 6;
     const P = [], UV = [], U = [];
     const prof = (u, side) => {
       let b = Math.pow(Math.sin(Math.PI * Math.min(u * 1.02, 1)), 0.75) * (1 - 0.2 * u);
@@ -509,21 +533,30 @@ export function build(THREE) {
   acorn(0.088, 0.072, ZG + 0.012, -0.4); acorn(0.079, 0.083, ZG + 0.01, 0.1);
   acorn(0.0, 0.035, ZG + 0.012, Math.PI + 0.2); acorn(0.012, 0.038, ZG + 0.01, Math.PI - 0.4);
 
-  // gable leaves around cuckoo door + shutter, plus left eave cluster
+  // gable: carved vines with leaves sprouting around the cuckoo door and shutter
   {
-    const zg = ZF + 0.0045, inRect = (x, y) => (Math.abs(x) < 0.03 && y > 0.248 && y < 0.322) || (x > 0.05 && x < 0.108 && y > 0.214 && y < 0.276);
-    let placed = 0, tries = 0;
-    while (placed < 20 && tries < 900) {
-      tries++;
-      const x = rr(-0.115, 0.115), y = rr(MID_Y + MID_T + 0.006, UNDER0 - 0.02);
-      if (y > UNDER0 - Math.abs(x) * TP - 0.012) continue;
-      if (inRect(x, y)) continue;
-      const dir = rr(0, Math.PI * 2), L = rr(0.022, 0.034);
-      const tx = x + Math.cos(dir) * L, ty = y + Math.sin(dir) * L;
-      if (inRect(tx, ty) || inRect((x + tx) / 2, (y + ty) / 2)) continue;
-      if (ty > UNDER0 - Math.abs(tx) * TP - 0.006 || ty < MID_Y + MID_T + 0.002 || Math.abs(tx) > HW + 0.004) continue;
-      leaf(x, y, zg, dir, lo(L, L * rr(0.5, 0.62), { groundZ: zg, lift: rr(-0.05, 0.2) }));
-      placed++;
+    const zg = ZF + 0.0045;
+    const inRect = (x, y) => (Math.abs(x) < 0.031 && y > 0.246 && y < 0.324) || (x > 0.049 && x < 0.109 && y > 0.212 && y < 0.278);
+    const ok = (x, y) => !inRect(x, y) && y < UNDER0 - Math.abs(x) * TP - 0.005 && y > MID_Y + MID_T + 0.002 && Math.abs(x) < HW + 0.003;
+    const vines = [
+      [[-0.115, 0.222], [-0.085, 0.238], [-0.06, 0.262], [-0.045, 0.295], [-0.025, 0.333]],
+      [[0.104, 0.27], [0.08, 0.288], [0.055, 0.305], [0.032, 0.334]],
+      [[-0.04, 0.226], [-0.01, 0.236], [0.02, 0.23], [0.042, 0.236]],
+      [[-0.118, 0.255], [-0.1, 0.262], [-0.085, 0.275]],
+    ];
+    for (const v of vines) {
+      const curve = new THREE.CatmullRomCurve3(v.map(([x, y]) => new THREE.Vector3(x, y, zg + 0.0015)));
+      add(matCase, new THREE.TubeGeometry(curve, 14, 0.0016, 4, false));
+      const len = curve.getLength(), cnt = Math.max(3, Math.round(len / 0.0105));
+      for (let k = 0; k <= cnt; k++) {
+        const t = clamp(k / cnt + rr(-0.03, 0.03), 0, 1), p = curve.getPointAt(t), tg = curve.getTangentAt(t);
+        const side = k % 2 ? 1 : -1, ta = Math.atan2(tg.y, tg.x);
+        for (let tries = 0; tries < 6; tries++) {
+          const dir = ta + side * rr(0.5, 1.2), L = rr(0.018, 0.03);
+          const tx = p.x + Math.cos(dir) * L, ty = p.y + Math.sin(dir) * L;
+          if (ok(tx, ty) && ok((p.x + tx) / 2, (p.y + ty) / 2) && !inRect(p.x, p.y)) { leaf(p.x, p.y, zg + 0.001, dir, lo(L, L * rr(0.5, 0.62), { groundZ: zg, lift: rr(-0.05, 0.3) })); break; }
+        }
+      }
     }
   }
   // cuckoo door: arched frame + plank door with a bone knob
@@ -618,40 +651,32 @@ export function build(THREE) {
   }
   // pine cone weight (top of hook loop at y = 0 locally)
   function pineCone(x, yTop, z, rotY) {
-    const Lc = 0.14, R = 0.0165, ns = 28, nr = 42;
+    const Lc = 0.14, R = 0.0165, ns = 28, nr = 44;
     const profile = (t) => { const tt = Math.pow(t, 0.72); return R * Math.pow(Math.sin(Math.PI * Math.min(0.999, 0.06 + 0.94 * tt)), 0.62) * (t > 0.93 ? 1 - (t - 0.93) * 5 : 1); };
     // phyllotactic scale centres (golden angle), in (theta, t)
-    const NS = 64, cen = [];
-    for (let k = 0; k < NS; k++) cen.push([k * 2.39996 % (Math.PI * 2), 0.03 + 0.95 * k / (NS - 1)]);
-    const pos = [], col = [], idx = [];
+    const pos = [], col = [], idx = [], uvs = [];
     const lin = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255].map((v) => Math.pow(v, 2.2));
     const cBody = lin(0x3b2c20), cTip = lin(0x6a5038), cCrack = lin(0x1c140e);
     for (let i = 0; i <= nr; i++) {
       const t = i / nr, base = profile(t);
       for (let j = 0; j <= ns; j++) {
         const th = j / ns * Math.PI * 2;
-        let d1 = 1e9, d2 = 1e9, dyb = 0;
-        const circ = Math.max(base, 0.006);
-        for (const [ct, cy] of cen) {
-          let dth = th - ct; dth -= Math.round(dth / (Math.PI * 2)) * Math.PI * 2;
-          const dx = dth * circ, dy = (t - cy) * Lc;           // dy > 0 = below the centre
-          const d = Math.hypot(dx, dy * 1.15);
-          if (d < d1) { d2 = d1; d1 = d; dyb = dy; } else if (d < d2) d2 = d;
-        }
-        const cell = 0.01, edge = clamp((d2 - d1) / 0.003, 0, 1);       // 0 at the crack
-        const lift = clamp(0.5 + dyb / cell, 0, 1.2);                          // thick lower lip
+        const rows = 11, per = 7, rv = t * rows + 0.3, row = Math.floor(rv), fb = rv - row;
+        const fa = frac(th / (Math.PI * 2) * per + (row % 2) * 0.5 + 0.13 * Math.sin(row * 1.7));
+        const across = Math.sqrt(Math.max(0, 1 - (2 * fa - 1) ** 2));
+        const lift = Math.pow(fb, 1.25);                     // scale thickens toward its lower lip
+        const edge = clamp(Math.min((1 - fb) / 0.12, across / 0.35), 0, 1);
         const env = Math.sin(Math.PI * clamp(t * 1.04, 0, 1));
-        const lobe = Math.pow(edge, 0.6) * (0.35 + 0.65 * lift);
-        const r = Math.max(0.0012, base * (0.8 + 0.3 * lobe * env));
+        const lobe = lift * Math.pow(across, 0.5);
+        const r = Math.max(0.0012, base * (0.78 + 0.32 * lobe * env));
         pos.push(Math.cos(th) * r, -t * Lc, Math.sin(th) * r);
-        const w = clamp(lobe * lift * 0.9 * env, 0, 1), cr2 = 1 - edge;
-        for (let c = 0; c < 3; c++) col.push((cBody[c] * (1 - w) + cTip[c] * w) * (1 - cr2) + cCrack[c] * cr2);
+        const ao = 0.75 + 0.25 * clamp(lobe * 1.3, 0, 1); col.push(ao, ao, ao); uvs.push(j / ns, 1 - t);
       }
     }
     for (let i = 0; i < nr; i++) for (let j = 0; j < ns; j++) { const a = i * (ns + 1) + j, b = a + 1, c = a + ns + 1, d = c + 1; idx.push(a, c, d, a, d, b); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx); g.computeVertexNormals();
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     const m = T(x, yTop - 0.017, z).multiply(new THREE.Matrix4().makeRotationY(rotY));
     add(matIron, g, { keepUV: true, caseT: false, m });
     // brass cap + loop

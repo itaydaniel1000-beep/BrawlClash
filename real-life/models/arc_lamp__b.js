@@ -67,7 +67,7 @@ export function build(THREE) {
   const STEM_Y0 = SOCK_Y + 0.100;
   const PEAK = 2.095, REACH = 1.56;
   function arcPart(k) {
-    const ds = 0.002, t0 = 0.022, Lr = 0.55, thB = 2.02, kH = 1 / 0.085, LrH = 0.05;
+    const ds = 0.002, t0 = 0.022, Lr = 0.55, thB = 2.02, kH = 1 / 0.11, LrH = 0.12;
     const pts = [V(0, 0, 0)]; let x = 0, y = 0, th = t0, s = 0, kc = 0, phase = 0, sB = 0, extra = 0;
     while (true) {
       if (phase === 0) { kc = k * Math.min(1, s / Lr); if (th >= thB) { phase = 1; sB = s; } }
@@ -158,27 +158,33 @@ export function build(THREE) {
 
   // Spun-steel shade: concentric lathe rings (canvas y = along the profile), slight
   // dust on the crown, satin powder coat.
-  const RW = 8, RH = 1024;
+  const RW = 256, RH = 1024;
   const shC = canvas(RW, RH), shR = canvas(RW, RH), shH = new Float32Array(RW * RH);
   {
     const ring = new Float32Array(RH); let acc = 0.5;
     for (let y = 0; y < RH; y++) { acc = acc * 0.6 + rnd() * 0.4; ring[y] = acc; }
+    const nP = makeNoise(128, 77), nS = makeNoise(16, 83), nF = makeNoise(32, 97);
     const cctx = shC.getContext('2d'), cimg = cctx.createImageData(RW, RH);
     const rctx = shR.getContext('2d'), rimg = rctx.createImageData(RW, RH);
     for (let y = 0; y < RH; y++) {
       const v = 1 - y / RH;   // CanvasTexture flips Y: canvas top = v 1 (crown)
       const band = 0.5 + 0.5 * Math.sin(v * 140 + Math.sin(v * 23) * 2);
-      const dust = smooth(0.70, 0.98, v);
+      const dust = smooth(0.62, 0.98, v);
       for (let x = 0; x < RW; x++) {
-        const h = ring[y] * 0.8 + band * 0.2; shH[y * RW + x] = h;
-        const i = (y * RW + x) * 4, k = 0.92 + (ring[y] - 0.5) * 0.015 + dust * 0.10;
+        const u = x / RW;
+        const peel = nP(u * 128, v * 512) * 0.55 + nP(u * 64 + 31, v * 256 + 7) * 0.45;   // orange peel
+        const sheen = fbm(nS, u * 16, v * 6, 3);                                          // broad sheen variation
+        // handling smudges low on the skirt where the shade gets adjusted
+        const smudge = Math.max(0, fbm(nF, u * 32, v * 20, 3) - 0.6) * 3.5 * Math.exp(-Math.pow((v - 0.12) / 0.09, 2));
+        const h = ring[y] * 0.45 + band * 0.1 + peel * 0.45; shH[y * RW + x] = h;
+        const i = (y * RW + x) * 4, k = 0.92 + (ring[y] - 0.5) * 0.015 + (sheen - 0.5) * 0.05 + dust * 0.10;
         cimg.data[i] = 255 * k; cimg.data[i + 1] = 255 * k * 0.995; cimg.data[i + 2] = 255 * k * 0.98; cimg.data[i + 3] = 255;
-        rimg.data[i] = rimg.data[i + 1] = rimg.data[i + 2] = clamp01(0.48 + (h - 0.5) * 0.05 + dust * 0.14) * 255; rimg.data[i + 3] = 255;
+        rimg.data[i] = rimg.data[i + 1] = rimg.data[i + 2] = clamp01(0.47 + (sheen - 0.5) * 0.10 + (peel - 0.5) * 0.06 + dust * 0.16 - smudge * 0.12) * 255; rimg.data[i + 3] = 255;
       }
     }
     cctx.putImageData(cimg, 0, 0); rctx.putImageData(rimg, 0, 0);
   }
-  const shN = normalFromHeight(shH, RW, RH, 2.0);
+  const shN = normalFromHeight(shH, RW, RH, 1.6);
 
   // Brushed nickel for collars, ferrule, screws (streaks along canvas x)
   const BW = 32, BH = 256, brR = canvas(BW, BH), brH = new Float32Array(BW * BH);
@@ -204,29 +210,26 @@ export function build(THREE) {
     const rctx = mR.getContext('2d'), rim = rctx.createImageData(MW, MW);
     for (let y = 0; y < MW; y++) for (let x = 0; x < MW; x++) {
       const u = x / MW, v = y / MW;
-      // veins: distance (in uv units, via the local gradient) to the iso-lines of two
-      // warped diagonal fields, so the width is controlled rather than set by the warp
-      const P1 = (uu, vv) => (uu * 0.9 + vv * 1.7 + fbm(nA, uu * 3, vv * 3, 4) * 1.5 + fbm(nB, uu * 7 + 3, vv * 7 + 1, 3) * 0.18) * 1.5;
-      const P2 = (uu, vv) => (uu * 2.1 - vv * 0.8 + fbm(nB, uu * 5 + 3, vv * 5 + 1, 4) * 1.2 + fbm(nA, uu * 3, vv * 3, 3) * 0.6) * 3.5;
-      const e = 1 / MW;
-      const dist = (P) => { const p0 = P(u, v), gx = (P(u + e, v) - p0) / e, gy = (P(u, v + e) - p0) / e; return Math.abs(p0 - Math.round(p0)) / Math.max(0.5, Math.hypot(gx, gy)); };
-      const d1 = dist(P1), d2 = dist(P2);
-      const wid1 = 0.0025 + 0.012 * Math.pow(fbm(nG, u * 5, v * 5, 3), 2.0);
-      const gate1 = smooth(0.36, 0.60, fbm(nG, u * 2.5 + 11, v * 2.5 + 7, 4));
-      const core1 = Math.exp(-Math.pow(d1 / wid1, 2));
-      const halo1 = Math.exp(-Math.pow(d1 / (wid1 * 4 + 0.012), 2));
-      const wid2 = 0.0015 + 0.005 * fbm(nE, u * 9, v * 9, 3);
-      const gate2 = smooth(0.54, 0.74, fbm(nE, u * 4 + 5, v * 4 + 2, 4));
-      const core2 = Math.exp(-Math.pow(d2 / wid2, 2)), halo2 = Math.exp(-Math.pow(d2 / (wid2 * 4 + 0.006), 2));
-      const cloud = fbm(nD, u * 3, v * 3, 5), grain = nC(u * 128, v * 128);
-      const dark = core1 * gate1 * 0.40 + halo1 * gate1 * 0.20 + core2 * gate2 * 0.09 + halo2 * gate2 * 0.05 + (cloud - 0.5) * 0.55 + (grain - 0.5) * 0.035;
-      mH[y * MW + x] = grain * 0.4 - (core1 * gate1 + core2 * gate2 * 0.4) * 0.15;
+      // Carrara: turbulent domain-warped diagonal field; the vein sharpness itself is
+      // modulated so veins swell, thin, fork and fade instead of keeping one width.
+      const warp = fbm(nA, u * 2.2, v * 2.2, 6) * 2.6 + fbm(nB, u * 9 + 3, v * 9 + 1, 4) * 0.35;
+      const p1 = (u * 0.85 + v * 1.55) * 2.0 + warp;
+      const s1 = 1 - Math.abs(Math.sin(p1 * Math.PI));
+      const sharp1 = 3 + 26 * Math.pow(fbm(nG, u * 4, v * 4, 4), 2.0);
+      const gate1 = smooth(0.26, 0.56, fbm(nG, u * 2.2 + 11, v * 2.2 + 7, 5));
+      const core1 = Math.pow(s1, sharp1), halo1 = Math.pow(s1, 1.6);
+      const p2 = (u * 1.9 - v * 0.7) * 4.5 + fbm(nE, u * 4 + 5, v * 4 + 2, 6) * 3.2 + warp * 0.4;
+      const s2 = 1 - Math.abs(Math.sin(p2 * Math.PI));
+      const core2 = Math.pow(s2, 8 + 30 * fbm(nE, u * 7, v * 7, 3)), gate2 = smooth(0.50, 0.72, fbm(nE, u * 3 + 9, v * 3 + 4, 5));
+      const cloud = fbm(nD, u * 2.5, v * 2.5, 6), cloud2 = fbm(nB, u * 6 + 17, v * 6 + 5, 5), grain = nC(u * 128, v * 128);
+      const dark = core1 * gate1 * 0.42 + halo1 * gate1 * 0.12 + core2 * gate2 * 0.16 + smooth(0.40, 0.8, cloud) * 0.24 + (cloud2 - 0.5) * 0.10 + (grain - 0.5) * 0.04;
+      mH[y * MW + x] = grain * 0.4 - (core1 * gate1 + core2 * gate2 * 0.4) * 0.12;
       const i = (y * MW + x) * 4;
-      const base = [214, 213, 209], vc = [108, 113, 122];
-      const d = clamp01(dark + 0.04);
-      const cool = (cloud - 0.5) * 6;
-      img.data[i] = base[0] + (vc[0] - base[0]) * d - cool; img.data[i + 1] = base[1] + (vc[1] - base[1]) * d - cool * 0.6; img.data[i + 2] = base[2] + (vc[2] - base[2]) * d; img.data[i + 3] = 255;
-      const r = 0.36 + (grain - 0.5) * 0.08 + core1 * gate1 * 0.06 + (cloud - 0.5) * 0.08;
+      const base = [216, 215, 211], vc = [104, 110, 120];
+      const d = clamp01(dark);
+      const cool = (cloud - 0.5) * 10;
+      img.data[i] = base[0] + (vc[0] - base[0]) * d - cool; img.data[i + 1] = base[1] + (vc[1] - base[1]) * d - cool * 0.5; img.data[i + 2] = base[2] + (vc[2] - base[2]) * d + cool * 0.2; img.data[i + 3] = 255;
+      const r = 0.38 + (grain - 0.5) * 0.10 + core1 * gate1 * 0.05 + (cloud2 - 0.5) * 0.10;
       rim.data[i] = rim.data[i + 1] = rim.data[i + 2] = r * 255; rim.data[i + 3] = 255;
     }
     ctx.putImageData(img, 0, 0); rctx.putImageData(rim, 0, 0);
@@ -277,10 +280,10 @@ export function build(THREE) {
   // ------------------------------------------------------------ materials
   const coat = new THREE.MeshPhysicalMaterial({ color: 0x1d1d1d, metalness: 0, roughness: 1, roughnessMap: tex(pcR, false, 3, 3), normalMap: tex(pcN, false, 3, 3), normalScale: V2(0.05, 0.05), clearcoat: 0.3, clearcoatRoughness: 0.35 });
   const stemCoat = new THREE.MeshPhysicalMaterial({ color: 0x1f1f1f, metalness: 0, roughness: 1, map: tex(stC, true), roughnessMap: tex(stR, false), normalMap: tex(stN, false), normalScale: V2(0.05, 0.05), clearcoat: 0.45, clearcoatRoughness: 0.22 });
-  const shadeCoat = new THREE.MeshPhysicalMaterial({ color: 0x1e1e1e, metalness: 0.25, roughness: 1, map: tex(shC, true), roughnessMap: tex(shR, false), normalMap: tex(shN, false), normalScale: V2(0.04, 0.04), clearcoat: 0.3, clearcoatRoughness: 0.34 });
-  const nickel = new THREE.MeshStandardMaterial({ color: 0xc4c1bb, metalness: 1, roughness: 1, roughnessMap: tex(brR, false, 1, 1), normalMap: tex(brN, false, 1, 1), normalScale: V2(0.2, 0.2), envMapIntensity: 1.3 });
+  const shadeCoat = new THREE.MeshPhysicalMaterial({ color: 0x1c1c1c, metalness: 0.35, roughness: 1, map: tex(shC, true), roughnessMap: tex(shR, false), normalMap: tex(shN, false), normalScale: V2(0.06, 0.06), clearcoat: 0.12, clearcoatRoughness: 0.28 });
+  const nickel = new THREE.MeshStandardMaterial({ color: 0xd2cfc8, metalness: 1, roughness: 0.75, roughnessMap: tex(brR, false, 1, 1), normalMap: tex(brN, false, 1, 1), normalScale: V2(0.2, 0.2), envMapIntensity: 1.8 });
   const enamel = new THREE.MeshPhysicalMaterial({ color: 0xefe9dd, roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.15, emissive: 0xffe0b8, emissiveIntensity: 0.55, emissiveMap: tex(glowC, true) });
-  const marble = new THREE.MeshPhysicalMaterial({ color: 0xe4e4e4, map: tex(mC, true), roughnessMap: tex(mR, false), roughness: 1, normalMap: tex(mN, false), normalScale: V2(0.25, 0.25), clearcoat: 0.1, clearcoatRoughness: 0.45 });
+  const marble = new THREE.MeshPhysicalMaterial({ color: 0xdedede, map: tex(mC, true), roughnessMap: tex(mR, false), roughness: 1, normalMap: tex(mN, false), normalScale: V2(0.25, 0.25), clearcoat: 0.1, clearcoatRoughness: 0.45 });
   const felt = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 1 });
   const fabric = new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex(fabC, true, 120, 2), roughness: 0.85 });
   const blackPlastic = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.4 });

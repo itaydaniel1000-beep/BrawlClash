@@ -354,8 +354,8 @@ export function build(THREE) {
   };
   addMeshKeep(doorSkinGeos, mDoorEdge, 'door_skins');
   addMeshKeep(capGeos, mCap, 'door_caps');
-  addMeshKeep(gasketGeos, mGasket, 'gaskets').castShadow = false;
-  addMeshKeep(gripGeos, mGripDark, 'grip_pockets').castShadow = false;
+  addMeshKeep(gasketGeos, mGasket, 'gaskets').userData.noShadow = true;
+  addMeshKeep(gripGeos, mGripDark, 'grip_pockets').userData.noShadow = true;
   frontPanels.forEach((p) => group.add(p));
   // caps facing the door gap: their flat end faces sit in the shadowed 5 mm slot
   // (group 0 = end faces, group 1 = walls/bevels)
@@ -397,7 +397,7 @@ export function build(THREE) {
   {
     const a = new THREE.BoxGeometry(W - 0.006, 0.050, 0.008);
     a.translate(0, (Y_GAP0 + Y_GAP1) / 2, ZBF + 0.004);
-    addMesh([a], mMullion, 'mullion');
+    addMesh([a], mMullion, 'mullion').userData.noShadow = true;
   }
 
   // ------------------------------------------------------------------ toe grille
@@ -517,7 +517,7 @@ export function build(THREE) {
         wv.translate(x, (cy0 + cy1) / 2, zc + dz); gs.push(wv);
       }
     }
-    addMesh(gs.map((g) => (g.index ? g.toNonIndexed() : g)), mCoil, 'condenser').castShadow = false;
+    addMesh(gs.map((g) => (g.index ? g.toNonIndexed() : g)), mCoil, 'condenser').userData.noShadow = true;
 
     // stand-off brackets (painted like the back)
     const sb = [];
@@ -536,7 +536,7 @@ export function build(THREE) {
     const step = new THREE.PlaneGeometry(W - 0.02, 0.17);
     step.rotateX(Math.PI / 2);
     step.translate(0, YB, ZBK + 0.085);
-    addMesh([...sb.map((g) => g.toNonIndexed()), bayBack, step], mBack, 'back_frame').castShadow = false;
+    addMesh([...sb.map((g) => g.toNonIndexed()), bayBack, step], mBack, 'back_frame').userData.noShadow = true;
 
     // compressor dome on a base plate, drip tray on top, copper lines
     const cp = [];
@@ -550,10 +550,10 @@ export function build(THREE) {
     const plate = new THREE.BoxGeometry(0.30, 0.008, 0.16);
     plate.translate(-0.06, Y_BASE + 0.016, ZBK + 0.08);
     cp.push(plate);
-    addMesh(cp.map((g) => g.toNonIndexed()), mCompressor, 'compressor').castShadow = false;
+    addMesh(cp.map((g) => g.toNonIndexed()), mCompressor, 'compressor').userData.noShadow = true;
     const tray = new THREE.BoxGeometry(0.20, 0.035, 0.14);
     tray.translate(0.17, Y_BASE + 0.04, ZBK + 0.08);
-    addMesh([tray], mTray, 'drip_tray').castShadow = false;
+    addMesh([tray], mTray, 'drip_tray').userData.noShadow = true;
     const cu = [];
     const path1 = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.08, Y_BASE + 0.18, ZBK + 0.07),
@@ -569,8 +569,14 @@ export function build(THREE) {
       new THREE.Vector3(cw / 2 + 0.007, 0.13, zc),
     ]);
     cu.push(new THREE.TubeGeometry(path2, 20, 0.0035, 6, false));
-    addMesh(cu.map((g) => g.toNonIndexed()), mCopper, 'copper_lines').castShadow = false;
+    addMesh(cu.map((g) => g.toNonIndexed()), mCopper, 'copper_lines').userData.noShadow = true;
   }
 
+  // hidden / interior parts never write into a shadow map, even if a host forces castShadow
+  const noDepth = new THREE.MeshDepthMaterial({ colorWrite: false, depthWrite: false });
+  const noDist = new THREE.MeshDistanceMaterial({ colorWrite: false, depthWrite: false });
+  group.traverse((o) => {
+    if (o.isMesh && o.userData.noShadow) { o.castShadow = false; o.customDepthMaterial = noDepth; o.customDistanceMaterial = noDist; }
+  });
   return group;
 }

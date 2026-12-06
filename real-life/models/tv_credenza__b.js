@@ -48,7 +48,7 @@ export function build(THREE) {
     ctx.putImageData(img, 0, 0); return c;
   }
   const prep = (g) => { g = g.index ? g.toNonIndexed() : g; if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; };
-  const rbox = (x0, x1, y0, y1, z0, z1, r = 0.0025, seg = 2) => {
+  const rbox = (x0, x1, y0, y1, z0, z1, r = 0.0045, seg = 3) => {
     const w = x1 - x0, h = y1 - y0, d = z1 - z0;
     const g = new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
     g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); return prep(g);
@@ -102,9 +102,9 @@ export function build(THREE) {
     pctx.putImageData(img, 0, 0);
     const g = pctx;
     // faint vertical brush/roller streaks
-    for (let i = 0; i < 260; i++) {
-      const x = rnd() * PW, y = rnd() * PH, len = 30 + rnd() * 140;
-      g.strokeStyle = `rgba(${rnd() < 0.5 ? '255,250,240' : '150,135,110'},${0.015 + rnd() * 0.025})`; g.lineWidth = 2 + rnd() * 6;
+    for (let i = 0; i < 900; i++) {
+      const x = rnd() * PW, y = rnd() * PH, len = 30 + rnd() * 160;
+      g.strokeStyle = `rgba(${rnd() < 0.5 ? '255,250,240' : '150,135,110'},${0.02 + rnd() * 0.035})`; g.lineWidth = 2 + rnd() * 6;
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 6, y + len); g.stroke();
     }
     // frieze: faint yellowing + soft shadow line right under the oak overhang
@@ -158,10 +158,17 @@ export function build(THREE) {
       for (let k = 0; k < 12; k++) { const e = (k / 12) * w; const [ax, ay] = FP(x0 + e, y1 - e), [bx, by] = FP(x1 - e, y0 + e);
         g.strokeStyle = `rgba(${col},${a * Math.pow(1 - k / 12, 2)})`; g.lineWidth = Math.max(1, w * pxm / 12); g.strokeRect(ax, ay, bx - ax, by - ay); }
     };
-    for (const [x0, x1] of [[xs[1], xs[2]], [xs[7], xs[8]]]) softRect(x0 + 0.0032 + 0.074, x1 - 0.0032 - 0.074, Y_BOT1 + 0.0032 + 0.074, Y_TOP0 - 0.0032 - 0.074, 0.03, 0.26);
+    for (const [x0, x1] of [[xs[1], xs[2]], [xs[7], xs[8]]]) softRect(x0 + 0.0036 + 0.0765, x1 - 0.0036 - 0.0765, Y_BOT1 + 0.0036 + 0.0765, Y_TOP0 - 0.0036 - 0.0765, 0.03, 0.34);
     for (const [x0, x1, top] of [[xs[1], xs[2], Y_TOP0], [xs[7], xs[8], Y_TOP0], [xs[3], xs[4], Y_MID0], [xs[5], xs[6], Y_MID0]]) {
       softRect(x0 - 0.006, x1 + 0.006, Y_BOT1 - 0.006, top + 0.006, 0.012, 0.16); // frame side of the reveal
       softRect(x0 + 0.003, x1 - 0.003, Y_BOT1 + 0.003, top - 0.003, 0.01, 0.12); // door edge side
+    }
+    // directional reveal shading: the door/drawer's top edge sits in the frame's shadow, lower frame lip catches light
+    for (const [x0, x1, top] of [[xs[1], xs[2], Y_TOP0], [xs[7], xs[8], Y_TOP0], [xs[3], xs[4], Y_MID0], [xs[5], xs[6], Y_MID0]]) {
+      const [ax, ay] = FP(x0, top - 0.0035), [bx, by] = FP(x1, top - 0.02);
+      let q = g.createLinearGradient(0, ay, 0, by); q.addColorStop(0, 'rgba(80,68,52,0.32)'); q.addColorStop(1, 'rgba(80,68,52,0)'); g.fillStyle = q; g.fillRect(ax, ay, bx - ax, by - ay);
+      const [cx0, cy0] = FP(x0, Y_BOT1 - 0.0005), [cx1, cy1] = FP(x1, Y_BOT1 - 0.008);
+      q = g.createLinearGradient(0, cy0, 0, cy1); q.addColorStop(0, 'rgba(255,252,244,0.35)'); q.addColorStop(1, 'rgba(255,252,244,0)'); g.fillStyle = q; g.fillRect(cx0, cy1, cx1 - cx0, cy0 - cy1);
     }
     // niche openings: a touch of occlusion on the frame lip around them
     for (const [x0, x1] of [[xs[3], xs[4]], [xs[5], xs[6]]]) softRect(x0 - 0.004, x1 + 0.004, Y_MID1 - 0.004, Y_TOP0 + 0.004, 0.008, 0.10);
@@ -187,7 +194,8 @@ export function build(THREE) {
     for (let y = 0; y < 256; y++) for (let x = 0; x < 512; x++) { const v = 0.46 + (fbm(x / 30, y / 30, 3) - 0.5) * 0.14 + (y < 128 && y > 118 ? 0.06 : 0); const i = (y * 512 + x) * 4; ri.data[i] = ri.data[i + 1] = ri.data[i + 2] = clamp(v * 255, 0, 255); ri.data[i + 3] = 255; }
     rx.putImageData(ri, 0, 0); paintR = tex(rc, false);
   }
-  const paintMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: paintTex, normalMap: paintN, normalScale: new THREE.Vector2(0.14, 0.14), roughness: 1, roughnessMap: paintR, metalness: 0, vertexColors: true, shadowSide: THREE.BackSide });
+  const paintMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: paintTex, normalMap: paintN, normalScale: new THREE.Vector2(0.09, 0.09), roughness: 1.15, roughnessMap: paintR, metalness: 0,
+    clearcoat: 0.22, clearcoatRoughness: 0.42, clearcoatNormalMap: paintN, clearcoatNormalScale: new THREE.Vector2(0.12, 0.12), vertexColors: true, shadowSide: THREE.BackSide });
   const gapMat = new THREE.MeshStandardMaterial({ color: 0x2b2723, roughness: 1 });
 
   // ------------------------------------------------------------------ white carcass pieces
@@ -214,7 +222,7 @@ export function build(THREE) {
     const ys = [0, 0.0008, 0.0024, 0.0045, 0.007];
     for (let y = 0.010; y < FH; y += 0.008) ys.push(y);
     ys.push(FH, 0.38, 0.45, BODY_H);
-    const R = 0.006, rc = 0.005, seg = 3, pos = [], idx = [];
+    const R = 0.006, rc = 0.011, seg = 4, pos = [], idx = [];
     for (const y of ys) {
       const fX = flare(y, Ax), fZ = flare(y, Az), s = y < R ? R - Math.sqrt(Math.max(0, R * R - (R - y) * (R - y))) : 0;
       const X0 = x0 - (fx < 0 ? fX : 0) + s, X1 = x1 + (fx > 0 ? fX : 0) - s, Z0 = z0 - (fz < 0 ? fZ : 0) + s, Z1 = z1 + (fz > 0 ? fZ : 0) - s;
@@ -258,9 +266,9 @@ export function build(THREE) {
   add(rbox(xs[1], xs[8], 0.045, Y_BOT0 + 0.01, ZB + 0.004, ZB + 0.022)); // back plinth
 
   // face frame
-  add(rbox(xs[1] - 0.001, xs[8] + 0.001, Y_TOP0, BODY_H, ZF - FT, ZF, 0.003));             // frieze rail
-  for (const i of [2, 4, 6]) add(rbox(xs[i], xs[i + 1], Y_BOT1 - 0.001, Y_TOP0 + 0.001, ZF - FT, ZF, 0.002)); // stiles
-  for (const [a, b] of [[3, 4], [5, 6]]) add(rbox(xs[a] - 0.001, xs[b] + 0.001, Y_MID0, Y_MID1, ZF - FT, ZF, 0.003)); // middle rails (shelf fronts)
+  add(rbox(xs[1] - 0.001, xs[8] + 0.001, Y_TOP0, BODY_H, ZF - FT, ZF, 0.005));             // frieze rail
+  for (const i of [2, 4, 6]) add(rbox(xs[i], xs[i + 1], Y_BOT1 - 0.001, Y_TOP0 + 0.001, ZF - FT, ZF, 0.0045)); // stiles
+  for (const [a, b] of [[3, 4], [5, 6]]) add(rbox(xs[a] - 0.001, xs[b] + 0.001, Y_MID0, Y_MID1, ZF - FT, ZF, 0.0055)); // middle rails (shelf fronts)
 
   // carcass panels behind the frame
   const ZI = ZB + 0.022;              // inside face of back panel
@@ -271,7 +279,6 @@ export function build(THREE) {
   for (const [a, b] of [[xs[3], xs[4]], [xs[5], xs[6]]]) add(rbox(a, b, Y_MID1, Y_TOP0, ZI - 0.004, ZI, 0.0005)); // niche back panels (painted)
   add(rbox(xs[3], xs[6], Y_BOT1, Y_MID0, ZI - 0.004, ZI, 0.0005));
   // shelf front lip: a slightly proud, rounded edge-banded nosing on each niche floor
-  for (const [a, b] of [[xs[3], xs[4]], [xs[5], xs[6]]]) add(rbox(a + 0.0005, b - 0.0005, Y_MID1 - 0.001, Y_MID1 + 0.006, ZF - FT - 0.004, ZF - 0.001, 0.0028));
 
   // side panels: flush frame rails with a recessed field and a soft cove
   for (const sx of [-1, 1]) {
@@ -287,11 +294,12 @@ export function build(THREE) {
 
   // doors: inset framed-panel (country style) with a deep ogee/cove inner moulding
   // 4 mm rounded outer arris, ~56 mm frame face, then a ~16 mm cove dropping 11 mm to the flat panel
-  const doorProf = [[0, 0], [0, 0.0155, true], [0.0006, 0.0178], [0.0018, 0.0193], [0.0040, 0.0200], [0.0560, 0.0200], [0.0578, 0.0197], [0.0594, 0.0188],
-    [0.0606, 0.0174], [0.0614, 0.0156], [0.0622, 0.0140], [0.0636, 0.0124], [0.0656, 0.0110], [0.0682, 0.0099], [0.0712, 0.0092], [0.0745, 0.0089, true], [0.080, 0.0089]];
+  const doorProf = [[0, 0], [0, 0.0140, true], [0.0009, 0.0170], [0.0026, 0.0189], [0.0058, 0.0200], [0.0530, 0.0200], [0.0544, 0.0197], [0.0553, 0.0188],
+    [0.0556, 0.0172, true], [0.0558, 0.0162, true], [0.0586, 0.0160], [0.0602, 0.0152], [0.0614, 0.0138], [0.0624, 0.0120], [0.0638, 0.0104], [0.0660, 0.0092],
+    [0.0690, 0.0084], [0.0725, 0.0079], [0.0765, 0.0077, true], [0.085, 0.0077]];
   // drawer front: flat field with a broad rounded/ogee edge
-  const drawerProf = [[0, 0], [0, 0.0125, true], [0.0008, 0.0148], [0.0022, 0.0163], [0.0042, 0.0172], [0.0065, 0.0177], [0.0090, 0.0183], [0.0115, 0.0188],
-    [0.0140, 0.0190, true], [0.018, 0.0190]];
+  const drawerProf = [[0, 0], [0, 0.0115, true], [0.0010, 0.0146], [0.0028, 0.0167], [0.0055, 0.0180], [0.0090, 0.0187], [0.0125, 0.0190],
+    [0.0150, 0.0190, true], [0.018, 0.0190]];
   const cavity = [];
   function insetFront(prof, x0, x1, y0, y1, gaps, tweak) {
     const [gl, gr, gb, gt] = gaps, w = x1 - x0 - gl - gr, h = y1 - y0 - gb - gt;
@@ -302,10 +310,10 @@ export function build(THREE) {
     add(g);
     cavity.push(prep(new THREE.BoxGeometry(x1 - x0, y1 - y0, 0.004).translate((x0 + x1) / 2, (y0 + y1) / 2, ZF - T - 0.004)));
   }
-  insetFront(doorProf, xs[1], xs[2], Y_BOT1, Y_TOP0, [0.0030, 0.0034, 0.0029, 0.0033], {});
-  insetFront(doorProf, xs[7], xs[8], Y_BOT1, Y_TOP0, [0.0037, 0.0028, 0.0031, 0.0030], { dz: 0.0010, rotY: 0.0016 }); // sits slightly proud / twisted
-  insetFront(drawerProf, xs[3], xs[4], Y_BOT1, Y_MID0, [0.0031, 0.0029, 0.0029, 0.0032], {});
-  insetFront(drawerProf, xs[5], xs[6], Y_BOT1, Y_MID0, [0.0028, 0.0033, 0.0021, 0.0041], { dy: -0.0009 }); // drops ~1 mm
+  insetFront(doorProf, xs[1], xs[2], Y_BOT1, Y_TOP0, [0.0035, 0.0039, 0.0034, 0.0037], {});
+  insetFront(doorProf, xs[7], xs[8], Y_BOT1, Y_TOP0, [0.0042, 0.0033, 0.0036, 0.0035], { dz: 0.0010, rotY: 0.0016 }); // sits slightly proud / twisted
+  insetFront(drawerProf, xs[3], xs[4], Y_BOT1, Y_MID0, [0.0036, 0.0034, 0.0034, 0.0037], {});
+  insetFront(drawerProf, xs[5], xs[6], Y_BOT1, Y_MID0, [0.0033, 0.0038, 0.0027, 0.0046], { dy: -0.0009 }); // drops ~1 mm
 
   // finely subdivided liners inside the open niches so the baked occlusion falls off into the corners
   function grid(o, u, v, nu, nv) {
@@ -322,7 +330,7 @@ export function build(THREE) {
   const NZ0 = ZB + 0.022, NZ1 = ZF - FT, e = 0.0004;
   for (const [xa, xb] of [[xs[3], xs[4]], [xs[5], xs[6]]]) {
     const w = xb - xa, d = NZ1 - NZ0, h = Y_TOP0 - Y_MID1, tint = [1, 0, 0];
-    add(grid([xa, Y_MID1 + 0.006 + e, NZ0], [0, 0, d - 0.004], [w, 0, 0], 10, 12), tint);  // floor
+    add(grid([xa, Y_MID1 + e, NZ0], [0, 0, d], [w, 0, 0], 10, 12), tint);  // floor
     add(grid([xa, Y_TOP0 - e, NZ0], [w, 0, 0], [0, 0, d], 12, 10), tint);   // ceiling
     add(grid([xa + e, Y_MID1, NZ0], [0, h, 0], [0, 0, d], 8, 10), tint);    // left wall
     add(grid([xb - e, Y_MID1, NZ0], [0, 0, d], [0, h, 0], 10, 8), tint);    // right wall
@@ -342,11 +350,12 @@ export function build(THREE) {
       let ao = 1;
       // niche interiors: strong occlusion towards the back and into the corners
       if (Math.abs(x) <= xs[6] + 0.0001 && Math.abs(x) >= 0.0149 && y > Y_MID1 - 0.0005 && y < Y_TOP0 + 0.0005 && z < ZF - FT + 0.0005) {
-        const t = clamp((z - ZI) / (ZF - FT - ZI), 0, 1); ao = 0.42 + 0.58 * Math.pow(t, 0.75);
-        if (Math.abs(y - Y_TOP0) < 0.0015) ao *= 0.80; // ceiling
+        const t = clamp((z - ZI) / (ZF - FT - ZI), 0, 1); ao = 0.36 + 0.64 * Math.pow(t, 1.1);
+        if (Math.abs(y - Y_TOP0) < 0.0015) ao *= 0.66 + 0.2 * t; // ceiling sees less light
+        const yt = clamp((y - Y_MID1) / (Y_TOP0 - Y_MID1), 0, 1); ao *= 1 - 0.18 * yt * (1 - t);
         const xa = x < 0 ? xs[3] : xs[5], xb = x < 0 ? xs[4] : xs[6];
-        const corner = (dd) => (dd < 0.0012 ? 1 : 1 - 0.36 * Math.exp(-dd / 0.03));
-        ao *= corner(x - xa) * corner(xb - x) * corner(y - Y_MID1 - 0.006) * corner(Y_TOP0 - y) * corner(z - ZI);
+        const corner = (dd) => (dd < 0.0012 ? 1 : 1 - 0.42 * Math.exp(-dd / 0.035));
+        ao *= corner(x - xa) * corner(xb - x) * corner(y - Y_MID1) * corner(Y_TOP0 - y) * corner(z - ZI);
       }
       if (Math.abs(x) <= xs[6] && y >= Y_BOT1 - 0.001 && y <= Y_MID0 + 0.001 && z < ZF - 0.03) ao = 0.55; // drawer bay interiors
       if (y < 0.02) ao *= 0.74 + 0.26 * (y / 0.02);
@@ -360,22 +369,22 @@ export function build(THREE) {
 
   // cable grommets in each niche back panel: moulded plastic ring + dark hole
   {
-    const ringProf = [[0.024, 0], [0.0305, 0], [0.032, 0.0012], [0.0318, 0.0026], [0.030, 0.0034], [0.0255, 0.0034], [0.024, 0.0026], [0.024, -0.012]].map(([r, h]) => new THREE.Vector2(r, h));
+    const ringProf = [[0.013, 0], [0.0175, 0], [0.0182, 0.0006], [0.018, 0.0013], [0.017, 0.0017], [0.0138, 0.0017], [0.013, 0.0012], [0.013, -0.012]].map(([r, h]) => new THREE.Vector2(r, h));
     const rg = new THREE.LatheGeometry(ringProf, 32); rg.rotateX(Math.PI / 2);
     const rings = [], holes = [];
     for (const cx of [-0.2665, 0.2665]) {
-      const gx = cx + 0.12, gy = Y_MID1 + 0.006 + 0.05;
+      const gx = cx + Math.sign(cx) * 0.2, gy = Y_MID1 + 0.026;
       rings.push(prep(rg.clone().translate(gx, gy, NZ0 + e)));
-      holes.push(prep(new THREE.CircleGeometry(0.0242, 32).translate(gx, gy, NZ0 - 0.006)));
+      holes.push(prep(new THREE.CircleGeometry(0.0132, 24).translate(gx, gy, NZ0 - 0.006)));
     }
-    group.add(new THREE.Mesh(mergeGeometries(rings), new THREE.MeshStandardMaterial({ color: 0xc9c2b5, roughness: 0.6, metalness: 0 })));
+    group.add(new THREE.Mesh(mergeGeometries(rings), new THREE.MeshStandardMaterial({ color: 0x1c1b1a, roughness: 0.45, metalness: 0 })));
     group.add(new THREE.Mesh(mergeGeometries(holes), new THREE.MeshStandardMaterial({ color: 0x0d0c0b, roughness: 1 })));
   }
 
   // thin hardboard back with nail rows, a joiner strip and two cable cut-outs
   {
     const BW = 2048, BH = 512, bc = canvas(BW, BH), b = bc.getContext('2d'), img = b.createImageData(BW, BH), d = img.data;
-    const bx0 = xs[1], bx1 = xs[8], by0 = Y_BOT0 - 0.005 + 0.0025, by1 = BODY_H - 0.0025;
+    const bx0 = xs[1], bx1 = xs[8], by0 = 0.088, by1 = BODY_H - 0.026;
     for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
       const m = (fbm(x / 60, y / 60, 3) - 0.5) * 0.05 + (vnoise(x / 1.5, y / 1.5) - 0.5) * 0.02;
       const i = (y * BW + x) * 4; d[i] = clamp(226 * (1 + m), 0, 255); d[i + 1] = clamp(219 * (1 + m), 0, 255); d[i + 2] = clamp(204 * (1 + m), 0, 255); d[i + 3] = 255;
@@ -391,7 +400,7 @@ export function build(THREE) {
     for (const xd of [bx0 + 0.008, xs[2] + 0.015, -0.0, xs[6] + 0.015, bx1 - 0.008]) for (let y = by0 + 0.06; y < by1 - 0.04; y += 0.11) nail(xd, y);
     // cable cut-outs (rounded rectangles behind each niche)
     for (const cx of [-0.2665, 0.2665]) {
-      const [px, py] = BP(cx + 0.12, Y_MID1 + 0.06), wpx = 0.11 / (bx1 - bx0) * BW, hpx = 0.06 / (by1 - by0) * BH;
+      const [px, py] = BP(cx + Math.sign(cx) * 0.2, Y_MID1 + 0.03), wpx = 0.11 / (bx1 - bx0) * BW, hpx = 0.06 / (by1 - by0) * BH;
       b.fillStyle = '#121010'; b.beginPath(); b.roundRect(px - wpx / 2, py - hpx / 2, wpx, hpx, 10); b.fill();
       b.strokeStyle = 'rgba(150,130,100,0.6)'; b.lineWidth = 1.5; b.stroke();
     }
@@ -400,30 +409,110 @@ export function build(THREE) {
     const hbN = (() => { const w = 512, h = 128, hf = new Float32Array(w * h); for (let i = 0; i < w * h; i++) hf[i] = vnoise((i % w) / 1.3, Math.floor(i / w) / 1.3); return tex(normalFromHeight(hf, w, h, 0.9), false); })();
     hbN.wrapS = hbN.wrapT = THREE.RepeatWrapping; hbN.repeat.set(4, 1);
     const hbMat = new THREE.MeshStandardMaterial({ color: 0xfff8ee, map: tex(bc, true), normalMap: hbN, normalScale: new THREE.Vector2(0.12, 0.12), roughness: 0.82, metalness: 0 });
-    const hb = new THREE.BoxGeometry(bx1 - bx0, by1 - by0, 0.004).translate((bx0 + bx1) / 2, (by0 + by1) / 2, ZB + 0.0025);
+    const hb = new THREE.BoxGeometry(bx1 - bx0, by1 - by0, 0.004).translate((bx0 + bx1) / 2, (by0 + by1) / 2, ZB + 0.008);
     group.add(new THREE.Mesh(prep(hb), hbMat));
     // painted rear frame rails visible around the hardboard (top rail under the oak, plinth below)
-    const rear = [rbox(bx0, bx1, by1 - 0.0005, BODY_H, ZB, ZB + 0.018, 0.002)];
+    const rear = [rbox(bx0 - 0.002, bx1 + 0.002, by1 - 0.0005, BODY_H, ZB, ZB + 0.018, 0.004), rbox(bx0 - 0.002, bx1 + 0.002, 0.045, by0 + 0.0005, ZB, ZB + 0.018, 0.004)];
     const rg = mergeGeometries(rear.map((q) => { const c = new Float32Array(q.attributes.position.count * 3).fill(0.93); q.setAttribute('color', new THREE.BufferAttribute(c, 3)); return q; }));
     group.add(new THREE.Mesh(rg, paintMat));
+  }
+
+  // ------------------------------------------------------------------ AV gear living in the niches
+  // left: a full-size black AV receiver; right: a slim player with a small router on top. Cables run to the grommets.
+  {
+    const faceTex = (w, h, kind) => {
+      const W = 768, H = Math.round(W * h / w), c = canvas(W, H), g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { // horizontally brushed dark anodised aluminium
+        const v = 30 + (vnoise(x / 60, y * 3.1) - 0.5) * 10 + (vnoise(x / 4, y * 1.7) - 0.5) * 7 + (fbm(x / 120, y / 40, 2) - 0.5) * 6;
+        const i = (y * W + x) * 4; d[i] = v; d[i + 1] = v; d[i + 2] = v + 1; d[i + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+      const px = (m) => (m / w) * W;
+      if (kind === 'rx') {
+        g.fillStyle = '#060707'; g.beginPath(); g.roundRect(px(0.13), H * 0.22, px(0.17), H * 0.24, 6); g.fill();       // display window
+        g.fillStyle = 'rgba(70,150,190,0.55)'; g.fillRect(px(0.145), H * 0.31, px(0.07), H * 0.03); g.fillRect(px(0.23), H * 0.31, px(0.025), H * 0.03);
+        g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(px(0.13), H * 0.22, px(0.17), H * 0.04);
+        g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, H * 0.70); g.lineTo(W, H * 0.70); g.stroke();  // lower flap seam
+        g.strokeStyle = 'rgba(120,120,120,0.18)'; g.beginPath(); g.moveTo(0, H * 0.705 + 2); g.lineTo(W, H * 0.705 + 2); g.stroke();
+        for (let k = 0; k < 6; k++) { g.fillStyle = '#111'; g.beginPath(); g.arc(px(0.14 + k * 0.028), H * 0.58, 5, 0, 7); g.fill(); g.fillStyle = 'rgba(160,160,160,0.25)'; g.beginPath(); g.arc(px(0.14 + k * 0.028) - 1, H * 0.58 - 1, 2, 0, 7); g.fill(); }
+        g.fillStyle = '#0b0b0b'; g.beginPath(); g.arc(px(0.03), H * 0.84, 6, 0, 7); g.fill();   // headphone jack
+        g.fillStyle = 'rgba(200,40,30,0.8)'; g.beginPath(); g.arc(px(0.03), H * 0.3, 2.5, 0, 7); g.fill(); // standby led
+      } else if (kind === 'pl') {
+        g.fillStyle = '#070707'; g.fillRect(px(0.03), H * 0.30, px(0.22), H * 0.10);        // disc tray slot
+        g.fillStyle = '#050606'; g.beginPath(); g.roundRect(px(0.29), H * 0.3, px(0.09), H * 0.35, 4); g.fill();
+        for (let k = 0; k < 3; k++) { g.fillStyle = '#111'; g.beginPath(); g.arc(px(0.32 + k * 0.03), H * 0.82, 4, 0, 7); g.fill(); }
+      } else {
+        for (let k = 0; k < 5; k++) { g.fillStyle = k < 3 ? 'rgba(110,220,120,0.9)' : 'rgba(255,255,255,0.15)'; g.beginPath(); g.arc(px(0.03 + k * 0.022), H * 0.5, 3, 0, 7); g.fill(); }
+      }
+      return tex(c, true);
+    };
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x141414, metalness: 0.55, roughness: 0.48 });
+    const plasticMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1b, metalness: 0, roughness: 0.38 });
+    const knobMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: 0.9, roughness: 0.32 });
+    const bodies = [], plastics = [], knobsG = [];
+    const zFront = NZ1 - 0.03;
+    const device = (cx, y0, w, h, dp, kind, zf, list) => {
+      const g = new RoundedBoxGeometry(w, h, dp, 2, 0.003); g.translate(cx, y0 + h / 2, zf - dp / 2); list.push(prep(g));
+      const fm = new THREE.MeshStandardMaterial({ map: faceTex(w, h, kind), metalness: kind === 'rt' ? 0 : 0.6, roughness: kind === 'rt' ? 0.4 : 0.42 });
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.004, h - 0.004).translate(cx, y0 + h / 2, zf + 0.0004), fm); group.add(face);
+      for (const sx of [-1, 1]) for (const dz of [0.04, dp - 0.04]) bodies.push(prep(new THREE.CylinderGeometry(0.014, 0.016, y0 - Y_MID1 + 0.001, 12).translate(cx + sx * (w / 2 - 0.05), (Y_MID1 + y0) / 2, zf - dz)));
+    };
+    // receiver
+    const rxX = -0.2665 + 0.004, rxW = 0.435, rxH = 0.152, rxY = Y_MID1 + 0.014;
+    device(rxX, rxY, rxW, rxH, 0.335, 'rx', zFront, bodies);
+    const vk = new THREE.CylinderGeometry(0.023, 0.024, 0.018, 36); vk.rotateX(Math.PI / 2);
+    knobsG.push(prep(vk.clone().translate(rxX + rxW / 2 - 0.07, rxY + rxH * 0.62, zFront + 0.009)));
+    const ik = new THREE.CylinderGeometry(0.015, 0.016, 0.014, 28); ik.rotateX(Math.PI / 2);
+    knobsG.push(prep(ik.clone().translate(rxX - rxW / 2 + 0.05, rxY + rxH * 0.62, zFront + 0.007)));
+    // player + router
+    const plX = 0.2665 - 0.01, plY = Y_MID1 + 0.01, plH = 0.062;
+    device(plX, plY, 0.43, plH, 0.30, 'pl', zFront - 0.012, bodies);
+    const rtW = 0.21, rtH = 0.034, rtY = plY + plH + 0.006;
+    device(plX + 0.05, rtY, rtW, rtH, 0.15, 'rt', zFront - 0.06, plastics);
+    for (const dx of [-0.08, 0.08]) { const a = new THREE.CylinderGeometry(0.005, 0.0065, 0.12, 10); a.rotateZ(dx * 0.6); a.translate(plX + 0.05 + dx, rtY + rtH / 2 + 0.06, zFront - 0.06 - 0.15 - 0.004); plastics.push(prep(a)); }
+    group.add(new THREE.Mesh(mergeGeometries(bodies), bodyMat));
+    group.add(new THREE.Mesh(mergeGeometries(plastics), plasticMat));
+    group.add(new THREE.Mesh(mergeGeometries(knobsG), knobMat));
+    // cables: from the back of each device, sagging over the niche floor, into the grommet
+    const cab = [], cabMat = new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.55, metalness: 0 });
+    const zBackRx = zFront - 0.335, zBackPl = zFront - 0.012 - 0.30;
+    const tube = (pts, r) => cab.push(prep(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), 30, r, 6, false)));
+    const gL = [-0.2665 - 0.2, Y_MID1 + 0.026, NZ0 - 0.01], gR = [0.2665 + 0.2, Y_MID1 + 0.026, NZ0 - 0.01];
+    for (const [k, r] of [[0, 0.0035], [1, 0.0025], [2, 0.0045], [3, 0.0022]]) {
+      const sx = rxX - 0.15 + k * 0.08, sy = rxY + 0.03 + k * 0.025;
+      tube([[sx, sy, zBackRx], [sx - 0.01, sy - 0.01, zBackRx - 0.025], [sx - 0.03 - k * 0.01, Y_MID1 + r + 0.001, zBackRx - 0.04], [gL[0] + 0.03 + k * 0.006, Y_MID1 + r + 0.002, NZ0 + 0.02], [gL[0] + k * 0.004, gL[1] - 0.004 + k * 0.003, gL[2] + 0.01], [gL[0], gL[1], ZB + 0.012]], r);
+    }
+    for (const [k, r] of [[0, 0.003], [1, 0.0022], [2, 0.004]]) {
+      const sx = plX + 0.1 - k * 0.06, sy = (k === 2 ? rtY + 0.015 : plY + 0.03);
+      const zb = k === 2 ? zFront - 0.06 - 0.15 : zBackPl;
+      tube([[sx, sy, zb], [sx + 0.01, sy - 0.005, zb - 0.02], [sx + 0.04, Y_MID1 + r + 0.001, NZ0 + 0.03 + k * 0.01], [gR[0] - 0.03 - k * 0.005, Y_MID1 + r + 0.002, NZ0 + 0.015], [gR[0], gR[1], gR[2] + 0.01], [gR[0], gR[1], ZB + 0.012]], r);
+    }
+    // a cable from the left receiver across into the right niche through the divider gap (HDMI to the TV via the back)
+    group.add(new THREE.Mesh(mergeGeometries(cab), cabMat));
+    // dust shadow / occlusion under the devices on the niche floor
+    const sc = canvas(128, 128), sg = sc.getContext('2d'); sg.filter = 'blur(7px)'; sg.fillStyle = '#fff'; sg.fillRect(16, 16, 96, 96);
+    const sm = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: new THREE.CanvasTexture(sc), transparent: true, opacity: 0.55, depthWrite: false });
+    const pads = [new THREE.PlaneGeometry(rxW + 0.04, 0.34 + 0.04).rotateX(-Math.PI / 2).translate(rxX, Y_MID1 + 0.0012, zFront - 0.335 / 2), new THREE.PlaneGeometry(0.47, 0.34).rotateX(-Math.PI / 2).translate(plX, Y_MID1 + 0.0012, zFront - 0.012 - 0.15)];
+    group.add(new THREE.Mesh(mergeGeometries(pads), sm));
   }
 
   // ------------------------------------------------------------------ oak top
   // glued-up solid light oak: three boards across the depth, long flat-sawn grain with cathedrals
   const OW = 4096, OH = 1024;
   const oakC = canvas(OW, OH), oakR = canvas(2048, 512);
-  const boards = [{ z0: 0, z1: 0.152, tone: 0.03, f: 150, ph: 0.3, cz: 0.08 }, { z0: 0.152, z1: 0.318, tone: -0.045, f: 175, ph: 0.71, cz: 0.23 }, { z0: 0.318, z1: 0.476, tone: 0.012, f: 140, ph: 0.12, cz: 0.40 }];
-  const boardOf = (zm) => (zm < boards[0].z1 ? 0 : zm < boards[1].z1 ? 1 : 2);
+  const boards = [{ z0: 0, z1: 0.112, tone: 0.05, f: 120, ph: 0.3, cz: 0.06, hue: 0.02 }, { z0: 0.112, z1: 0.231, tone: -0.07, f: 165, ph: 0.71, cz: 0.17, hue: -0.03 },
+    { z0: 0.231, z1: 0.352, tone: 0.025, f: 95, ph: 0.12, cz: 0.29, hue: 0.035 }, { z0: 0.352, z1: 0.476, tone: -0.025, f: 140, ph: 0.52, cz: 0.415, hue: -0.01 }];
+  const boardOf = (zm) => (zm < boards[0].z1 ? 0 : zm < boards[1].z1 ? 1 : zm < boards[2].z1 ? 2 : 3);
   // shared wood colour function (also used for the edge band texture)
   const oakColour = (xm, zm, out) => {
     const bi = boardOf(zm), B = boards[bi];
     const warp = (fbm(xm * 0.35 + bi * 5, zm * 2.4, 3) - 0.5) * 3.2 + (vnoise(xm * 2.2 + bi, zm * 30) - 0.5) * 0.6;
     let R = (zm - B.z0) * B.f + warp + B.ph * 10;
     // cathedral arches: rings bulge into long pointed arcs
-    const cats = bi === 0 ? [[0.35, 1], [1.55, -1]] : bi === 1 ? [[1.1, 1], [0.55, -1], [1.85, 1]] : [[0.8, -1], [1.7, -1]];
+    const cats = [[[0.35, 1], [1.55, -1]], [[1.1, 1], [0.45, -1], [1.85, 1]], [[0.8, -1], [1.62, 1]], [[0.25, 1], [1.25, -1]]][bi];
     for (const [xa, s] of cats) {
       const dx = (xm - xa) * s, ramp = smooth(-0.05, 0.5, dx) * (1 - smooth(0.6, 1.1, dx));
-      if (ramp > 0) R += s * 5.5 * ramp * Math.exp(-Math.pow((zm - B.cz) / 0.05, 2));
+      if (ramp > 0) R += s * 9.0 * ramp * Math.exp(-Math.pow((zm - B.cz) / 0.045, 2));
     }
     const t = R - Math.floor(R);
     const late = smooth(0.55, 0.82, t) * (1 - smooth(0.88, 1.0, t));
@@ -431,17 +520,17 @@ export function build(THREE) {
     // fine straight streaks running the full length
     const st = vnoise(xm * 1.6 + bi * 9, zm * 700), streak = smooth(0.62, 0.9, st) * 0.55;
     const tone = (fbm(xm * 0.7 + 11, zm * 3.5, 3) - 0.5) * 0.09 + B.tone + (vnoise(xm * 0.3, bi * 3.3) - 0.5) * 0.04;
-    let r = 208, g = 158, b = 96;                         // early wood: light yellow honey
-    const k = clamp(late * amp * 0.9 + streak * 0.35, 0, 1);
-    r += (152 - r) * k; g += (102 - g) * k; b += (54 - b) * k;  // late wood
-    r *= 1 + tone; g *= 1 + tone * 1.05; b *= 1 + tone * 1.25;
+    let r = 214, g = 146, b = 74;                         // early wood: saturated honey
+    const k = clamp(late * amp * 0.62 + streak * 0.28, 0, 1);
+    r += (160 - r) * k; g += (92 - g) * k; b += (40 - b) * k;  // late wood: amber-brown
+    r *= 1 + tone + B.hue * 0.5; g *= 1 + tone * 1.08; b *= 1 + tone * 1.3 - B.hue;
     const pn = vnoise(xm * 80, zm * 2200 + Math.floor(xm * 5) * 13.1);
     let pore = 0;
     if (pn > 0.7) { pore = (pn - 0.7) / 0.3 * ((1 - late) * 0.5 + 0.5) * 0.26; r *= 1 - pore; g *= 1 - pore * 1.15; b *= 1 - pore * 1.4; }
     const rn = vnoise(xm * 240, zm * 650);
     if (rn > 0.95) { const q = (rn - 0.95) / 0.05 * 0.16; r *= 1 + q * 0.4; g *= 1 + q * 0.4; b *= 1 + q * 0.3; } // silvery ray flecks
     // slight desaturation toward warm grey
-    const L = (r + g + b) / 3; r += (L - r) * 0.05; g += (L - g) * 0.05; b += (L - b) * 0.05;
+    const L = (r + g + b) / 3; r += (L - r) * 0.02; g += (L - g) * 0.02; b += (L - b) * 0.02;
     out[0] = r; out[1] = g; out[2] = b; return k * 0.7 + pore * 2;
   };
   let oakN;
@@ -454,16 +543,16 @@ export function build(THREE) {
         const xm = (px + 0.5) / OW * TOP_L;
         const hgt = oakColour(xm, zm, c3);
         // board seams: faint glue line + tiny shading
-        let s = 1; for (const bz of [boards[0].z1, boards[1].z1]) { const dz = Math.abs(zm - bz); if (dz < 0.0012) s *= 0.9 + 0.1 * dz / 0.0012; }
+        let s = 1; for (const bz of [boards[0].z1, boards[1].z1, boards[2].z1]) { const dz = Math.abs(zm - bz); if (dz < 0.0012) s *= 0.9 + 0.1 * dz / 0.0012; }
         // lighter, sun-touched front edge zone
-        const fe = smooth(0.43, 0.475, zm) * 0.05;
+        const fe = -smooth(0.455, 0.475, zm) * 0.06;
         const i = (py * OW + px) * 4;
         d[i] = clamp(c3[0] * s * (1 + fe), 0, 255); d[i + 1] = clamp(c3[1] * s * (1 + fe), 0, 255); d[i + 2] = clamp(c3[2] * s * (1 + fe * 0.8), 0, 255); d[i + 3] = 255;
         if ((px & 3) === 0 && (py & 3) === 0) hf[(py >> 2) * hw + (px >> 2)] = -hgt * 0.7 - (s < 1 ? (1 - s) * 4 : 0);
       }
     }
     ctx.putImageData(img, 0, 0);
-    let gr = ctx.createLinearGradient(0, OH, 0, OH * 0.72); gr.addColorStop(0, 'rgba(205,195,180,0.14)'); gr.addColorStop(1, 'rgba(205,195,180,0)');
+    let gr = ctx.createLinearGradient(0, OH, 0, OH * 0.72); gr.addColorStop(0, 'rgba(150,110,70,0.06)'); gr.addColorStop(1, 'rgba(205,195,180,0)');
     ctx.fillStyle = gr; ctx.fillRect(0, OH * 0.72, OW, OH * 0.28);
     oakN = tex(normalFromHeight(hf, hw, hh, 2.6), false);
 
@@ -500,7 +589,7 @@ export function build(THREE) {
       if (px < SPLIT) {
         const xm = px / SPLIT * TOP_L;
         oakColour(xm, 0.47 - yf * 0.012 + (fbm(xm * 3, yf * 2, 2) - 0.5) * 0.004, c3);
-        const k = 0.97; d[i] = c3[0] * k; d[i + 1] = c3[1] * k; d[i + 2] = c3[2] * k;
+        const k = 0.92 * (1 - 0.08 * Math.pow(Math.abs(yf - 0.5) * 2, 4)); d[i] = c3[0] * k; d[i + 1] = c3[1] * k; d[i + 2] = c3[2] * k;
       } else {
         // end grain: growth-ring arcs and dense pores, a little darker
         const u = (px - SPLIT) / (EW - SPLIT) * TOP_D, v = yf * TOP_T;
@@ -509,7 +598,7 @@ export function build(THREE) {
         const t = rr - Math.floor(rr), late = smooth(0.6, 0.85, t) * (1 - smooth(0.9, 1, t));
         const pn = vnoise(u * 900, v * 900) > 0.72 ? 0.12 : 0;
         const k = 0.86 * (1 - late * 0.22 - pn) * (1 + B.tone);
-        d[i] = 196 * k; d[i + 1] = 146 * k; d[i + 2] = 88 * k;
+        d[i] = 190 * k; d[i + 1] = 122 * k; d[i + 2] = 60 * k;
       }
       d[i + 3] = 255;
     }
@@ -517,12 +606,12 @@ export function build(THREE) {
   }
   const oakTex = tex(oakC, true), oakRough = tex(oakR, false), edgeTex = tex(edgeC, true);
   const oakMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff, map: oakTex, roughness: 1, roughnessMap: oakRough, normalMap: oakN, normalScale: new THREE.Vector2(0.22, 0.22),
-    clearcoat: 0.6, clearcoatRoughness: 0.28, metalness: 0, vertexColors: true, shadowSide: THREE.BackSide,
+    color: 0xffffff, map: oakTex, roughness: 1.15, roughnessMap: oakRough, normalMap: oakN, normalScale: new THREE.Vector2(0.3, 0.3),
+    clearcoat: 0.55, clearcoatRoughness: 0.22, sheen: 0.0, metalness: 0, vertexColors: true, shadowSide: THREE.BackSide,
   });
   const oakEdgeMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: edgeTex, roughness: 0.48, clearcoat: 0.5, clearcoatRoughness: 0.3, vertexColors: true, shadowSide: THREE.BackSide });
   {
-    const RAD = 0.0055;
+    const RAD = 0.0075;
     const g = new RoundedBoxGeometry(TOP_L, TOP_T, TOP_D, 4, RAD);
     g.translate(0, BODY_H + TOP_T / 2, ZB + TOP_D / 2);
     const top = prep(g), p = top.attributes.position, n = top.attributes.normal, uv = top.attributes.uv, cnt = p.count;

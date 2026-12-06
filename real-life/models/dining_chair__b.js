@@ -57,7 +57,7 @@ export function build(THREE, opts = {}) {
       const sag = Math.max(0, nB(u * 32, v * 6) - 0.72) * 3; // paint runs / thick spots
       paintH[y * PW + x] = grain * 0.6 + peel * 0.3 + brush * 0.9 + sag * 0.4;
       const yel = nD(u * 16 + 3, v * 16 + 9);
-      const k = 1 + (mott - 0.5) * 0.07 + (grain - 0.5) * 0.03 + brush * 0.03 - sag * 0.02;
+      const k = 1 + (mott - 0.5) * 0.07 + (grain - 0.5) * 0.008 + brush * 0.012 - sag * 0.02;
       const i = (y * PW + x) * 4;
       img.data[i] = Math.min(255, 238 * k); img.data[i + 1] = Math.min(255, (225 - yel * 6) * k); img.data[i + 2] = Math.min(255, (194 - yel * 14) * k); img.data[i + 3] = 255;
       const r = 0.55 + (mott - 0.5) * 0.22 + (peel - 0.5) * 0.08 - brush * 0.18 - sag * 0.1 + (grain - 0.5) * 0.1; rim.data[i] = rim.data[i + 1] = rim.data[i + 2] = r * 255; rim.data[i + 3] = 255;
@@ -83,7 +83,7 @@ export function build(THREE, opts = {}) {
       const ph = u * b[3] + warp; const fr = ph - Math.floor(ph);
       const late = Math.pow(Math.max(0, Math.sin(fr * Math.PI)), 14) * (0.6 + 0.4 * n5(u * 32, v * 4)); // thin soft late-wood bands
       const fibre = n3(u * 256, v * 10), fl = n2(u * 64, v * 7), patch = n4(u * 8 + 3 + b[4], v * 4);
-      let r = 200, g = 151, bl = 92;
+      let r = 196, g = 153, bl = 100;
       const k = b[2] * (1 - late * 0.2 - (fibre - 0.5) * 0.09 - (fl - 0.5) * 0.05 - (patch - 0.5) * 0.06);
       r *= k * (1 + b[5]); g *= k; bl *= k * (1 - b[5]);
       // wear: lighter, duller at the front-edge centre where legs rub; slight grey grime near the front edge
@@ -128,7 +128,7 @@ export function build(THREE, opts = {}) {
   // ---------------------------------------------------------------- materials
   const paintMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(1.0, 0.99, 0.98).multiplyScalar(tone), map: paintMap, roughnessMap: paintRough, normalMap: paintNormal,
-    normalScale: new THREE.Vector2(0.32, 0.32), roughness: 1.0, metalness: 0, vertexColors: true,
+    normalScale: new THREE.Vector2(0.22, 0.22), roughness: 1.0, metalness: 0, vertexColors: true,
     specularIntensity: 0.45, clearcoat: 0.12, clearcoatRoughness: 0.5,
   });
   // world-placed wear: grime on the feet, chips to bare wood on low edges, hand polish and smudges on the crest rail
@@ -256,6 +256,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
       let ao = 0; if (inward > 0.15) ao += 0.22 * depth; if (n.y < -0.5) ao += 0.12;
       r -= ao; g -= ao * 1.04; b -= ao * 1.1;
     }
+    if (R.side) { const ax = Math.abs(n.x); if (ax > 0.5) { const f = 1 - R.side * (ax - 0.5) * 2; r *= f; g *= f; b *= f * 0.98; } }
     if (R.grime) { const f = R.grime * (n.y > 0.3 ? 1 : n.z > 0.5 ? 0.6 : 0.25); r -= f * 0.12; g -= f * 0.15; b -= f * 0.21; }
     return [r * k, g * Math.pow(k, 1.15) * 0.996, b * Math.pow(k, 1.7) * 0.988];
   }
@@ -374,7 +375,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
       const x = -XI + gap * (i + 1) + sw * i + sw / 2, rings = [];
       const ss = [-0.012, 0.0012, 0.0035, 0.012, 0.03, 0.06, 0.1, 0.14, MID_S0 - 0.03, MID_S0 - 0.012, MID_S0 - 0.0035, MID_S0 - 0.0012, MID_S0 + 0.01];
       const ks = [DARK, DARK, 0.8, 0.88, 0.96, 1, 1, 1, 1, 0.94, 0.86, DARK, DARK];
-      ss.forEach((s, j) => rings.push({ c: P(x, s, -0.001), hu: 0.008, hv: sw / 2, r: 0.0026, k: ks[j], hint: Nb(s) }));
+      ss.forEach((s, j) => rings.push({ c: P(x, s, -0.001), hu: 0.008, hv: sw / 2, r: 0.0026, k: ks[j], hint: Nb(s), side: 0.2 }));
       paint.push(loft(rings, {}));
     }
   }
@@ -449,13 +450,13 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
     const Cc = [0, 0.01];
     const nrm = out.map((p, j) => { const a = out[(j - 1 + NP) % NP], b = out[(j + 1) % NP]; let nx = b[1] - a[1], nz = -(b[0] - a[0]); const l = Math.hypot(nx, nz); nx /= l; nz /= l; if (nx * (p[0] - Cc[0]) + nz * (p[1] - Cc[1]) < 0) { nx = -nx; nz = -nz; } return [nx, nz]; });
     const nPad = makeNoise(16, 71), nPad2 = makeNoise(32, 83);
-    const H = 0.0235, HE = 0.0135, HS = 0.0074;
+    const H = 0.0275, HE = 0.0135, HS = 0.0074;
     const droop = (x, z) => 0.005 * smooth(0.06, 0.226, z) + 0.0035 * smooth(0.13, 0.215, Math.abs(x)) * smooth(0.12, 0.226, z);
     // compression folds: radiating from the back corners (pulled by the ties) and the front corners
     const creases = [[0.172, -0.18, 0.1, -0.1, 0.0016], [0.17, -0.172, 0.13, -0.06, 0.0012], [-0.172, -0.18, -0.09, -0.11, 0.0017], [-0.168, -0.17, -0.14, -0.07, 0.0011],
       [0.2, 0.215, 0.09, 0.08, 0.0014], [-0.195, 0.21, -0.07, 0.09, 0.0013], [0.03, 0.22, 0.0, 0.12, 0.0008], [0.2, -0.05, 0.11, 0.0, 0.0008], [-0.205, 0.02, -0.12, 0.04, 0.0007]];
     const topY = (x, z, s) => {
-      let y = HE + (H - HE) * Math.pow(Math.max(0, 1 - Math.pow(s, 4.5)), 0.5);
+      let y = HE + (H - HE) * Math.pow(Math.max(0, 1 - Math.pow(s, 2.8)), 0.55);
       y -= 0.0058 * Math.exp(-((x / 0.11) ** 2 + ((z - 0.035) / 0.1) ** 2)); // compressed where people sit
       y -= droop(x, z) * Math.max(0.35, s);
       const wr = nPad2(x * 30 + z * 12, z * 22 - x * 6);
@@ -478,10 +479,10 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
       let x, y, z, k;
       if (rd[0] === 'top') {
         x = Cc[0] + (ox - Cc[0]) * rd[1]; z = Cc[1] + (oz - Cc[1]) * rd[1]; y = topY(x, z, rd[1]);
-        k = 1.0 - 0.08 * Math.pow(rd[1], 6);
+        k = 1.0 - 0.22 * Math.pow(rd[1], 5);
       } else if (rd[0] === 'side') {
         const dro = droop(ox, oz), w = (nPad(j * 0.37, 3.1) - 0.5) * 0.0012; x = ox + nx * (rd[1] + dro * 0.25 + w); z = oz + nz * (rd[1] + dro * 0.25 + w); y = rd[2] * (1 - dro * 18) + (rd[2] > 0.001 ? -dro * 0.25 : 0);
-        k = 0.94 - (1 - rd[2] / HE) * 0.14;
+        k = 0.74 - (1 - rd[2] / HE) * 0.18;
       } else { x = Cc[0] + (ox - Cc[0]) * rd[1]; z = Cc[1] + (oz - Cc[1]) * rd[1]; y = 0; k = 0.5; }
       pos.push(x, y, z); col.push(k, k, k); uv.push((x + 0.24) / 0.48, 1 - (z + 0.24) / 0.48);
     }
@@ -548,12 +549,12 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
       return loft(rings, { color: fabColor, uvScale: 10, seg: 1, caps: [false, capEnd], ease: 0.0006 });
     };
     for (const sx of [-1, 1]) {
-      const s0 = 0.05, s1 = 0.063, sm = (s0 + s1) / 2, pd = postD(sm) + 0.0012, pw = POST_W + 0.0012;
+      const s0 = 0.052, s1 = 0.061, sm = (s0 + s1) / 2, pd = postD(sm) + 0.0012, pw = POST_W + 0.0012;
       fabric.push(loft([{ c: P(sx * POST_X, s0), hu: pw, hv: pd, r: 0.0048, k: 0.92 }, { c: P(sx * POST_X, sm), hu: pw + 0.0003, hv: pd + 0.0003, r: 0.005, k: 1 }, { c: P(sx * POST_X, s1), hu: pw, hv: pd, r: 0.0048, k: 0.96 }], { hint: V(1, 0, 0), color: fabColor, uvScale: 10, caps: [true, true], ease: 0.0009 }));
       // strap: pad back corner -> front-inner of the band, sagging slightly
       const a = V(sx * 0.181, SEAT_TOP + HE - 0.004, -0.19), b = P(sx * (POST_X - POST_W * 0.4), sm, pd + 0.0006);
       const strap = []; for (let i = 0; i <= 6; i++) { const f = i / 6; strap.push(a.clone().lerp(b, f).add(V(0, -0.004 * Math.sin(f * Math.PI), 0))); }
-      fabric.push(loft(strap.map((c) => ({ c, hu: 0.0008, hv: 0.0068, r: 0.0007, k: 0.96 })), { hint: V(0, 1, 0), color: fabColor, uvScale: 10, seg: 1 }));
+      fabric.push(loft(strap.map((c) => ({ c, hu: 0.0008, hv: 0.0048, r: 0.0007, k: 0.96 })), { hint: V(0, 1, 0), color: fabColor, uvScale: 10, seg: 1 }));
       // knot on the back-outer corner of the post (a small wrapped bundle)
       const knot = P(sx * (POST_X + POST_W * 0.3), sm - 0.001, -pd - 0.0028);
       fabric.push(loft([{ c: knot.clone().add(V(0, -0.0055, 0)), hu: 0.0042, hv: 0.0032, r: 0.0026, k: 0.9 }, { c: knot.clone().add(V(0, 0.0055, 0)), hu: 0.0045, hv: 0.0034, r: 0.0028, k: 0.95 }], { hint: V(1, 0, 0), color: fabColor, caps: [true, true], ease: 0.0024, uvScale: 10 }));
@@ -574,7 +575,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
           const swing = side * (0.0035 + 0.008 * Math.sin(f * 1.6)) + sx * 0.0015 * f;
           pts.push(V(knot.x + swing, yy, Math.min(knot.z - 0.0008 * f, zPost) - 0.0035 * Math.sin(f * Math.PI) * f));
         }
-        fabric.push(ribbon(pts, (f) => 0.0068 - 0.0008 * f, 1.9, (f) => V(side * 0.75 * Math.sin(f * 2.6 + side), 0.25 * Math.cos(f * 3), 1).normalize()));
+        fabric.push(ribbon(pts, (f) => 0.0052 - 0.0006 * f, 1.9, (f) => V(side * 0.75 * Math.sin(f * 2.6 + side), 0.25 * Math.cos(f * 3), 1).normalize()));
       }
     }
     for (const fg of fabric) {
@@ -610,8 +611,8 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color, alphaMap: map, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.customDepthMaterial = noShadow; m.castShadow = false; m.renderOrder = 1; group.add(m); return m;
     };
-    for (const sx of [-1, 1]) { const f = flC(sx, 0), r = rlC(sx, 0); mk(0.075, 0.075, f.x, 0.0006, f.z, 0.85); mk(0.075, 0.075, r.x, 0.0006, r.z, 0.85); }
-    mk(0.5, 0.56, 0, 0.0005, -0.015, 0.3);
+    for (const sx of [-1, 1]) { const f = flC(sx, 0), r = rlC(sx, 0); mk(0.075, 0.075, f.x, 0.0006, f.z, 0.72); mk(0.075, 0.075, r.x, 0.0006, r.z, 0.72); }
+    mk(0.44, 0.5, 0, 0.0005, -0.02, 0.32);
     if (withPad) { // dark soft halo where the pad presses on the wood
       const pc = canvas(256, 256), p2 = pc.getContext('2d'); p2.fillStyle = '#000'; p2.fillRect(0, 0, 256, 256);
       p2.filter = 'blur(4px)'; p2.fillStyle = '#fff'; p2.beginPath(); p2.roundRect(12, 12, 232, 232, 18); p2.fill();
