@@ -57,9 +57,9 @@ export function build(THREE, opts = {}) {
       const sag = Math.max(0, nB(u * 32, v * 6) - 0.72) * 3; // paint runs / thick spots
       paintH[y * PW + x] = grain * 0.6 + peel * 0.3 + brush * 0.9 + sag * 0.4;
       const yel = nD(u * 16 + 3, v * 16 + 9);
-      const k = 1 + (mott - 0.5) * 0.08 + (grain - 0.5) * 0.03 + brush * 0.035 - sag * 0.03;
+      const k = 1 + (mott - 0.5) * 0.08 + (grain - 0.5) * 0.018 + brush * 0.022 - sag * 0.03;
       const i = (y * PW + x) * 4;
-      img.data[i] = Math.min(255, 233 * k); img.data[i + 1] = Math.min(255, (219 - yel * 7) * k); img.data[i + 2] = Math.min(255, (178 - yel * 16) * k); img.data[i + 3] = 255;
+      img.data[i] = Math.min(255, 235 * k); img.data[i + 1] = Math.min(255, (223 - yel * 6) * k); img.data[i + 2] = Math.min(255, (190 - yel * 14) * k); img.data[i + 3] = 255;
       const r = 0.56 + (mott - 0.5) * 0.3 + (peel - 0.5) * 0.1 - brush * 0.3 - sag * 0.1 + (grain - 0.5) * 0.1; rim.data[i] = rim.data[i + 1] = rim.data[i + 2] = r * 255; rim.data[i + 3] = 255;
     }
     ctx.putImageData(img, 0, 0); rctx.putImageData(rim, 0, 0);
@@ -83,14 +83,14 @@ export function build(THREE, opts = {}) {
       const ph = u * b[3] + warp; const fr = ph - Math.floor(ph);
       const late = Math.pow(Math.max(0, Math.sin(fr * Math.PI)), 14) * (0.6 + 0.4 * n5(u * 32, v * 4)); // thin soft late-wood bands
       const fibre = n3(u * 256, v * 10), fl = n2(u * 64, v * 7), patch = n4(u * 8 + 3 + b[4], v * 4);
-      let r = 196, g = 153, bl = 100;
-      const k = b[2] * (1 - late * 0.2 - (fibre - 0.5) * 0.09 - (fl - 0.5) * 0.05 - (patch - 0.5) * 0.06);
+      let r = 192, g = 140, bl = 80;
+      const k = b[2] * (1 - late * 0.34 - (fibre - 0.5) * 0.14 - (fl - 0.5) * 0.08 - (patch - 0.5) * 0.08);
       r *= k * (1 + b[5]); g *= k; bl *= k * (1 - b[5]);
       // wear: lighter, duller at the front-edge centre where legs rub; slight grey grime near the front edge
       const dx = (u - 0.5) / 0.24, dy = (v - 0.03) / 0.13, wear = Math.max(0, 1 - (dx * dx + dy * dy));
       r += wear * 8; g += wear * 8; bl += wear * 9;
       const i = (y * WS + x) * 4; img.data[i] = Math.min(255, r); img.data[i + 1] = Math.min(255, g); img.data[i + 2] = Math.min(255, bl); img.data[i + 3] = 255;
-      woodH[y * WS + x] = late * 0.5 + fibre * 0.35;
+      woodH[y * WS + x] = late * 0.6 + fibre * 0.5;
       const rough = 0.42 + wear * 0.25 + (fl - 0.5) * 0.06 + late * 0.05; rim.data[i] = rim.data[i + 1] = rim.data[i + 2] = Math.min(255, rough * 255); rim.data[i + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
@@ -128,7 +128,7 @@ export function build(THREE, opts = {}) {
   // ---------------------------------------------------------------- materials
   const paintMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(1.0, 0.99, 0.98).multiplyScalar(tone), map: paintMap, roughnessMap: paintRough, normalMap: paintNormal,
-    normalScale: new THREE.Vector2(0.45, 0.45), roughness: 1.0, metalness: 0, vertexColors: true,
+    normalScale: new THREE.Vector2(0.36, 0.36), roughness: 1.0, metalness: 0, vertexColors: true,
     specularIntensity: 0.45, clearcoat: 0.12, clearcoatRoughness: 0.5,
   });
   // world-placed wear: grime on the feet, chips to bare wood on low edges, hand polish and smudges on the crest rail
@@ -175,7 +175,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
   roughnessFactor = mix(roughnessFactor, 0.85, wChip);`);
   };
   const woodMat = new THREE.MeshPhysicalMaterial({
-    map: woodMap, roughnessMap: woodRough, roughness: 1.0, normalMap: woodNormal, normalScale: new THREE.Vector2(0.2, 0.2),
+    map: woodMap, roughnessMap: woodRough, roughness: 1.0, normalMap: woodNormal, normalScale: new THREE.Vector2(0.3, 0.3),
     clearcoat: 0.4, clearcoatRoughness: 0.32, metalness: 0, vertexColors: true, specularIntensity: 0.6,
   });
   const fabMat = new THREE.MeshPhysicalMaterial({
@@ -245,7 +245,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
   const GL = 0.0025; // glide height
   const FL_OUT_X = 0.22, FL_FRONT_Z = 0.222;
   const RL_OUT_X = 0.2175, RL_Z_SEAT = -0.215, RL_Z_FOOT = -0.262;
-  const FST_Y = 0.175, SST_Y = 0.13;
+  const FST_Y = 0.165, SST_Y = 0.13;
 
   // Paint vertex colour: ambient occlusion under the seat / in joints, grime on the stretcher tops.
   function paintColor(p, n, R) {
@@ -302,8 +302,8 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
     // rear leg + back post, one piece, dogleg at the seat, curved rake above
     const rr = [GL + 0.0055, 0.012, 0.03, 0.07, 0.12, 0.16, 0.2, 0.26, 0.32, 0.36, 0.4, SEAT_BOT].map((y) => ({ c: rlC(sx, y), hu: rlHalf(y), hv: rlHalf(y), r: 0.0048, k: 1 }));
     rr.push({ c: P(sx * (RL_OUT_X - 0.0186), 0.004), hu: 0.0186, hv: 0.0189, r: 0.0048, k: 1 });
-    for (let s = 0.03; s < TOP_S1 - 0.01; s += 0.045) rr.push({ c: P(sx * POST_X, s), hu: POST_W, hv: postD(s), r: 0.0046, k: 1 });
-    rr.push({ c: P(sx * POST_X, TOP_S1 - 0.004), hu: POST_W, hv: postD(TOP_S1), r: 0.0046, k: 1 });
+    for (let s = 0.03; s < TOP_S1 - 0.01; s += 0.045) rr.push({ c: P(sx * POST_X, s), hu: POST_W - 0.0022 * s / TOP_S1, hv: postD(s), r: 0.0046, k: 1 });
+    rr.push({ c: P(sx * POST_X, TOP_S1 - 0.004), hu: POST_W - 0.0022, hv: postD(TOP_S1), r: 0.0046, k: 1 });
     paint.push(loft(rr, { hint: V(1, 0, 0), caps: [true, true], ease: 0.0055 }));
   }
 
@@ -321,7 +321,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
   }
   // stretchers: one low side stretcher each side, one front stretcher a little higher (slim, rounded rectangles)
   {
-    const sec = { hu: 0.0115, hv: 0.0135, r: 0.0045, seg: 3 };
+    const sec = { hu: 0.013, hv: 0.0165, r: 0.0045, seg: 3 };
     for (const sx of [-1, 1]) {
       const y = SST_Y, a = flC(sx, y), b = rlC(sx, y);
       paint.push(member(a, b, { ...sec, hint: V(1, 0, 0), j0: flHalf(y), j1: rlHalf(y), grime: 0.15 }));
@@ -334,8 +334,8 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
     const sag = 0.015, topC = (TOP_S0 + TOP_S1) / 2, Nt = Nb(topC);
     const ext = []; for (let i = 1; i < 14; i++) ext.push([POST_W + (2 * XI) * i / 14, 1]);
     paint.push(member(P(-POST_X, topC), P(POST_X, topC), {
-      hu: 0.0135, hv: (TOP_S1 - TOP_S0) / 2, hvAt: (f) => (TOP_S1 - TOP_S0) / 2 + 0.0035 * Math.sin(Math.PI * f) - 0.0035, r: 0.009, hint: Nt, j0: POST_W, j1: POST_W, extra: ext, seg: 5, ao: 0.9,
-      offAt: (f, d) => { const x = -POST_X + d; const q = Math.min(1, Math.abs(x) / XI); return Nt.clone().multiplyScalar(-sag * (1 - q * q)).add(Nt.clone().cross(V(1, 0, 0)).multiplyScalar(0.0035 * Math.sin(Math.PI * f) - 0.0035)); },
+      hu: 0.0145, hv: (TOP_S1 - TOP_S0) / 2, hvAt: (f) => (TOP_S1 - TOP_S0) / 2 + 0.006 * Math.sin(Math.PI * f) - 0.006, r: 0.0115, hint: Nt, j0: POST_W, j1: POST_W, extra: ext, seg: 5, ao: 0.9,
+      offAt: (f, d) => { const x = -POST_X + d; const q = Math.min(1, Math.abs(x) / XI); return Nt.clone().multiplyScalar(-sag * (1 - q * q)).add(Nt.clone().cross(V(1, 0, 0)).multiplyScalar(0.006 * Math.sin(Math.PI * f) - 0.006)); },
     }));
     const midC = (MID_S0 + MID_S1) / 2;
     paint.push(member(P(-POST_X, midC), P(POST_X, midC), { hu: 0.011, hv: (MID_S1 - MID_S0) / 2, r: 0.004, hint: Nb(midC), j0: POST_W, j1: POST_W }));
@@ -394,7 +394,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
     seatGeo = new THREE.ExtrudeGeometry(sh, { depth: SEAT_T - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev * 0.85, bevelSegments: 3, curveSegments: 6 });
     seatGeo.rotateX(-Math.PI / 2); seatGeo.translate(0, SEAT_BOT + bev, 0);
     seatGeo.computeVertexNormals();
-    { const pp = seatGeo.attributes.position, uu = seatGeo.attributes.uv, nn = seatGeo.attributes.normal; for (let i = 0; i < pp.count; i++) if (Math.abs(nn.getY(i)) < 0.95) uu.setXY(i, pp.getX(i) * 0.98 + 0.003, -pp.getZ(i) * 0.9 + 0.02); }
+    { const pp = seatGeo.attributes.position, uu = seatGeo.attributes.uv, nn = seatGeo.attributes.normal; for (let i = 0; i < pp.count; i++) if (Math.abs(nn.getY(i)) < 0.95) uu.setXY(i, pp.getX(i) * 0.98 + 0.003 + pp.getY(i) * 0.6, -pp.getZ(i) * 0.9 + 0.02 + pp.getY(i) * 2.5); }
     // vertex AO: darker underside and lower edge
     const p = seatGeo.attributes.position, c = [];
     const nn = seatGeo.attributes.normal, ne = makeNoise(32, 515);
@@ -450,14 +450,14 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
     const Cc = [0, 0.01];
     const nrm = out.map((p, j) => { const a = out[(j - 1 + NP) % NP], b = out[(j + 1) % NP]; let nx = b[1] - a[1], nz = -(b[0] - a[0]); const l = Math.hypot(nx, nz); nx /= l; nz /= l; if (nx * (p[0] - Cc[0]) + nz * (p[1] - Cc[1]) < 0) { nx = -nx; nz = -nz; } return [nx, nz]; });
     const nPad = makeNoise(16, 71), nPad2 = makeNoise(32, 83);
-    const H = 0.0275, HE = 0.0135, HS = 0.0074;
+    const H = 0.031, HE = 0.0135, HS = 0.0074;
     const droop = (x, z) => 0.005 * smooth(0.06, 0.226, z) + 0.0035 * smooth(0.13, 0.215, Math.abs(x)) * smooth(0.12, 0.226, z);
     // compression folds: radiating from the back corners (pulled by the ties) and the front corners
     const creases = [[0.172, -0.18, 0.1, -0.1, 0.0016], [0.17, -0.172, 0.13, -0.06, 0.0012], [-0.172, -0.18, -0.09, -0.11, 0.0017], [-0.168, -0.17, -0.14, -0.07, 0.0011],
       [0.2, 0.215, 0.09, 0.08, 0.0014], [-0.195, 0.21, -0.07, 0.09, 0.0013], [0.03, 0.22, 0.0, 0.12, 0.0008], [0.2, -0.05, 0.11, 0.0, 0.0008], [-0.205, 0.02, -0.12, 0.04, 0.0007]];
     const topY = (x, z, s) => {
-      let y = HE + (H - HE) * Math.pow(Math.max(0, 1 - Math.pow(s, 2.8)), 0.55);
-      y -= 0.0058 * Math.exp(-((x / 0.11) ** 2 + ((z - 0.035) / 0.1) ** 2)); // compressed where people sit
+      let y = HE + (H - HE) * Math.pow(Math.max(0, 1 - Math.pow(s, 2.1)), 0.62);
+      y -= 0.0045 * Math.exp(-((x / 0.11) ** 2 + ((z - 0.035) / 0.1) ** 2)); // compressed where people sit
       y -= droop(x, z) * Math.max(0.35, s);
       const wr = nPad2(x * 30 + z * 12, z * 22 - x * 6);
       y += (Math.pow(Math.abs(wr - 0.5) * 2, 0.6) - 0.5) * 0.0012 * Math.sin(Math.PI * Math.min(1, s * 1.15));
@@ -479,10 +479,10 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
       let x, y, z, k;
       if (rd[0] === 'top') {
         x = Cc[0] + (ox - Cc[0]) * rd[1]; z = Cc[1] + (oz - Cc[1]) * rd[1]; y = topY(x, z, rd[1]);
-        k = 1.0 - 0.22 * Math.pow(rd[1], 5);
+        k = 1.0 - 0.36 * Math.pow(rd[1], 4);
       } else if (rd[0] === 'side') {
         const dro = droop(ox, oz), w = (nPad(j * 0.37, 3.1) - 0.5) * 0.0012; x = ox + nx * (rd[1] + dro * 0.25 + w); z = oz + nz * (rd[1] + dro * 0.25 + w); y = rd[2] * (1 - dro * 18) + (rd[2] > 0.001 ? -dro * 0.25 : 0);
-        k = 0.74 - (1 - rd[2] / HE) * 0.18;
+        k = 0.62 - (1 - rd[2] / HE) * 0.2;
       } else { x = Cc[0] + (ox - Cc[0]) * rd[1]; z = Cc[1] + (oz - Cc[1]) * rd[1]; y = 0; k = 0.5; }
       pos.push(x, y, z); col.push(k, k, k); uv.push((x + 0.24) / 0.48, 1 - (z + 0.24) / 0.48);
     }
@@ -513,7 +513,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
         const pill = f4(px / 3, py / 3) > 0.72 ? (wear + frontW) * 0.5 : 0;
         const k = (0.9 + h * 0.1 + (slub - 0.5) * 0.1 + (fade - 0.5) * 0.14) * (1 + 0.22 * wear + 0.12 * frontW + pill * 0.25);
         const grey = Math.min(1, 0.35 * wear + 0.15 * frontW); // worn fibres lose dye toward grey-green
-        let r = 24 * k, gg = 54 * k, b = 34 * k; const L = (r + gg + b) / 3;
+        let r = 21 * k, gg = 55 * k, b = 33 * k; const L = (r + gg + b) / 3;
         r += (L * 1.05 - r) * grey; gg += (L * 1.05 - gg) * grey; b += (L * 1.0 - b) * grey;
         const i = (py * N + px) * 4; img.data[i] = Math.min(255, r); img.data[i + 1] = Math.min(255, gg); img.data[i + 2] = Math.min(255, b); img.data[i + 3] = 255;
       }
@@ -535,7 +535,7 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
     const pr = [];
     for (let j = 0; j <= NP; j++) {
       const [ox, oz] = out[j % NP], [nx, nz] = nrm[j % NP], dro = droop(ox, oz), o = 0.0052 + dro * 0.25 + (nPad((j % NP) * 0.37, 3.1) - 0.5) * 0.0012;
-      pr.push({ c: V(ox + nx * o, HS * (1 - dro * 18) - dro * 0.25 + Math.sin(j * 1.9) * 0.0003, oz + nz * o), hu: 0.0029, hv: 0.0029, r: 0.0028, k: 0.95 + (j % 5) * 0.01, hint: V(0, 1, 0) });
+      pr.push({ c: V(ox + nx * o, HS * (1 - dro * 18) - dro * 0.25 + Math.sin(j * 1.9) * 0.0003, oz + nz * o), hu: 0.0034, hv: 0.0034, r: 0.0033, k: 0.95 + (j % 5) * 0.01, hint: V(0, 1, 0) });
     }
     const pip = loft(pr, { color: (pp, n, Rr) => { const v = Rr.k * (n.y > 0.5 ? 1.05 : n.y < -0.4 ? 0.75 : 1); return [v, v, v]; }, uvScale: 10, seg: 2 });
     const rot = 0.014;
@@ -549,33 +549,32 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
       return loft(rings, { color: fabColor, uvScale: 10, seg: 1, caps: [false, capEnd], ease: 0.0006 });
     };
     for (const sx of [-1, 1]) {
-      const s0 = 0.052, s1 = 0.061, sm = (s0 + s1) / 2, pd = postD(sm) + 0.0012, pw = POST_W + 0.0012;
+      const s0 = 0.050, s1 = 0.064, sm = (s0 + s1) / 2, pd = postD(sm) + 0.0012, pw = POST_W + 0.0012;
       fabric.push(loft([{ c: P(sx * POST_X, s0), hu: pw, hv: pd, r: 0.0048, k: 0.92 }, { c: P(sx * POST_X, sm), hu: pw + 0.0003, hv: pd + 0.0003, r: 0.005, k: 1 }, { c: P(sx * POST_X, s1), hu: pw, hv: pd, r: 0.0048, k: 0.96 }], { hint: V(1, 0, 0), color: fabColor, uvScale: 10, caps: [true, true], ease: 0.0009 }));
       // strap: pad back corner -> front-inner of the band, sagging slightly
       const a = V(sx * 0.181, SEAT_TOP + HE - 0.004, -0.19), b = P(sx * (POST_X - POST_W * 0.4), sm, pd + 0.0006);
       const strap = []; for (let i = 0; i <= 6; i++) { const f = i / 6; strap.push(a.clone().lerp(b, f).add(V(0, -0.004 * Math.sin(f * Math.PI), 0))); }
       fabric.push(loft(strap.map((c) => ({ c, hu: 0.0008, hv: 0.0048, r: 0.0007, k: 0.96 })), { hint: V(0, 1, 0), color: fabColor, uvScale: 10, seg: 1 }));
-      // knot on the back-outer corner of the post (a small wrapped bundle)
-      const knot = P(sx * (POST_X + POST_W * 0.3), sm - 0.001, -pd - 0.0028);
-      fabric.push(loft([{ c: knot.clone().add(V(0, -0.0055, 0)), hu: 0.0042, hv: 0.0032, r: 0.0026, k: 0.9 }, { c: knot.clone().add(V(0, 0.0055, 0)), hu: 0.0045, hv: 0.0034, r: 0.0028, k: 0.95 }], { hint: V(1, 0, 0), color: fabColor, caps: [true, true], ease: 0.0024, uvScale: 10 }));
+      // knot on the outer face of the post: a wrapped bundle, two small drooping loops and two long tails hanging with gravity
+      const kx = sx * (RL_OUT_X + 0.0035), knot = P(kx, sm - 0.001, 0); knot.x = kx;
+      fabric.push(loft([{ c: knot.clone().add(V(-sx * 0.0012, -0.0058, 0)), hu: 0.0030, hv: 0.0046, r: 0.0026, k: 0.85 }, { c: knot.clone().add(V(0, 0.0002, 0)), hu: 0.0036, hv: 0.0052, r: 0.003, k: 0.95 }, { c: knot.clone().add(V(-sx * 0.0012, 0.006, 0)), hu: 0.0028, hv: 0.0044, r: 0.0024, k: 0.9 }], { hint: V(1, 0, 0), color: fabColor, caps: [true, true], ease: 0.0022, uvScale: 10 }));
       for (const side of [-1, 1]) {
-        // bow loop: a flattened ribbon ear drooping down and outward under its own weight, slightly twisted
-        const L = side > 0 ? 0.024 : 0.021, ang = (side > 0 ? 0.55 : 0.85), lp = [];
-        const D = V(side * Math.cos(ang), -Math.sin(ang), -0.25).normalize(), Q = V(0, 0, -1).cross(D).normalize();
+        const L = side > 0 ? 0.019 : 0.016, ang = side > 0 ? 0.95 : 1.15, lp = [];
+        const D = V(sx * 0.25, -Math.sin(ang), side * Math.cos(ang)).normalize(), Q = V(sx, 0, 0).cross(D).normalize();
         for (let i = 0; i <= 22; i++) {
-          const a = i / 22 * Math.PI * 2, along = L * 0.5 * (1 - Math.cos(a)), across = 0.0075 * Math.sin(a) * (0.6 + 0.4 * (1 - Math.cos(a)) / 2);
-          lp.push(knot.clone().addScaledVector(D, along + 0.002).addScaledVector(Q, across).add(V(0, -0.0035 * (1 - Math.cos(a)) / 2 * (1 - Math.cos(a)) / 2, -0.004 * Math.sin(a / 2))));
+          const a = i / 22 * Math.PI * 2, along = L * 0.5 * (1 - Math.cos(a)), across = 0.0055 * Math.sin(a) * (0.6 + 0.4 * (1 - Math.cos(a)) / 2);
+          lp.push(knot.clone().addScaledVector(D, along + 0.002).addScaledVector(Q, across).add(V(sx * 0.0025 * Math.sin(a / 2), -0.002 * ((1 - Math.cos(a)) / 2) ** 2, 0)));
         }
-        fabric.push(ribbon(lp, (f) => 0.0042 + 0.0008 * Math.sin(f * Math.PI), 1.9, (f) => V(0.5 * side * Math.sin(f * Math.PI * 2), 0.45, 1).normalize(), false));
-        // hanging tails: soft, slightly curling strips that fall against the post and leg
-        const len = side > 0 ? 0.085 : 0.066, pts = [], n = 12;
+        fabric.push(ribbon(lp, (f) => 0.0036 + 0.0006 * Math.sin(f * Math.PI), 1.9, () => V(sx, 0, 0), false));
+        // tails: thin tape falling straight down the outer face, slight twist and a soft curl at the end
+        const len = side > 0 ? 0.095 : 0.075, pts = [], n = 16;
         for (let i = 0; i <= n; i++) {
-          const f = i / n, yy = knot.y - 0.003 - len * f;
-          const sPost = yy - SEAT_TOP, zPost = (sPost > 0 ? zBack(sPost) : RL_Z_SEAT + (RL_Z_SEAT - RL_Z_FOOT) * sPost / SEAT_BOT) - pd - 0.0016;
-          const swing = side * (0.0035 + 0.008 * Math.sin(f * 1.6)) + sx * 0.0015 * f;
-          pts.push(V(knot.x + swing, yy, Math.min(knot.z - 0.0008 * f, zPost) - 0.0035 * Math.sin(f * Math.PI) * f));
+          const f = i / n, yy = knot.y - 0.004 - len * f;
+          const sPost = yy - SEAT_TOP, zc = sPost > 0 ? zBack(sPost) : RL_Z_SEAT + (RL_Z_FOOT - RL_Z_SEAT) * (-sPost) / SEAT_BOT;
+          const xo = sx * (RL_OUT_X + 0.0012 + 0.0025 * Math.sin(f * 2.2) * (side > 0 ? 1 : 0.6));
+          pts.push(V(xo, yy, zc + side * (0.004 + 0.0045 * f) + 0.002 * Math.sin(f * 5 + side)));
         }
-        fabric.push(ribbon(pts, (f) => 0.0052 - 0.0006 * f, 1.9, (f) => V(side * 0.75 * Math.sin(f * 2.6 + side), 0.25 * Math.cos(f * 3), 1).normalize()));
+        fabric.push(ribbon(pts, (f) => 0.0056 - 0.0008 * f, 1.85, (f) => V(sx, 0, side * 0.35 * Math.sin(f * 3.0 + side)).normalize()));
       }
     }
     for (const fg of fabric) {
@@ -611,8 +610,8 @@ float wFbm(vec3 p){ return 0.5 * wNoise(p) + 0.25 * wNoise(p * 2.03 + 7.1) + 0.1
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color, alphaMap: map, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.customDepthMaterial = noShadow; m.castShadow = false; m.renderOrder = 1; group.add(m); return m;
     };
-    for (const sx of [-1, 1]) { const f = flC(sx, 0), r = rlC(sx, 0); mk(0.075, 0.075, f.x, 0.0006, f.z, 0.72); mk(0.075, 0.075, r.x, 0.0006, r.z, 0.72); }
-    mk(0.44, 0.5, 0, 0.0005, -0.02, 0.32);
+    for (const sx of [-1, 1]) { const f = flC(sx, 0), r = rlC(sx, 0); mk(0.062, 0.062, f.x, 0.0006, f.z, 0.8); mk(0.062, 0.062, r.x, 0.0006, r.z, 0.8); }
+    mk(0.5, 0.56, 0, 0.0005, -0.02, 0.42);
     if (withPad) { // dark soft halo where the pad presses on the wood
       const pc = canvas(256, 256), p2 = pc.getContext('2d'); p2.fillStyle = '#000'; p2.fillRect(0, 0, 256, 256);
       p2.filter = 'blur(4px)'; p2.fillStyle = '#fff'; p2.beginPath(); p2.roundRect(12, 12, 232, 232, 18); p2.fill();

@@ -5,6 +5,7 @@
 // weights on brass link chains (free strands festooned), and a carved-leaf pendulum.
 // Units: metres. Back on z = 0, object in +z, centred on x = 0, lowest point y = 0.
 import { mergeGeometries } from '../vendor/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from '../vendor/addons/geometries/RoundedBoxGeometry.js';
 
 export function build(THREE) {
   const group = new THREE.Group();
@@ -98,28 +99,35 @@ export function build(THREE) {
       H[i] = h;
       const groove = Math.max(mid, side);
       const nn = n(u * 8, v * 16, 8, 16);
-      const k = (0.92 + 0.16 * nn) * (1 - 0.45 * groove);
-      col[i * 3] = 96 * k; col[i * 3 + 1] = 58 * k; col[i * 3 + 2] = 37 * k;
-      R[i] = 0.44 + 0.26 * groove + 0.05 * (nn - 0.5);
+      const k = (0.9 + 0.2 * nn) * (1 - 0.55 * groove) * (1 + 0.1 * clamp(h * 2, 0, 1));
+      col[i * 3] = 76 * k; col[i * 3 + 1] = 46 * k; col[i * 3 + 2] = 30 * k;
+      R[i] = 0.6 + 0.22 * groove + 0.06 * (nn - 0.5);
     }
     const map = canvasTex(W, Hh, (d) => { for (let i = 0; i < W * Hh; i++) { d[i * 4] = col[i * 3]; d[i * 4 + 1] = col[i * 3 + 1]; d[i * 4 + 2] = col[i * 3 + 2]; d[i * 4 + 3] = 255; } }, true);
     return { map, nrm: normalFromHeight(H, W, Hh, 9), rough: greyTex(R, W, Hh) };
   }
 
-  // Punched/stippled carving ground (dark recess), tile 0.2 m.
+  // Carving ground: dark-stained lime cut away with overlapping U-gouge scoops (tool marks), tile 0.2 m.
   function groundSet() {
-    const W = 512, n = makeNoise(77), H = new Float32Array(W * W);
-    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) H[y * W + x] = 0.18 * fbm(n, x / W * 24, y / W * 24, 24, 24, 3);
-    for (let k = 0; k < 16000; k++) {
-      const cx = rnd() * W, cy = rnd() * W, r = rr(0.9, 1.8);
-      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-        const dd = Math.hypot(dx, dy) / r; if (dd > 1) continue;
-        const xi = ((Math.floor(cx) + dx) % W + W) % W, yi = ((Math.floor(cy) + dy) % W + W) % W; H[yi * W + xi] -= 0.18 * (1 - dd * dd);
+    const W = 512, n = makeNoise(77), n2 = makeNoise(79), H = new Float32Array(W * W), C = new Float32Array(W * W);
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+      const u = x / W, v = y / W;
+      H[y * W + x] = 0.05 * fbm(n, u * 30, v * 6, 30, 6, 3);
+      C[y * W + x] = 0.9 + 0.2 * fbm(n2, u * 50 + 3 * fbm(n, u * 4, v * 4, 4, 4, 2), v * 5, 50, 5, 3);
+    }
+    for (let k = 0; k < 2600; k++) {
+      const cx = rnd() * W, cy = rnd() * W, a = rnd() * Math.PI, L = rr(9, 22), Wd = rr(3.5, 7), dep = rr(0.25, 0.5);
+      const ca = Math.cos(a), sa = Math.sin(a), R = Math.ceil(L) + 1;
+      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+        const al = (dx * ca + dy * sa) / L, ac = (-dx * sa + dy * ca) / Wd; const q = al * al + ac * ac; if (q > 1) continue;
+        const xi = ((Math.floor(cx) + dx) % W + W) % W, yi = ((Math.floor(cy) + dy) % W + W) % W, j = yi * W + xi;
+        const hh = -dep * (1 - ac * ac) * (0.6 + 0.4 * al);     // scoop deepest at the exit end, crisp side walls
+        if (hh < H[j]) H[j] = hh; C[j] = Math.min(C[j], 0.82 + 0.25 * (1 - q));
       }
     }
-    const map = canvasTex(W, W, (d) => { for (let i = 0; i < W * W; i++) { const k = 0.78 + 0.3 * (H[i] + 0.1); d[i * 4] = clamp(40 * k, 0, 255); d[i * 4 + 1] = clamp(29 * k, 0, 255); d[i * 4 + 2] = clamp(19 * k, 0, 255); d[i * 4 + 3] = 255; } }, true);
-    const R = new Float32Array(W * W).fill(0.74);
-    return { map, nrm: normalFromHeight(H, W, W, 5), rough: greyTex(R, W, W) };
+    const map = canvasTex(W, W, (d) => { for (let i = 0; i < W * W; i++) { const k = C[i] * (0.85 + 0.35 * (H[i] + 0.5)); d[i * 4] = clamp(54 * k, 0, 255); d[i * 4 + 1] = clamp(33 * k, 0, 255); d[i * 4 + 2] = clamp(21 * k, 0, 255); d[i * 4 + 3] = 255; } }, true);
+    const R = new Float32Array(W * W); for (let i = 0; i < W * W; i++) R[i] = 0.72 - 0.1 * (H[i] + 0.25);
+    return { map, nrm: normalFromHeight(H, W, W, 7), rough: greyTex(R, W, W) };
   }
 
   // Carved shingles for the roof top: rows run along u, stacked along v (towards ridge). Tile 0.2 m.
@@ -248,20 +256,34 @@ export function build(THREE) {
   }
 
   // ------------------------------------------------------------ materials
-  function addDust(m, amt = 0.14) {
+  // Wood finish shader: large-scale stain blotching (breaks tiling), worn lighter lacquer on rounded edges,
+  // grime on down-facing faces, dust on up-facing faces.
+  function addDust(m, amt = 0.14, edge = 1) {
     m.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWNd; varying vec3 vWPd;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPd = (modelMatrix * vec4(transformed,1.0)).xyz;')
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvWNd = normalize(mat3(modelMatrix) * objectNormal);');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWNd; varying vec3 vWPd;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vWNd; varying vec3 vWPd;
+        float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
+        float vn(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+          return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
+                     mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-          float dUp = smoothstep(0.45, 0.95, normalize(vWNd).y);
-          float dN = fract(sin(dot(floor(vWPd*900.0), vec3(12.9898,78.233,37.719)))*43758.5453);
+          vec3 nW = normalize(vWNd);
+          float st = vn(vWPd*14.0)*0.6 + vn(vWPd*41.0)*0.4;
+          diffuseColor.rgb *= 0.84 + 0.32*st;
+          vec3 an = abs(nW); float bev = 1.0 - max(an.x, max(an.y, an.z));
+          float wear = smoothstep(0.06, 0.24, bev) * (0.6 + 0.6*vn(vWPd*160.0)) * ${edge.toFixed(2)};
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(1.55,1.45,1.35), clamp(wear,0.0,1.0));
+          diffuseColor.rgb *= 1.0 - 0.3*smoothstep(0.3, 0.9, -nW.y);
+          float dUp = smoothstep(0.45, 0.95, nW.y);
+          float dN = h3(floor(vWPd*900.0));
           float dP = 0.85 + 0.15*sin(vWPd.x*310.0+vWPd.z*170.0);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54,0.50,0.44), dUp*${amt.toFixed(3)}*(0.6+0.5*dN)*dP);`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, dUp*0.5);');
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54,0.50,0.44), dUp*${amt.toFixed(3)}*(0.6+0.5*dN)*dP*(0.7+0.6*vn(vWPd*25.0)));`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, smoothstep(0.45, 0.95, normalize(vWNd).y)*0.5);');
     };
-    m.customProgramCacheKey = () => 'dust' + amt;
+    m.customProgramCacheKey = () => 'dust' + amt + '_' + edge;
     return m;
   }
   const wCase = woodSet([78, 47, 30], { seed: 11, contrast: 0.9, rough: 0.5 });
@@ -274,8 +296,8 @@ export function build(THREE) {
   const matCase = addDust(new THREE.MeshStandardMaterial({ map: wCase.map, normalMap: wCase.nrm, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: wCase.rough, roughness: 1, metalness: 0 }));
   const matRoof = addDust(new THREE.MeshStandardMaterial({ map: wRoof.map, normalMap: wRoof.nrm, normalScale: new THREE.Vector2(0.4, 0.4), roughnessMap: wRoof.rough, roughness: 1 }));
   const matShingle = addDust(new THREE.MeshStandardMaterial({ map: sh.map, normalMap: sh.nrm, normalScale: new THREE.Vector2(1.2, 1.2), roughnessMap: sh.rough, roughness: 1 }), 0.1);
-  const matCarve = new THREE.MeshStandardMaterial({ map: lf.map, normalMap: lf.nrm, normalScale: new THREE.Vector2(1, 1), roughnessMap: lf.rough, roughness: 1, vertexColors: true });
-  const matGround = new THREE.MeshStandardMaterial({ map: gr.map, normalMap: gr.nrm, normalScale: new THREE.Vector2(0.9, 0.9), roughnessMap: gr.rough, roughness: 1 });
+  const matCarve = addDust(new THREE.MeshStandardMaterial({ map: lf.map, normalMap: lf.nrm, normalScale: new THREE.Vector2(1, 1), roughnessMap: lf.rough, roughness: 1, vertexColors: true }), 0.07, 0);
+  const matGround = addDust(new THREE.MeshStandardMaterial({ map: gr.map, normalMap: gr.nrm, normalScale: new THREE.Vector2(1, 1), roughnessMap: gr.rough, roughness: 1 }), 0.04, 0);
   const matCream = new THREE.MeshStandardMaterial({ map: cr.map, normalMap: cr.nrm, normalScale: new THREE.Vector2(0.3, 0.3), roughness: 0.8 });
   const matDial = new THREE.MeshStandardMaterial({ map: dl.map, normalMap: dl.nrm, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.5 });
   const matBone = new THREE.MeshStandardMaterial({ color: 0xe6dcc0, roughness: 0.42 });
@@ -323,6 +345,7 @@ export function build(THREE) {
     return g;
   }
   const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const rbox = (w, h, d, x, y, z, r = 0.0015, sg = 2) => new RoundedBoxGeometry(w, h, d, sg, Math.min(r, w / 2.01, h / 2.01, d / 2.01)).translate(x, y, z);
   const T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
 
   // ------------------------------------------------------------ dimensions (local: y = 0 at base-ledge bottom)
@@ -343,8 +366,35 @@ export function build(THREE) {
   add(matPly, new THREE.ExtrudeGeometry(pent(HW, BASE_T, SHOULDER, UNDER0), { depth: ZB, bevelEnabled: false }));
   add(matBlack, new THREE.CylinderGeometry(0.0045, 0.0045, 0.0004, 14).rotateX(Math.PI / 2).translate(0, 0.300, -0.0001));
   add(matBlack, box(0.0035, 0.012, 0.0004, 0, 0.308, -0.0001));
+  // back: ply seam, four screws, a pencilled-looking pale batten, and a centre slot for the pendulum hanger
+  add(matBlack, box(0.0006, SHOULDER - BASE_T - 0.01, 0.0004, 0.031, (SHOULDER + BASE_T) / 2, -0.0001));
+  for (const [sx2, sy2] of [[-0.11, 0.04], [0.11, 0.04], [-0.11, SHOULDER - 0.015], [0.11, SHOULDER - 0.015], [0, 0.04]]) {
+    add(matBrass, new THREE.CylinderGeometry(0.0022, 0.0022, 0.0006, 8).rotateX(Math.PI / 2).translate(sx2, sy2, -0.0002));
+    add(matBlack, box(0.0032, 0.0005, 0.0003, sx2, sy2, -0.0006));
+  }
+  add(matBlack, box(0.05, 0.035, 0.0004, -0.055, 0.16, -0.0001));
+  add(matPale, box(0.047, 0.032, 0.0006, -0.055, 0.16, -0.0004));   // blank paper maker's label (no print)
   // sides (6 mm), floor, interior shadow box
-  for (const s of [-1, 1]) add(matCase, box(0.006, SHOULDER - BASE_T - 0.004, ZF - ZB - 0.0005, s * (HW - 0.003), (SHOULDER + BASE_T) / 2 - 0.002, (ZF + ZB) / 2 - 0.0002));
+  for (const s of [-1, 1]) {
+    add(matCase, rbox(0.006, SHOULDER - BASE_T - 0.004, ZF - ZB - 0.0005, s * (HW - 0.003), (SHOULDER + BASE_T) / 2 - 0.002, (ZF + ZB) / 2 - 0.0002, 0.0018), { grain: 'y' });
+    // gable-end triangle of the side wall up under the roof
+      // raised frame moulding on the side panel (4 rounded strips) with a mitred look
+    const fx = s * (HW + 0.0012), y0 = BASE_T + 0.012, y1 = SHOULDER - 0.012, z0 = ZB + 0.012, z1 = ZF - 0.012;
+    add(matCase, rbox(0.004, 0.007, z1 - z0, fx, y0, (z0 + z1) / 2, 0.0016), { grain: 'z' });
+    add(matCase, rbox(0.004, 0.007, z1 - z0, fx, y1, (z0 + z1) / 2, 0.0016), { grain: 'z' });
+    for (const zz of [z0, z1]) add(matCase, rbox(0.004, y1 - y0 + 0.007, 0.007, fx, (y0 + y1) / 2, zz, 0.0016));
+    // access door inside the frame: hairline seams + a small turned knob
+    const dz0 = z0 + 0.016, dz1 = z1 - 0.016, dy0 = y0 + 0.02, dy1 = y1 - 0.02, sx = s * (HW + 0.0001);
+    add(matBlack, box(0.0004, dy1 - dy0, 0.0008, sx, (dy0 + dy1) / 2, dz0)); add(matBlack, box(0.0004, dy1 - dy0, 0.0008, sx, (dy0 + dy1) / 2, dz1));
+    add(matBlack, box(0.0004, 0.0008, dz1 - dz0, sx, dy0, (dz0 + dz1) / 2)); add(matBlack, box(0.0004, 0.0008, dz1 - dz0, sx, dy1, (dz0 + dz1) / 2));
+    add(matCase, new THREE.SphereGeometry(0.0028, 8, 6).scale(0.8, 1, 1).translate(s * (HW + 0.002), (dy0 + dy1) / 2, dz1 - 0.008));
+    for (const yy of [dy0 + 0.012, dy1 - 0.012]) add(matBrass, new THREE.CylinderGeometry(0.0012, 0.0012, 0.009, 6).translate(s * (HW + 0.0006), yy, dz0 + 0.0008));
+    // front corner posts: rounded pilasters with turned collars top and bottom
+    const px = s * (HW - 0.001), pz = ZF + 0.006;
+    add(matCase, rbox(0.012, MID_Y - BASE_T, 0.014, px, (MID_Y + BASE_T) / 2, pz, 0.004, 3), { grain: 'y' });
+    for (const yy of [BASE_T + 0.007, MID_Y - 0.007]) add(matCase, new THREE.CylinderGeometry(0.0085, 0.0085, 0.006, 10).scale(1, 1, 1.1).translate(px, yy, pz), { grain: 'y' });
+    add(matCase, rbox(0.01, SHOULDER - MID_Y - MID_T - 0.004, 0.01, s * (HW - 0.002), (SHOULDER + MID_Y + MID_T) / 2 - 0.002, ZF + 0.003, 0.0035, 2), { grain: 'y' });
+  }
   add(matBlack, box(2 * HW - 0.012, SHOULDER - BASE_T - 0.01, ZF - ZB - 0.004, 0, (SHOULDER + BASE_T) / 2, (ZF + ZB) / 2));
   // gable front (upper storey), set back under the roof
   add(matCase, new THREE.ExtrudeGeometry(pent(HW, MID_Y + MID_T, SHOULDER, UNDER0 - 0.002), { depth: 0.006, bevelEnabled: false }).translate(0, 0, ZF - 0.0045));
@@ -368,7 +418,17 @@ export function build(THREE) {
     const g = new THREE.ExtrudeGeometry(ledgeShape(hw - bev, z0, z1 - bev, r, bow), { depth: t - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 3, curveSegments: 10 });
     g.rotateX(Math.PI / 2); g.translate(0, y0 + t - bev, 0); return g;
   }
-  add(matCase, ledge(0.152, ZB, 0.192, 0.035, 0.012, 0, BASE_T, 0.005), { grain: 'x' });
+  // base platform: rounded top slab over a narrower stepped lower board, then a carved scalloped apron
+  add(matCase, ledge(0.152, ZB, 0.192, 0.035, 0.012, 0.0085, BASE_T - 0.0085, 0.0045), { grain: 'x' });
+  add(matCase, ledge(0.141, ZB, 0.181, 0.03, 0.011, 0, 0.009, 0.003), { grain: 'x' });
+  {
+    const aw = 0.112, ah = 0.014, sc = new THREE.Shape(); sc.moveTo(-aw, 0); sc.lineTo(aw, 0); sc.lineTo(aw, -0.004);
+    const nS = 9; for (let i = 0; i < nS; i++) { const x0 = aw - i * 2 * aw / nS, x1 = x0 - 2 * aw / nS, dip = (i === 4 ? 1.0 : 0.55 + 0.12 * Math.cos(i)) * ah;
+      sc.quadraticCurveTo(x0, -dip, (x0 + x1) / 2, -dip); sc.quadraticCurveTo(x1, -dip, x1, -0.004); }
+    sc.lineTo(-aw, 0);
+    for (let i = 0; i < nS; i++) { const cx = aw - (i + 0.5) * 2 * aw / nS, hp = new THREE.Path(); hp.absarc(cx, -0.0055, 0.0018, 0, Math.PI * 2, true); sc.holes.push(hp); }
+    add(matCase, new THREE.ExtrudeGeometry(sc, { depth: 0.005, bevelEnabled: true, bevelThickness: 0.0008, bevelSize: 0.0008, bevelSegments: 1, curveSegments: 4 }).translate(0, 0.0005, 0.162), { grain: 'x' });
+  }
   add(matCase, ledge(0.142, ZB, 0.172, 0.02, 0.006, MID_Y, MID_T, 0.0035), { grain: 'x' });
   // small cove moulding under the mid ledge
   add(matCase, new THREE.CylinderGeometry(0.004, 0.004, 0.25, 8, 1).rotateZ(Math.PI / 2).translate(0, MID_Y - 0.002, ZF + 0.008), { grain: 'x' });

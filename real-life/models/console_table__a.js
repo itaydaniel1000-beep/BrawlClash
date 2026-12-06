@@ -117,7 +117,7 @@ export function build(THREE) {
   }
   const paintMap = tex(paintC, true, [2, 2]);
   const paintN = tex(normalFromHeight(peel, PN, PN, 2.2, true), false, [12.5, 12.5]);
-  const paintMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: paintMap, normalMap: paintN, normalScale: new THREE.Vector2(0.12, 0.12), roughness: 0.47, metalness: 0, vertexColors: true });
+  const paintMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: paintMap, normalMap: paintN, normalScale: new THREE.Vector2(0.05, 0.05), roughness: 0.47, metalness: 0, vertexColors: true });
   const cavityMat = new THREE.MeshStandardMaterial({ color: 0x3b332a, roughness: 1 });
   const rawMat = new THREE.MeshStandardMaterial({ color: 0x5a4f43, roughness: 0.95 });
 
@@ -166,7 +166,7 @@ export function build(THREE) {
   // outward offset of the outer faces and section width as functions of height
   // simplified cabriole: knee swells out under the apron, shaft sweeps in to a slim ankle,
   // then kicks out again into a small pad foot
-  const legO = spline([[0, -0.0030], [0.005, 0.0008], [0.014, 0.0018], [0.028, -0.0035], [0.050, -0.0125], [0.080, -0.0180], [0.15, -0.0200], [0.29, -0.0145], [0.41, -0.0030], [0.49, 0.0100], [0.54, 0.0200], [0.578, 0.0225], [0.608, 0.0120], [0.635, 0.0], [0.70, 0], [0.78, 0]]);
+  const legO = spline([[0, -0.0030], [0.005, 0.0008], [0.014, 0.0018], [0.028, -0.0035], [0.050, -0.0125], [0.080, -0.0180], [0.15, -0.0200], [0.29, -0.0145], [0.41, -0.0030], [0.49, 0.0100], [0.54, 0.0170], [0.578, 0.0190], [0.608, 0.0105], [0.635, 0.0], [0.70, 0], [0.78, 0]]);
   const legWf = spline([[0, 0.0340], [0.005, 0.0415], [0.014, 0.0430], [0.028, 0.0385], [0.050, 0.0335], [0.080, 0.0310], [0.15, 0.0320], [0.29, 0.0370], [0.41, 0.0450], [0.49, 0.0550], [0.54, 0.0640], [0.578, 0.0660], [0.608, 0.0560], [0.635, 0.045], [0.70, 0.045], [0.78, 0.045]]);
   function legGeom(sx, sz) {
     const ys = [];
@@ -317,7 +317,7 @@ export function build(THREE) {
     let lg = g.createLinearGradient(0, ch, 0, ch - 0.012 * ppm); lg.addColorStop(0, 'rgba(100,90,76,0.16)'); lg.addColorStop(1, 'rgba(100,90,76,0)'); g.fillStyle = lg; g.fillRect(0, 0, cw, ch);
     for (const side of [0, 1]) { lg = g.createLinearGradient(side ? cw : 0, 0, side ? cw - 0.01 * ppm : 0.01 * ppm, 0); lg.addColorStop(0, 'rgba(100,90,76,0.10)'); lg.addColorStop(1, 'rgba(100,90,76,0)'); g.fillStyle = lg; g.fillRect(0, 0, cw, ch); }
     const n = paintN.clone(); n.repeat.set(w / 0.08, h / 0.08); n.needsUpdate = true;
-    return new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex(c, true), normalMap: n, normalScale: new THREE.Vector2(0.12, 0.12), roughness: 0.47 });
+    return new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex(c, true), normalMap: n, normalScale: new THREE.Vector2(0.05, 0.05), roughness: 0.47 });
   }
   const GAP = 0.0026, DF_T = 0.018;
   const pullSpots = [];
@@ -505,7 +505,7 @@ export function build(THREE) {
       const id = j * 2 * NC + i * 2 + (ox ? 1 : 0);
       const cx = (i + ox) * CELL + (hash(id, 3) - 0.5) * 0.009 + Math.sin(j * 1.7 + i * 0.4) * 0.002;
       const cy = (j + oy) * CELL + (hash(id, 7) - 0.5) * 0.009;
-      const dot = [cx, cy, 0.0041 * (0.8 + hash(id, 11) * 0.4), 0.50 + hash(id, 13) * 0.28, 0.85 + hash(id, 17) * 0.3, hash(id, 19) * 3.14];
+      const dot = [cx, cy, 0.0044 * (0.8 + hash(id, 11) * 0.4), 0.60 + hash(id, 13) * 0.28, 0.85 + hash(id, 17) * 0.3, hash(id, 19) * 3.14];
       const bi = Math.floor(((cx / CELL) % NC + NC) % NC), bj = Math.floor(((cy / CELL) % NC + NC) % NC);
       buckets[bj * NC + bi].push(dot);
     }
@@ -635,7 +635,7 @@ export function build(THREE) {
         const by = (1 - yn * yn);
         // slumped upholstery: belly low on each panel, fabric drawn in just under the lid
         const sl = (Math.exp(-(((yn + 0.2) / 0.62) ** 2)) - 0.45 * Math.exp(-(((yn - 0.85) / 0.22) ** 2))) * by;
-        const dx = 0.007 * xn * (1 - zn * zn) * sl * (0.8 + 0.4 * vnoise(p[2] * 6 + 9, p[1] * 3)), dz = 0.012 * zn * Math.pow(1 - xn * xn, 0.6) * sl * (0.75 + 0.5 * vnoise(p[0] * 4 + 4, p[1] * 2 + 2.5));
+        const dx = 0.007 * xn * (1 - zn * zn) * sl * (0.8 + 0.4 * vnoise(p[2] * 6 + 9, p[1] * 3)), dz = 0.012 * zn * Math.pow(1 - xn * xn, 0.6) * sl * (0.75 + 0.5 * vnoise(p[0] * 4 + 4, p[1] * 2 + 2.5)) * (zn < 0 ? 0.4 : 1);
         // tiny irregular waviness (foam / board unevenness)
         let w = (fbm(p[0] * 9 + 3, p[1] * 9 + p[2] * 5, 2) - 0.5) * 0.0025 * by;
         // fabric slack: soft diagonal draw folds running up from the lower corners, faint vertical ease
@@ -659,14 +659,14 @@ export function build(THREE) {
         const up = Math.max(0, yn);
         let dy = 0;
         dy += 0.019 * Math.pow(up, 1.5) * Math.pow((1 - xn * xn) * (1 - zn * zn), 0.7);   // crown
-        dy -= 0.013 * Math.pow(up, 2) * Math.exp(-(((p[0] + 0.10) / 0.22) ** 2) - (((p[2] - 0.01) / 0.12) ** 2));   // sat-in dip
+        dy -= 0.017 * Math.pow(up, 2) * Math.exp(-(((p[0] + 0.10) / 0.24) ** 2) - (((p[2] - 0.01) / 0.12) ** 2));   // sat-in dip
         dy -= 0.008 * Math.pow(up, 2) * Math.exp(-(((p[0] - 0.24) / 0.16) ** 2) - (((p[2] + 0.02) / 0.11) ** 2));
         dy += (fbm(p[0] * 6, p[2] * 6, 2) - 0.5) * 0.006 * up;
         // the rim of the cushion wanders (foam not perfectly cut, fabric pulled unevenly)
         dy += 0.004 * (fbm(p[0] * 5 + p[2] * 5, 3.3, 2) - 0.5) * 2 * up * (1 - (1 - xn * xn) * (1 - zn * zn));
         // side faces bulge a little, lid sides pillow
         const by = Math.max(0, 1 - yn * yn);
-        let dx = 0.008 * xn * (1 - zn * zn) * by, dz = 0.011 * zn * Math.pow(1 - xn * xn, 0.6) * by;
+        let dx = 0.011 * xn * (1 - zn * zn) * by, dz = 0.017 * zn * Math.pow(1 - xn * xn, 0.5) * by * (zn < 0 ? 0.35 : 1);
         // tension wrinkles radiating from the four top corners
         const cxd = lx - Math.abs(p[0]), czd = lz - Math.abs(p[2]);
         const cd = Math.hypot(cxd, czd);
@@ -677,7 +677,7 @@ export function build(THREE) {
         }
         return [p[0] + dx, p[1] + dy, p[2] + dz];
       };
-    const lid = softBox({ hx: lx, hy: lh / 2, hz: lz, rv: LRV, rt: LRT, rb: 0.017, cy: ly0 + lh / 2, faces: ['pz', 'nz', 'px', 'nx', 'py', 'ny'], deform: lidDeform, uvOff: { pz: [0.027, 0.009], py: [0.013, 0.021], px: [0.003, 0.019], nx: [0.031, 0.012] } });
+    const lid = softBox({ hx: lx, hy: lh / 2, hz: lz, rv: LRV, rt: LRT, rb: 0.024, cy: ly0 + lh / 2, faces: ['pz', 'nz', 'px', 'nx', 'py', 'ny'], deform: lidDeform, uvOff: { pz: [0.027, 0.009], py: [0.013, 0.021], px: [0.003, 0.019], nx: [0.031, 0.012] } });
     // self-fabric piping welt along the seam where the lid's top panel meets its side band
     const pipe = (() => {
       const ax = lx - LRV, az = lz - LRV, rr = LRV * 0.72 + 0.0022, yl = lh / 2 - LRT + LRT * 0.72 + 0.0016;
@@ -726,6 +726,35 @@ export function build(THREE) {
     const gl = [];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const c = new THREE.CylinderGeometry(0.012, 0.012, 0.004, 12); c.translate(sx * (bx - 0.04), 0.002, OZ + sz * (bz - 0.04)); gl.push(prep(c)); }
     const glg = mergeGeometries(gl); worldUV(glg); group.add(new THREE.Mesh(glg, glideMat));
+  }
+
+  // ================================================================== CONTACT SHADOWS (soft AO decals on the floor)
+  {
+    const S = 128;
+    const aoTex = (hxN, hzN, soft, peak) => {      // rounded-rect falloff, half-sizes in [0..0.5] of the canvas
+      const c = canvas(S, S), ctx = c.getContext('2d'), img = ctx.createImageData(S, S), d = img.data;
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const u = (x + 0.5) / S - 0.5, v = (y + 0.5) / S - 0.5;
+        const qx = Math.max(Math.abs(u) - hxN, 0), qz = Math.max(Math.abs(v) - hzN, 0), dd = Math.hypot(qx, qz);
+        const inside = Math.max(Math.abs(u) - hxN, Math.abs(v) - hzN);
+        let a = inside < 0 ? peak : peak * Math.exp(-((dd / soft) ** 2) * 2.2);
+        const i = (y * S + x) * 4; d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = clamp(a * 255, 0, 255);
+      }
+      ctx.putImageData(img, 0, 0); return tex(c, false);
+    };
+    const decal = (t, w, dpt, x, z, y) => {
+      const g = new THREE.PlaneGeometry(w, dpt); g.rotateX(-Math.PI / 2); g.translate(x, y, z);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false }));
+      m.renderOrder = 1; Object.defineProperty(m, 'castShadow', { get: () => false, set: () => {} }); Object.defineProperty(m, 'receiveShadow', { get: () => false, set: () => {} }); group.add(m);
+    };
+    // under the ottoman: dense core + soft halo hugging the base
+    decal(aoTex(0.425, 0.43, 0.075, 0.62), 1.07, 0.40, 0, 0.004, 0.0006);
+    // under each foot
+    const ft = aoTex(0.10, 0.10, 0.2, 0.5);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const fx = sx * (CX - 0.030), fz = sz > 0 ? ZF - 0.022 : ZB + 0.030;
+      decal(ft, 0.06, 0.06, fx, fz, 0.0008);
+    }
   }
 
   return group;

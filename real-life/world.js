@@ -1561,9 +1561,8 @@ export class World {
     // the public half, as in the walkthrough videos: the front door in the west wall with the entrance wall running
     // from it to the galley kitchen; the dining table ahead with the hallway opening at its far corner; the living
     // room to the right of the entrance, its sofa wall stopping short (a passage under a lowered AC bulkhead) and a
-    // sliding door at its far end onto the balcony; a laundry room behind the sofa wall, off the balcony
-    wall('x', 2.34, -7.2, -1.06, ti, [{ a: -2.55, b: -1.8, y0: 0, y1: 2.05 }], wallsIn);   // sofa wall (laundry door from the balcony)
-    wall('z', -4.8, 0, 2.3, ti, [], wallsIn);   // laundry / dining
+    // sliding door at its far end onto the balcony; the dining area continues behind the sofa wall
+    wall('x', 2.34, -7.2, -1.06, ti, [], wallsIn);   // sofa wall (the dining area runs behind it to the east wall)
     wall('z', -3.14, 2.4, 5.85, ti, [{ a: 2.9, b: 5.1, y0: 0, y1: 2.35 }], wallsIn);   // balcony sliding door
     wall('z', -10.1, 5.25, 5.85, ti, [], wallsIn);   // the short pier between the entrance and the living room
     seg('x', 2.34, -10.1, -7.2, 2.42, H, 0.62, wallsIn);   // the lowered bulkhead over the passage
@@ -1986,29 +1985,31 @@ export class World {
       for (const [m, list] of parts) add(merge(list), m);
     }
 
-    // --- laundry room off the balcony (x -4.74..-1.12, z 0.06..2.28): washer with the dryer on top, detergents ---
-    {
-      const wh = new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.3 }), glassD = new THREE.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.05, metalness: 0.3 });
-      for (const y of [0.43, 1.27]) {
-        add(at(rb(0.6, 0.82, 0.6, 0.03), -1.47, y, 0.4), wh);
-        add(at(new THREE.TorusGeometry(0.17, 0.025, 8, 28), -1.47, y + 0.02, 0.705), M.chrome || M.steel);
-        add(at(cylM(0.15, 0.15, 0.01, 24), -1.47, y + 0.02, 0.705, 0, Math.PI / 2), glassD);
-        add(at(boxM(0.5, 0.06, 0.006), -1.47, y + 0.33, 0.703), new THREE.MeshStandardMaterial({ color: 0xd8dadc, roughness: 0.4 }));
-      }
-      C(-1.77, 0.1, -1.17, 0.7);
-      add(at(boxM(0.3, 0.02, 1.1), -1.27, 1.95, 1.4), wh);
-      const bot = []; for (let k = 0; k < 6; k++) bot.push(at(boxM(0.09, 0.2 + (k % 3) * 0.04, 0.07), -1.27, 2.06 + (k % 3) * 0.02, 0.95 + k * 0.17));
-      add(merge(bot), new THREE.MeshStandardMaterial({ color: 0x3a8fd0, roughness: 0.4 }));
-      this.prop(add(at(cylM(0.22, 0.18, 0.4, 16), -2.2, 0.2, 0.5), new THREE.MeshStandardMaterial({ color: 0xd7e9f2, roughness: 0.7 })), 'סל כביסה', 1.2, { shape: 'cyl', mat: 'plastic' });
-    }
-
-    // --- the balcony (x -3.08..-1.12, z 2.46..5.7): an open railing on the front, a plant and a clothes horse ---
+    // --- the balcony (x -3.08..-1.12, z 2.46..5.7): an open railing on the front, a plant and the robot-building workbench ---
     {
       add(at(boxM(1.75, 0.05, 0.06), -2.175, 1.0, 5.72), M.steel);
       add(merge([at(cylM(0.2, 0.15, 0.4, 16), -1.45, 0.2, 5.35), at(new THREE.IcosahedronGeometry(0.32, 1), -1.45, 0.65, 5.35)]), new THREE.MeshStandardMaterial({ color: 0x3f8a3a, roughness: 0.8 }));
-      const hr = []; for (let k = 0; k < 6; k++) hr.push(at(cylM(0.008, 0.008, 1.3, 6), -2.4 + k * 0.15, 0.95, 3.7, 0, Math.PI / 2));
-      hr.push(at(boxM(0.03, 0.95, 0.03), -2.45, 0.475, 3.1), at(boxM(0.03, 0.95, 0.03), -1.6, 0.475, 3.1), at(boxM(0.03, 0.95, 0.03), -2.45, 0.475, 4.3), at(boxM(0.03, 0.95, 0.03), -1.6, 0.475, 4.3));
-      add(merge(hr), M.steel); C(-2.5, 3.05, -1.55, 4.35);
+      // robot-building workbench against the east wall (a stand-in until there are photos of the real corner)
+      const wood = new THREE.MeshStandardMaterial({ color: 0xb08a5a, roughness: 0.75 }), blk = new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.5 });
+      const bench = [at(boxM(0.62, 0.035, 1.5), -1.45, 0.76, 3.95)];
+      for (const [dx, dz] of [[-0.27, -0.7], [0.27, -0.7], [-0.27, 0.7], [0.27, 0.7]]) bench.push(at(boxM(0.04, 0.74, 0.04), -1.45 + dx, 0.37, 3.95 + dz));
+      bench.push(at(boxM(0.58, 0.02, 1.42), -1.45, 0.18, 3.95));
+      add(merge(bench), wood); C(-1.77, 3.18, -1.13, 4.72);
+      // pegboard with tools on the wall above it
+      add(at(boxM(0.012, 0.6, 1.2), -1.126, 1.25, 3.95), new THREE.MeshStandardMaterial({ color: 0xc9b48e, roughness: 0.85 }));
+      const tools = []; for (let k = 0; k < 7; k++) tools.push(at(boxM(0.02, 0.16 + (k % 3) * 0.05, 0.025), -1.14, 1.3 - (k % 2) * 0.12, 3.5 + k * 0.14));
+      add(merge(tools), blk);
+      // robot chassis in progress: plate, four wheels, a small board and an arm
+      const robot = [at(boxM(0.26, 0.02, 0.34), -1.5, 0.8, 3.85)];
+      for (const [dx, dz] of [[-0.14, -0.12], [0.14, -0.12], [-0.14, 0.12], [0.14, 0.12]]) robot.push(at(cylM(0.045, 0.045, 0.03, 16), -1.5 + dx, 0.82, 3.85 + dz, 0, 0, Math.PI / 2));
+      robot.push(at(boxM(0.03, 0.18, 0.03), -1.5, 0.9, 3.95), at(boxM(0.03, 0.03, 0.14), -1.5, 0.99, 3.9));
+      add(merge(robot), blk);
+      add(at(boxM(0.1, 0.015, 0.07), -1.5, 0.82, 3.78), new THREE.MeshStandardMaterial({ color: 0x1f6b3a, roughness: 0.5 }));
+      // parts boxes and a soldering stand
+      add(merge([at(boxM(0.2, 0.06, 0.14), -1.4, 0.81, 4.45), at(boxM(0.2, 0.06, 0.14), -1.4, 0.87, 4.45)]), new THREE.MeshStandardMaterial({ color: 0x3a6fb0, roughness: 0.4 }));
+      add(merge([at(cylM(0.05, 0.06, 0.02, 12), -1.55, 0.79, 3.4), at(cylM(0.006, 0.006, 0.14, 6), -1.55, 0.86, 3.4)]), M.steel);
+      // a stool
+      add(merge([at(cylM(0.16, 0.16, 0.04, 16), -2.05, 0.6, 3.95), at(cylM(0.02, 0.02, 0.58, 6), -2.05, 0.29, 3.95), at(cylM(0.18, 0.18, 0.02, 16), -2.05, 0.01, 3.95)]), blk);
     }
 
     // --- bathroom off the hallway (x -8.34..-5.78, z -2.78..-0.06): toilet, basin with mirror, glass shower corner ---
@@ -2478,7 +2479,7 @@ export class World {
     add(merge(sockets), M.whiteGloss, { cast: false });
     // light switches by the doors, a shoe rack by the entrance, a wall shelf with things on it
     const sw = [];
-    for (const [x, y, z, ry = 0] of [[-11.694, 1.1, 3.93, Math.PI / 2], [-11.694, 1.24, 3.93, Math.PI / 2], [-5.75, 1.1, 0.07], [-4.865, 1.1, 0.5, Math.PI / 2], [-3.45, 1.2, 0.07]]) sw.push(at(boxM(0.08, 0.12, 0.012), x, y, z, ry));
+    for (const [x, y, z, ry = 0] of [[-11.694, 1.1, 3.93, Math.PI / 2], [-11.694, 1.24, 3.93, Math.PI / 2], [-5.75, 1.1, 0.07], [-3.45, 1.2, 0.07]]) sw.push(at(boxM(0.08, 0.12, 0.012), x, y, z, ry));
     act(add(merge(sw), M.whiteGloss, { cast: false }), () => this.lightsOff ? 'להדליק את האור' : 'לכבות את האור', () => { this.lightsOff = !this.lightsOff; this.onSound?.('tap'); });
     const shoeM = mm(0x2b2622, 0.7), sneakM = mm(0xe9e7e2, 0.6);
     for (let k = 0; k < 4; k++) this.prop(add(at(rb(0.1, 0.07, 0.25, 0.03), -11.25 + k * 0.13, 0.04, 5.45, 0.2), k < 2 ? shoeM : sneakM), 'נעל', 0.4, { mat: 'soft' });

@@ -338,7 +338,7 @@ export function build(THREE) {
   const wg = mergeGeometries(white);
   {
     const p = wg.attributes.position, n = wg.attributes.normal, cnt = p.count;
-    const uv = new Float32Array(cnt * 2), col = wg.attributes.color.array;
+    const uv = new Float32Array(cnt * 2), col = wg.attributes.color.array; var inNiche = new Uint8Array(cnt);
     for (let i = 0; i < cnt; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = n.getX(i), nz = n.getZ(i);
       if (nz > 0.6) { uv[i * 2] = (x + 1) / 2; uv[i * 2 + 1] = 0.5 + 0.5 * (y / 0.6); }
@@ -347,7 +347,8 @@ export function build(THREE) {
       let ao = 1;
       // niche interiors: strong occlusion towards the back and into the corners
       if (Math.abs(x) <= xs[6] + 0.0001 && Math.abs(x) >= 0.0149 && y > Y_MID1 - 0.0005 && y < Y_TOP0 + 0.0005 && z < ZF - FT + 0.0005) {
-        const t = clamp((z - ZI) / (ZF - FT - ZI), 0, 1); ao = 0.30 + 0.62 * Math.pow(t, 0.9);
+        inNiche[i] = 1;
+        const t = clamp((z - ZI) / (ZF - FT - ZI), 0, 1); ao = 0.16 + 0.78 * Math.pow(t, 1.25);
         if (Math.abs(y - Y_TOP0) < 0.0015) ao *= 0.66; // ceiling
         ao *= 0.82 + 0.18 * clamp((Y_TOP0 - y) / (Y_TOP0 - Y_MID1), 0, 1); // darker toward the top
         const xa = x < 0 ? xs[3] : xs[5], xb = x < 0 ? xs[4] : xs[6];
@@ -361,7 +362,21 @@ export function build(THREE) {
     }
     wg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   }
-  group.add(new THREE.Mesh(wg, paintMat));
+  // split: recessed niche surfaces get a no-clearcoat, low-env variant so their baked occlusion isn't washed out by unoccluded reflections
+  {
+    const A = wg.attributes, lists = [[], []];
+    for (let t = 0; t < A.position.count; t += 3) lists[inNiche[t] && inNiche[t + 1] && inNiche[t + 2] ? 1 : 0].push(t);
+    const nicheMat = paintMat.clone(); nicheMat.clearcoat = 0; nicheMat.envMapIntensity = 0.3; nicheMat.roughness = 1.6;
+    for (const [list, mat] of [[lists[0], paintMat], [lists[1], nicheMat]]) {
+      const gg = new THREE.BufferGeometry();
+      for (const key of ['position', 'normal', 'uv', 'color']) {
+        const src = A[key], sz = src.itemSize, arr = new Float32Array(list.length * 3 * sz);
+        list.forEach((t, j) => { arr.set(src.array.subarray(t * sz, (t + 3) * sz), j * 3 * sz); });
+        gg.setAttribute(key, new THREE.BufferAttribute(arr, sz));
+      }
+      group.add(new THREE.Mesh(gg, mat));
+    }
+  }
   group.add(new THREE.Mesh(mergeGeometries(cavity), gapMat));
 
   // cable grommets in each niche back panel: moulded plastic ring + dark hole

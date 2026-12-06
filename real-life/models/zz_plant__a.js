@@ -54,12 +54,12 @@ export function build(THREE) {
   const Y0 = 0.0062;           // body bottom (sits on the saucer floor)
   const H = 0.2700;            // body height
   const RB = 0.1135, RT = 0.1300;   // core radius (rib crests add A): ~3.5 deg taper, flaring to the rim
-  const A = 0.0058;            // bold rounded flute relief
+  const A = 0.0046;            // bold rounded flute relief
   const rAt = (y) => RB + (y - Y0) * (RT - RB) / H;
   const YTOP = Y0 + H;         // 0.2762
   const WALL = 0.0085;
   const YSOIL = 0.2430;
-  const NRIB = 44, SEG = 8, NS = NRIB * SEG;
+  const NRIB = 44, SEG = 6, NS = NRIB * SEG;
 
   // ------------------------------------------------------------ pot textures
   const potMap = canvas(1024, 512), potRough = canvas(1024, 512);
@@ -108,7 +108,6 @@ export function build(THREE) {
     const rows = [
       [Y0, -0.0040, 0], [Y0 + 0.0011, -0.0016, 0], [Y0 + 0.0035, -0.0003, 0], [Y0 + 0.0060, 0, 0], // rounded bottom edge (~4 mm)
       [0.0205, 0, 0], [0.0225, -0.0004, 0.35], [0.0245, -0.0004, 0.8], [0.0270, 0, 1],
-      [0.1500, 0, 1],
       [YTOP - 0.0150, 0, 1], [YTOP - 0.0128, -0.0002, 0.7], [YTOP - 0.0112, -0.0006, 0.2], [YTOP - 0.0100, 0.0002, 0], // flutes die out under the lip
       [YTOP - 0.0085, 0.0010, 0], [YTOP - 0.0040, 0.0012, 0], [YTOP - 0.0016, 0.0006, 0], [YTOP - 0.0005, -0.0006, 0], [YTOP, -0.0024, 0],
     ];
@@ -120,7 +119,7 @@ export function build(THREE) {
       for (let j = 0; j <= NS; j++) {
         const t = (j / NS) * Math.PI * 2;
         const f = (j % SEG) / SEG; // position within a rib, 0 at groove
-        const prof = Math.pow(Math.sin(Math.PI * f), 0.45); // round half-round crest, narrow rounded groove
+        const prof = Math.pow(Math.sin(Math.PI * f), 0.62); // round half-round crest, narrow rounded groove
         const groove = 1 - prof;
         const relief = A * (1 + 0.08 * Math.sin(j * 0.37)); // tiny relief variation
         const R = rAt(y) + A + off - e * relief * groove;
@@ -307,19 +306,19 @@ export function build(THREE) {
     [-105, 15, 14, 0.48, 9, 0],
     [-55, 28, 44, 0.54, 10, 0],   // the one long stem arching out to the left over the vase, tip drooping
     [20, 14, 14, 0.42, 9, 1],     // fresh flush, front / lower right
-    [70, 20, 18, 0.36, 8, 1],
+    [70, 26, 22, 0.36, 8, 1],
     [115, 17, 15, 0.40, 8, 0],
     [165, 11, 10, 0.46, 9, 0],
     [-170, 13, 13, 0.47, 9, 0],
     [-5, 22, 20, 0.34, 8, 1],
-    [95, 26, 22, 0.30, 7, 0],
+    [95, 32, 24, 0.31, 7, 0],
     [40, 6, 6, 0.50, 10, 0],
     [140, 9, 9, 0.50, 9, 0],
     [-115, 22, 22, 0.40, 8, 1],
   ];
   const stems = [];
   for (let si = 0; si < stemDefs.length; si++) {
-    const [azD, tiltD, bendD, len, pairs, tone] = stemDefs[si];
+    const [azD, tiltD, bendD, len0, pairs, tone] = stemDefs[si]; const len = len0 * 0.95;
     const az = THREE.MathUtils.degToRad(azD + rr(-6, 6));
     const out = V(Math.sin(az), 0, Math.cos(az));
     const side = V(out.z, 0, -out.x);
@@ -345,7 +344,7 @@ export function build(THREE) {
   };
   const stemGeos = [];
   for (const s of stems) {
-    const NSeg = 18, NRad = 8;
+    const NSeg = 14, NRad = 8;
     const fr = s.curve.computeFrenetFrames(NSeg, false);
     const pos = [], nor = [], uv = [], col = [], idx = [];
     const baseCol = hex('#667A3C'), midCol = s.tone ? hex('#46762A') : hex('#3C6224'), dark = hex('#24391A');
@@ -379,9 +378,10 @@ export function build(THREE) {
   // swollen rhizome tops breaking the soil between the stems
   for (let k = 0; k < 7; k++) {
     const a = rr(0, Math.PI * 2), r = rr(0.02, 0.06);
-    const g = new THREE.SphereGeometry(1, 12, 7);
-    g.scale(rr(0.017, 0.026), rr(0.008, 0.012), rr(0.014, 0.021)).rotateY(rr(0, 3)).translate(Math.sin(a) * r, soilH(Math.sin(a) * r, Math.cos(a) * r) - 0.002, Math.cos(a) * r);
-    colorize(g, (x, y, z, c) => { c.copy(hex('#6E6A3A')).lerp(hex('#43352A'), smooth(YSOIL + 0.014, YSOIL + 0.004, y)); });
+    const g = new THREE.SphereGeometry(1, 10, 6);
+    const yb = soilH(Math.sin(a) * r, Math.cos(a) * r) - 0.004;
+    g.scale(rr(0.014, 0.022), rr(0.007, 0.010), rr(0.012, 0.018)).rotateY(rr(0, 3)).translate(Math.sin(a) * r, yb, Math.cos(a) * r);
+    colorize(g, (x, y, z, c) => { c.copy(hex('#474B27')).lerp(hex('#3A2D22'), smooth(yb + 0.008, yb + 0.004, y)); });
     stemGeos.push(g);
   }
   const stemMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, clearcoat: 0.45, clearcoatRoughness: 0.22 });
@@ -390,14 +390,16 @@ export function build(THREE) {
   // chunky bark / mulch bits lying on the soil
   {
     const gs = [];
-    for (let k = 0; k < 16; k++) {
-      const a = rr(0, Math.PI * 2), r = rr(0.05, RS - 0.012), x = Math.sin(a) * r, z = Math.cos(a) * r;
-      const g = new THREE.BoxGeometry(rr(0.010, 0.022), rr(0.0025, 0.005), rr(0.007, 0.014), 1, 1, 1);
-      const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * rr(0.75, 1.15), p.getY(i), p.getZ(i) * rr(0.75, 1.15));
+    for (let k = 0; k < 22; k++) {
+      const a = rr(0, Math.PI * 2), r = rr(0.045, RS - 0.010), x = Math.sin(a) * r, z = Math.cos(a) * r;
+      const g = new THREE.IcosahedronGeometry(1, 0); g.deleteAttribute('normal');
+      g.scale(rr(0.005, 0.010), rr(0.0015, 0.003), rr(0.004, 0.007));
+      const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * rr(0.8, 1.2), p.getY(i), p.getZ(i) * rr(0.8, 1.2));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(p.count * 3), 3));
       g.rotateZ(rr(-0.35, 0.35)).rotateX(rr(-0.3, 0.3)).rotateY(rr(0, 3.14)).translate(x, soilH(x, z) + 0.0006, z);
-      const cc = hex(rnd() < 0.5 ? '#5A3E28' : '#6E4E32').multiplyScalar(rr(0.8, 1.1));
+      const cc = hex(rnd() < 0.5 ? '#3E2B1C' : '#4E3624').multiplyScalar(rr(0.8, 1.1));
       colorize(g, (X, Y, Z, c) => c.copy(cc));
-      gs.push(g.toNonIndexed());
+      gs.push(g.index ? g.toNonIndexed() : g);
     }
     const m = new THREE.Mesh(mergeGeometries(gs), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }));
     m.geometry.computeVertexNormals(); m.name = 'bark_bits'; group.add(m);
@@ -468,7 +470,7 @@ export function build(THREE) {
         const t = Math.min(0.995, tPair + (side < 0 ? rr(0, 0.015) : 0));
         const P = curve.getPointAt(t), T = curve.getTangentAt(t).normalize();
         const perpUp = UP.clone().addScaledVector(T, -T.y);
-        const a = Math.min(1, perpUp.length() * 1.6);
+        const a = Math.min(0.7, perpUp.length() * 1.6);
         let F = faceBias.clone().addScaledVector(s.out, 0.6).normalize().multiplyScalar(1 - a).addScaledVector(perpUp.normalize(), a);
         F.addScaledVector(T, -F.dot(T)).normalize();
         F.applyAxisAngle(T, s.roll + pairRoll[k]).normalize();
@@ -477,7 +479,7 @@ export function build(THREE) {
         const L = 0.088 * sizeK * (0.86 + 0.18 * len / 0.64), Wd = L * rr(0.55, 0.64);
         const ang = isTip ? THREE.MathUtils.degToRad(rr(-6, 6)) : THREE.MathUtils.degToRad(rr(34, 50));
         const dir = T.clone().multiplyScalar(Math.cos(ang)).addScaledVector(S, side * Math.sin(ang));
-        dir.addScaledVector(F, rr(0.08, 0.32)).normalize();                 // lifted forward / up out of the frond plane
+        dir.addScaledVector(F, s.tiltD > 25 ? rr(0.0, 0.1) : rr(0.12, 0.40)).normalize();                 // lifted forward / up out of the frond plane
         dir.applyAxisAngle(F, THREE.MathUtils.degToRad(rr(-10, 10))).normalize();
         const Nn = F.clone().addScaledVector(dir, -F.dot(dir)).normalize();
         Nn.applyAxisAngle(dir, THREE.MathUtils.degToRad(side * rr(6, 20) + rr(-12, 12)));
@@ -507,11 +509,11 @@ export function build(THREE) {
     ctx.putImageData(img, 0, 0); return tex(c, true);
   })();
   const topMat = new THREE.MeshPhysicalMaterial({
-    map: leafAlb, vertexColors: true, roughness: 0.32, metalness: 0, clearcoat: 1.0, clearcoatRoughness: 0.06,
-    specularIntensity: 0.55, envMapIntensity: 1.3,
+    map: leafAlb, vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 0.75, clearcoatRoughness: 0.09,
+    specularIntensity: 0.5, envMapIntensity: 1.1,
     normalMap: leafNrm, normalScale: new THREE.Vector2(0.4, 0.4),
   });
-  const botMat = new THREE.MeshPhysicalMaterial({ map: leafAlb, vertexColors: true, roughness: 0.45, clearcoat: 0.25, clearcoatRoughness: 0.35, normalMap: leafNrm, normalScale: new THREE.Vector2(0.25, 0.25) });
+  const botMat = new THREE.MeshPhysicalMaterial({ map: leafAlb, vertexColors: true, roughness: 0.5, clearcoat: 0.15, clearcoatRoughness: 0.4, envMapIntensity: 0.8, normalMap: leafNrm, normalScale: new THREE.Vector2(0.25, 0.25) });
   { const m = new THREE.Mesh(mergeGeometries(leafTop), topMat); m.name = 'leaflets_top'; group.add(m); }
   { const m = new THREE.Mesh(mergeGeometries(leafBot), botMat); m.name = 'leaflets_under'; group.add(m); }
   group.userData.leaflets = leafCount;

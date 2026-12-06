@@ -206,6 +206,10 @@ export function build(THREE) {
   const mCopper = new THREE.MeshStandardMaterial({ color: 0xb87348, roughness: 0.35, metalness: 1.0 });
   const mTray = new THREE.MeshStandardMaterial({ color: 0xd8d4c8, roughness: 0.6 });
 
+  // the large closed shells also write their front faces into shadow maps, so thin parts
+  // behind them can never leak through as speckles
+  for (const m of [mDoorEdge, mCap, mBody, mLid]) m.shadowSide = THREE.DoubleSide;
+
   // ------------------------------------------------------------------ plan section for doors
   function arcPts(pts, cx, cz, r, a0, a1, n) {
     for (let k = 0; k <= n; k++) {
@@ -493,7 +497,7 @@ export function build(THREE) {
     const sp = (cy1 - cy0) / (nT - 1), tr = 0.0032;
     for (let k = 0; k < nT; k++) {
       const y = cy0 + sp * k;
-      const t = new THREE.CylinderGeometry(tr, tr, cw, 6, 1, true);
+      const t = new THREE.CylinderGeometry(tr, tr, cw, 6, 1, false);
       t.rotateZ(Math.PI / 2); t.translate(0, y, zc); gs.push(t);
       if (k < nT - 1) {
         const side = k % 2 ? -1 : 1;
@@ -505,7 +509,7 @@ export function build(THREE) {
     }
     // inlet/outlet tubes running down to the compressor
     for (const x of [-cw / 2 - 0.01, cw / 2 + 0.01]) {
-      const t = new THREE.CylinderGeometry(tr, tr, cy0 - 0.12, 6, 1, true);
+      const t = new THREE.CylinderGeometry(tr, tr, cy0 - 0.12, 6, 1, false);
       t.translate(x * 0.98, (cy0 + 0.12) / 2, zc); gs.push(t);
     }
     // fine wires welded across the tubes, both faces
@@ -513,7 +517,7 @@ export function build(THREE) {
     for (let k = 0; k < nWire; k++) {
       const x = -cw / 2 + 0.01 + (cw - 0.02) * (k / (nWire - 1));
       for (const dz of [-0.0040, 0.0040]) {
-        const wv = new THREE.CylinderGeometry(0.0009, 0.0009, cy1 - cy0 + 0.01, 3, 1, true);
+        const wv = new THREE.BoxGeometry(0.0018, cy1 - cy0 + 0.01, 0.0018);
         wv.translate(x, (cy0 + cy1) / 2, zc + dz); gs.push(wv);
       }
     }
@@ -572,11 +576,10 @@ export function build(THREE) {
     addMesh(cu.map((g) => g.toNonIndexed()), mCopper, 'copper_lines').userData.noShadow = true;
   }
 
-  // hidden / interior parts never write into a shadow map, even if a host forces castShadow
-  const noDepth = new THREE.MeshDepthMaterial({ colorWrite: false, depthWrite: false });
-  const noDist = new THREE.MeshDistanceMaterial({ colorWrite: false, depthWrite: false });
-  group.traverse((o) => {
-    if (o.isMesh && o.userData.noShadow) { o.castShadow = false; o.customDepthMaterial = noDepth; o.customDistanceMaterial = noDist; }
-  });
+  group.traverse((o) => { if (o.isMesh && o.userData.noShadow) o.castShadow = false; });
+  // draw the thin rear parts first so the big shells always win the depth test in front of them
+  for (const n of ['condenser', 'back_frame', 'compressor', 'copper_lines', 'drip_tray', 'gaskets', 'mullion', 'grip_pockets']) {
+    const o = group.getObjectByName(n); if (o) o.renderOrder = -1;
+  }
   return group;
 }

@@ -291,7 +291,7 @@ export function build(THREE) {
   // ------------------------------------------------------------------ front base / footrest face (continuous fabric, soft seams)
   {
     const prof = roundPoly([[0.30, 0.03, 0], [0.452, 0.03, 0.016, 0.02], [0.458, 0.31, 0.012], [0.30, 0.31, 0]], 0.06);
-    add(loft({ prof, map: mapX, t0: -IN - 0.01, t1: IN + 0.01, ts: xSamples(-IN - 0.01, IN + 0.01, 0.06), noCap0: false,
+    add(loft({ prof, map: mapX, t0: -IN - 0.01, t1: IN + 0.01, ts: xSamples(-IN - 0.01, IN + 0.01, 0.06), noCap0: true, noCap1: true,
       deform: (P, N) => {
         const f = Math.max(0, N.z), si = seatOf(P.x), u = (P.x - seatX[si]) / (SW / 2);
         const vy = clamp((P.y - 0.03) / 0.28, 0, 1);
@@ -308,7 +308,7 @@ export function build(THREE) {
   // ------------------------------------------------------------------ seat: one long cushion top with rolled nose, faint seat divisions
   {
     const prof = roundPoly([[-0.34, 0.30, 0, 0.1], [0.452, 0.29, 0.03], [0.493, 0.365, 0.05], [0.485, 0.452, 0.065], [0.10, 0.463, 0.35], [-0.34, 0.43, 0.04, 0.08]], 0.03, 0.22);
-    add(loft({ prof, map: mapX, t0: -IN - 0.02, t1: IN + 0.02, r0: 0.03, r1: 0.03, ne: 3, ts: xSamples(-IN + 0.01, IN - 0.01, 0.042),
+    add(loft({ prof, map: mapX, t0: -IN - 0.02, t1: IN + 0.02, r0: 0.03, r1: 0.03, ne: 3, noCap0: true, noCap1: true, ts: xSamples(-IN + 0.01, IN - 0.01, 0.042),
       deform: (P, N) => {
         const up = Math.max(0, N.y), fz = Math.max(0, N.z), si = seatOf(P.x), xc = seatX[si], u = (P.x - xc) / (SW / 2);
         const ff = sstep(-0.32, 0.0, P.z);
@@ -339,7 +339,7 @@ export function build(THREE) {
   }
 
   // ------------------------------------------------------------------ continuous rear panel
-  add(softBox({ lo: [-IN - 0.01, 0.03, ZB], hi: [IN + 0.01, 0.92, -0.425], r: { x: 0.01, y: 0.03, z: 0.025 }, step: [0.3, 0.2, 0.1], ne: 3,
+  add(softBox({ lo: [-IN - 0.01, 0.03, ZB], hi: [IN + 0.01, 0.94, -0.425], r: { x: 0.01, y: 0.04, z: 0.03 }, step: [0.3, 0.2, 0.1], ne: 3,
     deform: (P, N, U) => { if (N.z < -0.5) P.z -= 0.006 * (1 - U[0] ** 2) * (1 - U[1] ** 4); } }),
   'fabric', (x, y, z) => mottle(x, y, z) * 0.98);
 
@@ -351,7 +351,7 @@ export function build(THREE) {
   ], 0.03, 0.17);
   seatX.forEach((xc, si) => {
     const pl = pile(), lean = (rnd() - 0.5) * 0.008;
-    add(loft({ prof: backProf, map: mapX, t0: xc - SW / 2 - 0.007, t1: xc + SW / 2 + 0.007, r0: 0.075, r1: 0.075, ne: 5, stepT: 0.05,
+    add(loft({ prof: backProf, map: mapX, t0: xc - SW / 2 - 0.007, t1: xc + SW / 2 + 0.007, r0: 0.075, r1: 0.075, ne: 5, stepT: 0.05, capRings: 1,
       deform: (P, N) => {
         const w = sstep(-0.36, -0.22, P.z), u = (P.x - xc) / (SW / 2), dome = Math.max(0, 1 - u * u);
         P.z += w * dome * (0.024 * gauss(P.y, 0.89, 0.09) + 0.02 * gauss(P.y, 0.575, 0.1));
@@ -406,7 +406,7 @@ export function build(THREE) {
       const d = 0.0025 * (fbm(P.x * 9, P.y * 9 + 4, P.z * 9) - 0.5); P.x += N.x * d; P.y += N.y * d; P.z += N.z * d;
     };
     const rF = 0.05;
-    add(loft({ prof, map: mapA, t0: ZB, t1: ARMZ1, r0: 0.03, r1: rF, ne: 5, stepT: 0.085, deform }), 'fabric', (x, y, z, nx, ny, nz) => {
+    add(loft({ prof, map: mapA, t0: ZB, t1: ARMZ1, r0: 0.03, r1: rF, ne: 5, stepT: 0.085, capRings: 2, deform }), 'fabric', (x, y, z, nx, ny, nz) => {
       const ax = Math.abs(x);
       let m = pl * mottle(x, y, z);
       if (ny > 0.3 && z > 0.2) m *= 1 + 0.05 * sstep(0.2, 0.44, z) * ny; // burnished arm-front tops
@@ -430,7 +430,7 @@ export function build(THREE) {
     // order the path from the floor on one side, over the roll, to the floor on the other
     let cut = 0; for (let i = 1; i < pts.length; i++) if (pts[i].distanceTo(pts[i - 1]) > 0.08) cut = i;
     const path = pts.slice(cut).concat(pts.slice(0, cut));
-    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 120, 0.0042, 6, false), 'fabric', (x, y, z) => pl * 1.08 * mottle(x, y, z));
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 120, 0.0042, 6, false), 'fabric', (x, y, z) => pl * 0.97 * mottle(x, y, z));
   });
 
   // power-button plate on the inner face of the right arm, near the front
@@ -516,7 +516,7 @@ export function build(THREE) {
     for (let i = 0; i < cnt; i++) {
       const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], nx = n[i * 3], ny = n[i * 3 + 1], nz = n[i * 3 + 2];
       let m = part.col ? part.col(x, y, z, nx, ny, nz) : 1;
-      if (part.mat === 'fabric' && nz < -0.3 && z < -0.4) m *= 1 + 0.75 * sstep(0.3, 0.9, -nz); // rear: compensate for the wall-side shadow
+      if (part.mat === 'fabric' && nz < -0.3 && z < -0.4) m *= 1 + 1.9 * sstep(0.3, 0.9, -nz); // rear: compensate for the wall-side shadow
       let sum = 0, wsum = 0;
       const sx = x + nx * 0.018, sy = y + ny * 0.018, sz = z + nz * 0.018;
       for (const d of dirs) {
@@ -533,7 +533,6 @@ export function build(THREE) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   }
 
-  console.error('TRIS', parts.map((p, i) => i + ':' + p.mat + ':' + (p.geo.index.count / 3)).join(' '));
   // ------------------------------------------------------------------ merge per material
   const byMat = {};
   for (const { geo, mat } of parts) {

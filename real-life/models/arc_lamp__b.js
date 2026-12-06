@@ -56,44 +56,34 @@ export function build(THREE) {
   // ------------------------------------------------------------ dimensions
   const R = 0.200, FELT = 0.005, H = 0.080, RISE = 0.006;   // base radius, felt height, marble side top, top dome rise
   const R1 = 0.0125, R2 = 0.0110, R3 = 0.0095;              // tube radii (25 / 22 / 19 mm)
-  const J1 = 0.30, J2 = 0.615;                              // telescoping joints (fraction of stem length)
+  const J1 = 0.21, J2 = 0.535;                              // telescoping joints (fraction of stem length)
 
   // ------------------------------------------------------------ stem spine
-  // Tangent angle from vertical: short lean, curvature ramps in smoothly, constant-
-  // curvature arc over the top, then a tight hook bend to vertical so the shade hangs
-  // plumb from the tube end. The arc radius is solved so the hook lands at REACH.
+  // One continuous bow, the way a long tube comes off a bending former: the tube
+  // leaves the socket almost plumb, and its curvature rises and falls as one smooth
+  // bell over the whole length (no constant-radius section, no separate hook). The
+  // tube ends pointing about 45 degrees below horizontal, into a hinge from which the
+  // shade hangs. Total turn, bell centre and width set the character; length and the
+  // short plumb lower part are solved to hit the peak height and tip height.
   const domeY = (r) => H + RISE * (1 - Math.pow(Math.min(1, r / (R - 0.010)), 2));
   const SOCK_Y = domeY(0.045) - 0.002;
   const STEM_Y0 = SOCK_Y + 0.100;
-  const PEAK = 2.095, REACH = 1.56;
-  function arcPart(k) {
-    const ds = 0.002, t0 = 0.022, Lr = 0.55, thB = 2.02, kH = 1 / 0.11, LrH = 0.12;
-    const pts = [V(0, 0, 0)]; let x = 0, y = 0, th = t0, s = 0, kc = 0, phase = 0, sB = 0, extra = 0;
-    while (true) {
-      if (phase === 0) { kc = k * Math.min(1, s / Lr); if (th >= thB) { phase = 1; sB = s; } }
-      if (phase === 1) { kc = k + (kH - k) * Math.min(1, (s - sB) / LrH); if (th >= Math.PI) { phase = 2; th = Math.PI; } }
-      if (phase === 2) { kc = 0; extra += ds; if (extra > 0.026) break; }
-      th = Math.min(Math.PI, th + kc * ds); x += Math.sin(th) * ds; y += Math.cos(th) * ds; s += ds; pts.push(V(x, y, 0));
-    }
-    return { pts, peak: Math.max(...pts.map((p) => p.y)), tip: pts[pts.length - 1] };
-  }
+  const PEAK = 2.075, TIPY = 1.83, LEAN = 0.010, TURN = 2.36, MU = 0.70, SIG = 0.55;
   let spinePts;
   {
-    const solve = (k) => { const a = arcPart(k); const sA = Math.max(0.05, PEAK - STEM_Y0 - a.peak); return { a, sA, tipX: a.tip.x + sA * Math.sin(0.022) }; };
-    let lo = 0.5, hi = 3.0;
-    for (let it = 0; it < 30; it++) { const m = (lo + hi) / 2; if (solve(m).tipX > REACH) lo = m; else hi = m; }
-    const { a, sA } = solve((lo + hi) / 2);
-    const lean = 0.022, raw = [];
-    const nS = Math.ceil(sA / 0.01);
-    for (let i = 0; i <= nS; i++) { const s = sA * i / nS; raw.push(V(Math.sin(lean) * s, s * Math.cos(lean), 0)); }
-    const o = raw[raw.length - 1];
-    for (let i = 1; i < a.pts.length; i++) if (i % 5 === 0 || i === a.pts.length - 1) raw.push(V(o.x + a.pts[i].x, o.y + a.pts[i].y, 0));
-    // slight sag of the overhang under its own weight and a little sideways drift
-    const L = raw.length;
-    spinePts = raw.map((p, i) => {
-      const f = i / (L - 1); const sag = Math.pow(Math.max(0, p.x / REACH), 2) * 0.010;
-      return V(p.x, STEM_Y0 + p.y - sag, Math.pow(f, 2) * 0.006);
-    });
+    const N = 900, g = []; let S = 0;
+    for (let i = 0; i < N; i++) { const u = (i + 0.5) / N; const v = Math.exp(-(((u - MU) / SIG) ** 2)) * smooth(0, 0.2, u); g.push(v); S += v / N; }
+    const unit = [V(0, 0, 0)]; let x = 0, y = 0, th = LEAN, pk = 0;
+    for (let i = 0; i < N; i++) { th += (TURN - LEAN) * g[i] / S / N; x += Math.sin(th) / N; y += Math.cos(th) / N; unit.push(V(x, y, 0)); pk = Math.max(pk, y); }
+    const L = (PEAK - TIPY) / (pk - y), sV = PEAK - STEM_Y0 - L * pk;
+    const raw = [];
+    const nS = Math.max(2, Math.ceil(sV / 0.04));
+    for (let i = 0; i < nS; i++) { const s = sV * i / nS; raw.push(V(Math.sin(LEAN) * s, Math.cos(LEAN) * s, 0)); }
+    const o = V(Math.sin(LEAN) * sV, Math.cos(LEAN) * sV, 0);
+    for (let i = 0; i <= N; i += 6) raw.push(V(o.x + unit[i].x * L, o.y + unit[i].y * L, 0));
+    // a little sag of the overhang under its own weight, a hair of sideways drift
+    const XM = raw[raw.length - 1].x;
+    spinePts = raw.map((p, i) => { const f = p.x / XM; return V(p.x, STEM_Y0 + p.y - Math.pow(Math.max(0, f), 2.2) * 0.012, Math.pow(Math.max(0, f), 2) * 0.007); });
   }
   const spine = new THREE.CatmullRomCurve3(spinePts, false, 'centripetal');
   class Arc extends THREE.Curve {
@@ -124,67 +114,93 @@ export function build(THREE) {
   }
   const pcN = normalFromHeight(pcH, PW, PW, 1.2);
 
-  // Stem powder coat: one map spanning the whole stem (x = along, y = around).
-  // Large-scale sheen variation, glossier streaks running along the tube, hand-polished
-  // wear and scuffs just below each joint and at the bottom, a few fingerprints at hand
-  // height, faint dust on the upper face of the arc, and orange peel in the normal map.
+  // Stem powder coat: one map spanning the whole stem (x = along, y = around), holding
+  // the real colour (material colour is white). Each telescoping section was coated in
+  // its own batch, so tone and sheen differ slightly between them. Glossier streaks run
+  // lengthwise, the coat is hand-polished just below each joint, there are greasy
+  // fingerprints at hand height, a grey-brown grime band over the lowest 12 cm, and a
+  // faint film of dust on the upper face of the arc. Orange peel lives in the normal map.
   const SW = 2048, SHh = 64;
   const stC = canvas(SW, SHh), stR = canvas(SW, SHh), stH = new Float32Array(SW * SHh);
   {
-    const nL = makeNoise(32, 11), nA = makeNoise(16, 29), nP = makeNoise(128, 37), nW = makeNoise(64, 53);
+    const nL = makeNoise(32, 11), nA = makeNoise(16, 29), nP = makeNoise(128, 37), nW = makeNoise(64, 53), nD = makeNoise(128, 61);
     const cctx = stC.getContext('2d'), cimg = cctx.createImageData(SW, SHh);
     const rctx = stR.getContext('2d'), rimg = rctx.createImageData(SW, SHh);
     const mPerPx = LEN / SW;
-    const joints = [J1, J2, 0.004];
+    const joints = [J1, J2];
+    const secTone = [[31, 31, 32], [27, 27, 28.5], [33, 32, 31]], secRough = [0.33, 0.27, 0.36];
     for (let y = 0; y < SHh; y++) for (let x = 0; x < SW; x++) {
-      const s = x / SW, a = y / SHh;
-      const large = fbm(nL, s * 14, a * 2, 3);                      // slow sheen variation along the tube
-      const streak = fbm(nA, s * 3, a * 16, 3);                     // glossy streaks running lengthwise
+      const s = x / SW, a = y / SHh, sm = s * LEN;
+      const sec = s < J1 ? 0 : s < J2 ? 1 : 2;
+      const large = fbm(nL, s * 14, a * 2, 3);
+      const streak = fbm(nA, s * 3, a * 16, 3);
       const peel = nP(x * mPerPx / 0.0018, a * 40) * 0.6 + nP(x * mPerPx / 0.0011 + 9, a * 70 + 5) * 0.4;
       let wear = 0;
-      for (const j of joints) { const d = (j - s) * LEN; if (d > -0.004 && d < 0.09) wear = Math.max(wear, Math.exp(-Math.pow((d - 0.025) / 0.03, 2)) * smooth(0.35, 0.75, fbm(nW, x * 0.08, a * 8, 3))); }
-      const finger = Math.max(0, fbm(nW, x * mPerPx * 60, a * 6 + 3, 3) - 0.62) * 4 * Math.exp(-Math.pow((s - (J1 + 0.05)) / 0.05, 2));
-      const up = Math.max(0, Math.cos((a - 0.25) * Math.PI * 2)) * smooth(0.45, 0.6, s) * (1 - smooth(0.9, 0.97, s));
+      for (const j of joints) { const d = (j - s) * LEN; if (d > -0.004 && d < 0.10) wear = Math.max(wear, Math.exp(-Math.pow((d - 0.03) / 0.03, 2)) * smooth(0.35, 0.75, fbm(nW, x * 0.08, a * 8, 3))); }
+      const finger = Math.max(0, fbm(nW, x * mPerPx * 60, a * 6 + 3, 3) - 0.6) * 4 * (Math.exp(-Math.pow((sm - 0.95) / 0.12, 2)) + Math.exp(-Math.pow((sm - 0.2) / 0.06, 2)));
+      const grime = (1 - smooth(0.02, 0.14, sm)) * smooth(0.3, 0.7, fbm(nW, x * 0.3, a * 5 + 11, 4));
+      const up = Math.max(0, Math.cos((a - 0.25) * Math.PI * 2)) * smooth(0.45, 0.6, s) * (1 - smooth(0.93, 0.99, s));
+      const dust = up * smooth(0.35, 0.75, fbm(nD, x * mPerPx * 120, a * 30, 3));
       stH[y * SW + x] = peel;
-      const i = (y * SW + x) * 4;
-      const k = 0.90 + (large - 0.5) * 0.08 + wear * 0.16 + up * 0.10 * smooth(0.4, 0.7, fbm(nW, x * 0.05, a * 4, 2));
-      cimg.data[i] = 255 * Math.min(1, k * 1.0); cimg.data[i + 1] = 255 * Math.min(1, k * 0.995); cimg.data[i + 2] = 255 * Math.min(1, k * 0.985); cimg.data[i + 3] = 255;
-      const r = 0.40 + (large - 0.5) * 0.18 - Math.max(0, streak - 0.5) * 0.22 + (peel - 0.5) * 0.05 - wear * 0.14 - finger * 0.12 + up * 0.15;
+      const i = (y * SW + x) * 4, t = secTone[sec], v = 1 + (large - 0.5) * 0.10 + wear * 0.10;
+      const mix = (c, g, d) => c * v * (1 - grime * 0.55 - dust * 0.5) + g * grime * 0.55 + d * dust * 0.5;
+      cimg.data[i] = mix(t[0], 58, 92); cimg.data[i + 1] = mix(t[1], 52, 90); cimg.data[i + 2] = mix(t[2], 46, 86); cimg.data[i + 3] = 255;
+      const r = secRough[sec] + (large - 0.5) * 0.14 - Math.max(0, streak - 0.5) * 0.18 + (peel - 0.5) * 0.06 - wear * 0.12 - finger * 0.10 + grime * 0.30 + dust * 0.35;
       rimg.data[i] = rimg.data[i + 1] = rimg.data[i + 2] = clamp01(r) * 255; rimg.data[i + 3] = 255;
     }
     cctx.putImageData(cimg, 0, 0); rctx.putImageData(rimg, 0, 0);
   }
   const stN = normalFromHeight(stH, SW, SHh, 1.0);
 
-  // Spun-steel shade: concentric lathe rings (canvas y = along the profile), slight
-  // dust on the crown, satin powder coat.
-  const RW = 256, RH = 1024;
+  // Spun-steel shade (canvas y = along the profile, canvas top = crown). The spinning
+  // tool leaves fine concentric ridges that telegraph through the black paint; the
+  // paint has orange peel, fingerprints low on the skirt where it gets aimed, and
+  // dust settled on the crown and shoulder. The map holds the real colour.
+  const RW = 512, RH = 1024;
   const shC = canvas(RW, RH), shR = canvas(RW, RH), shH = new Float32Array(RW * RH);
   {
-    const ring = new Float32Array(RH); let acc = 0.5;
-    for (let y = 0; y < RH; y++) { acc = acc * 0.6 + rnd() * 0.4; ring[y] = acc; }
-    const nP = makeNoise(128, 77), nS = makeNoise(16, 83), nF = makeNoise(32, 97);
+    const ring = new Float32Array(RH), ring2 = new Float32Array(RH); let acc = 0.5, acc2 = 0.5;
+    for (let y = 0; y < RH; y++) { acc = acc * 0.5 + rnd() * 0.5; ring[y] = acc; acc2 = acc2 * 0.92 + rnd() * 0.08; ring2[y] = acc2; }
+    const nP = makeNoise(128, 77), nS = makeNoise(16, 83), nF = makeNoise(32, 97), nD = makeNoise(128, 101), nT = makeNoise(64, 107);
     const cctx = shC.getContext('2d'), cimg = cctx.createImageData(RW, RH);
     const rctx = shR.getContext('2d'), rimg = rctx.createImageData(RW, RH);
     for (let y = 0; y < RH; y++) {
-      const v = 1 - y / RH;   // CanvasTexture flips Y: canvas top = v 1 (crown)
-      const band = 0.5 + 0.5 * Math.sin(v * 140 + Math.sin(v * 23) * 2);
-      const dust = smooth(0.62, 0.98, v);
+      const v = 1 - y / RH;
+      const band = 0.5 + 0.5 * Math.sin(v * 420 + Math.sin(v * 23) * 3);
       for (let x = 0; x < RW; x++) {
         const u = x / RW;
-        const peel = nP(u * 128, v * 512) * 0.55 + nP(u * 64 + 31, v * 256 + 7) * 0.45;   // orange peel
-        const sheen = fbm(nS, u * 16, v * 6, 3);                                          // broad sheen variation
-        // handling smudges low on the skirt where the shade gets adjusted
-        const smudge = Math.max(0, fbm(nF, u * 32, v * 20, 3) - 0.6) * 3.5 * Math.exp(-Math.pow((v - 0.12) / 0.09, 2));
-        const h = ring[y] * 0.45 + band * 0.1 + peel * 0.45; shH[y * RW + x] = h;
-        const i = (y * RW + x) * 4, k = 0.92 + (ring[y] - 0.5) * 0.015 + (sheen - 0.5) * 0.05 + dust * 0.10;
-        cimg.data[i] = 255 * k; cimg.data[i + 1] = 255 * k * 0.995; cimg.data[i + 2] = 255 * k * 0.98; cimg.data[i + 3] = 255;
-        rimg.data[i] = rimg.data[i + 1] = rimg.data[i + 2] = clamp01(0.47 + (sheen - 0.5) * 0.10 + (peel - 0.5) * 0.06 + dust * 0.16 - smudge * 0.12) * 255; rimg.data[i + 3] = 255;
+        const peel = nP(u * 256, v * 512) * 0.55 + nP(u * 128 + 31, v * 256 + 7) * 0.45;
+        const sheen = fbm(nS, u * 16, v * 6, 3);
+        const smudge = Math.max(0, fbm(nF, u * 48, v * 30, 3) - 0.58) * 3.5 * (Math.exp(-Math.pow((v - 0.10) / 0.07, 2)) * smooth(0.3, 0.6, fbm(nS, u * 4 + 5, 2, 2)));
+        const dust = smooth(0.55, 0.98, v) * smooth(0.3, 0.8, fbm(nD, u * 200, v * 120, 3)) * (0.6 + 0.4 * fbm(nT, u * 8, v * 4, 2));
+        const h = ring[y] * 0.35 + band * 0.25 + ring2[y] * 0.3 + peel * 0.35; shH[y * RW + x] = h;
+        const i = (y * RW + x) * 4, k = 1 + (ring2[y] - 0.5) * 0.12 + (sheen - 0.5) * 0.08;
+        const d = dust * 0.45;
+        cimg.data[i] = 27 * k * (1 - d) + 96 * d; cimg.data[i + 1] = 27 * k * (1 - d) + 93 * d; cimg.data[i + 2] = 28 * k * (1 - d) + 88 * d; cimg.data[i + 3] = 255;
+        rimg.data[i] = rimg.data[i + 1] = rimg.data[i + 2] = clamp01(0.40 + (sheen - 0.5) * 0.12 + (ring[y] - 0.5) * 0.10 + (band - 0.5) * 0.05 + (peel - 0.5) * 0.06 + dust * 0.4 - smudge * 0.16) * 255; rimg.data[i + 3] = 255;
       }
     }
     cctx.putImageData(cimg, 0, 0); rctx.putImageData(rimg, 0, 0);
   }
-  const shN = normalFromHeight(shH, RW, RH, 1.6);
+  const shN = normalFromHeight(shH, RW, RH, 2.2);
+
+  // Rolled bead (torus: u around the rim, v around the curl). Paint worn off in broken
+  // patches along the outer crest, where it gets knocked: there the steel shows.
+  const BDW = 1024, BDH = 32, bdC = canvas(BDW, BDH), bdM = canvas(BDW, BDH), bdR = canvas(BDW, BDH);
+  {
+    const nB = makeNoise(256, 131);
+    const c1 = bdC.getContext('2d'), i1 = c1.createImageData(BDW, BDH), c2 = bdM.getContext('2d'), i2 = c2.createImageData(BDW, BDH), c3 = bdR.getContext('2d'), i3 = c3.createImageData(BDW, BDH);
+    for (let y = 0; y < BDH; y++) for (let x = 0; x < BDW; x++) {
+      const u = x / BDW, v = y / BDH;
+      const crest = Math.exp(-Math.pow(Math.min(Math.abs(v - 0.0), Math.abs(v - 1)) / 0.09, 2)) + 0.6 * Math.exp(-Math.pow((v - 0.75) / 0.08, 2));
+      const w = clamp01(crest * smooth(0.48, 0.66, fbm(nB, u * 260, v * 4, 4)));
+      const i = (y * BDW + x) * 4;
+      i1.data[i] = 26 + (150 - 26) * w; i1.data[i + 1] = 26 + (148 - 26) * w; i1.data[i + 2] = 27 + (144 - 27) * w; i1.data[i + 3] = 255;
+      i2.data[i] = i2.data[i + 1] = i2.data[i + 2] = w * 255; i2.data[i + 3] = 255;
+      i3.data[i] = i3.data[i + 1] = i3.data[i + 2] = (0.30 - w * 0.08) * 255; i3.data[i + 3] = 255;
+    }
+    c1.putImageData(i1, 0, 0); c2.putImageData(i2, 0, 0); c3.putImageData(i3, 0, 0);
+  }
 
   // Brushed nickel for collars, ferrule, screws (streaks along canvas x)
   const BW = 32, BH = 256, brR = canvas(BW, BH), brH = new Float32Array(BW * BH);
@@ -284,6 +300,9 @@ export function build(THREE) {
   const nickel = new THREE.MeshStandardMaterial({ color: 0xd2cfc8, metalness: 1, roughness: 0.75, roughnessMap: tex(brR, false, 1, 1), normalMap: tex(brN, false, 1, 1), normalScale: V2(0.2, 0.2), envMapIntensity: 1.8 });
   const enamel = new THREE.MeshPhysicalMaterial({ color: 0xefe9dd, roughness: 0.28, clearcoat: 0.6, clearcoatRoughness: 0.15, emissive: 0xffe0b8, emissiveIntensity: 0.55, emissiveMap: tex(glowC, true) });
   const marble = new THREE.MeshPhysicalMaterial({ color: 0xdedede, map: tex(mC, true), roughnessMap: tex(mR, false), roughness: 1, normalMap: tex(mN, false), normalScale: V2(0.25, 0.25), clearcoat: 0.1, clearcoatRoughness: 0.45 });
+  // darker, worn satin nickel for the small hanging hardware (ferrule, crown trim)
+  const hw = new THREE.MeshStandardMaterial({ color: 0x9c9890, metalness: 1, roughness: 0.85, roughnessMap: tex(brR, false, 1, 1), normalMap: tex(brN, false, 1, 1), normalScale: V2(0.2, 0.2) });
+  const beadMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: tex(bdC, true), metalness: 1, metalnessMap: tex(bdM, false), roughness: 1, roughnessMap: tex(bdR, false), clearcoat: 0.2, clearcoatRoughness: 0.3 });
   const felt = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 1 });
   const fabric = new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex(fabC, true, 120, 2), roughness: 0.85 });
   const blackPlastic = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.4 });
@@ -359,66 +378,84 @@ export function build(THREE) {
   }
 
   // ------------------------------------------------------------ hanging assembly + shade
-  // The tube ends pointing straight down. Stack downwards from the tip: nickel
-  // ferrule, swivel knuckle with tension screw, threaded nipple, crown cap, shade.
-  const tip = full.getPoint(1);
-  const TX = tip.x, TZ = tip.z, TY = tip.y;
+  // The tube ends 45 degrees below horizontal. A ferrule on the tube end carries a
+  // flat black tongue; a forked yoke pivots on it (bolt + knurled tension knob, axis
+  // across the arc) so the shade hangs plumb from a 9 cm drop rod and can be aimed.
+  const T1 = full.getTangent(1).normalize();
   {
-    add(nickel, lathe([[R3 + 0.0002, TY + 0.022], [R3 + 0.0016, TY + 0.021], [R3 + 0.0018, TY + 0.019], [R3 + 0.0018, TY - 0.004], [R3 + 0.0010, TY - 0.0055], [0.0001, TY - 0.0055]], 28).translate(TX, 0, TZ));
-    // knuckle: rounded black drum
-    add(coat, lathe([[0.0001, TY - 0.005], [0.0115, TY - 0.0055], [0.0138, TY - 0.008], [0.0142, TY - 0.012], [0.0142, TY - 0.022], [0.0136, TY - 0.0255], [0.0110, TY - 0.028], [0.0001, TY - 0.028]], 32).translate(TX, 0, TZ));
-    add(nickel, lathe([[0.0143, TY - 0.0155], [0.0150, TY - 0.0158], [0.0150, TY - 0.0182], [0.0143, TY - 0.0185]], 32).translate(TX, 0, TZ));
-    const sc = new THREE.CylinderGeometry(0.0055, 0.0055, 0.006, 18); sc.rotateX(Math.PI / 2); sc.translate(TX, TY - 0.017, TZ + 0.0165); add(blackPlastic, sc);
-    const scs = new THREE.CylinderGeometry(0.0022, 0.0022, 0.004, 10); scs.rotateX(Math.PI / 2); scs.translate(TX, TY - 0.017, TZ + 0.0138); add(nickel, scs);
+    add(hw, placeAlong(lathe([[R3 - 0.0004, -0.024], [R3 + 0.0010, -0.0236], [R3 + 0.0017, -0.0225], [R3 + 0.0017, 0.002], [R3 + 0.0008, 0.0042], [0.0060, 0.0050], [0.0001, 0.0050]], 28), 1));
+    const tg = new RoundedBoxGeometry(0.015, 0.028, 0.0076, 2, 0.0025); tg.translate(0, 0.017, 0); add(coat, placeAlong(tg, 1));
+    const te = new THREE.CylinderGeometry(0.0078, 0.0078, 0.0076, 24); te.rotateX(Math.PI / 2); te.translate(0, 0.031, 0); add(coat, placeAlong(te, 1));
   }
-  const PIV = V(TX, TY - 0.028, TZ);
-  const TILT = 0.05;   // tipped slightly toward the front / seat
-  const shadeM = new THREE.Matrix4().makeRotationX(-TILT).setPosition(PIV.x, PIV.y, PIV.z);
+  const PIV = full.getPoint(1).add(T1.clone().multiplyScalar(0.031));
+  const TILT = -0.045;   // opening turned a touch back toward the seat / base side
+  const shadeM = new THREE.Matrix4().makeRotationZ(TILT).setPosition(PIV.x, PIV.y, PIV.z);
   const sAdd = (mat, geo) => add(mat, geo.applyMatrix4(shadeM));
-  const CAP_H = 0.040, CROWN = -0.012 - CAP_H, SH_R = 0.200, SH_D = 0.200;
+  const ROD_B = -0.104, CAP_H = 0.040, CROWN = ROD_B - 0.003 - CAP_H, SH_R = 0.195, SH_D = 0.205;
   {
-    // threaded nipple + nut
-    sAdd(nickel, lathe([[0.0001, 0.001], [0.0048, 0.001], [0.0048, -0.012], [0.0001, -0.012]], 14));
-    sAdd(nickel, lathe([[0.0001, -0.004], [0.0085, -0.004], [0.0085, -0.009], [0.0001, -0.009]], 6));
-    // crown cap: spun cup with a rounded shoulder, nickel trim ring where it meets the shade
-    sAdd(coat, lathe([[0.0001, -0.009], [0.0150, -0.009], [0.0185, -0.0105], [0.0205, -0.014], [0.0215, -0.019], [0.0255, -0.034], [0.034, CROWN + 0.007], [0.040, CROWN + 0.002], [0.042, CROWN], [0.0001, CROWN]], 48));
-    sAdd(nickel, lathe([[0.0400, CROWN + 0.0035], [0.0436, CROWN + 0.0012], [0.0440, CROWN - 0.0006], [0.0426, CROWN - 0.0016]], 48));
+    // yoke: two cheeks on the pivot, a block below them, then the drop rod
+    for (const sz of [-1, 1]) { const ch = new THREE.CylinderGeometry(0.0105, 0.0105, 0.0034, 28); ch.rotateX(Math.PI / 2); ch.translate(0, 0, sz * 0.0057); sAdd(coat, ch); }
+    const blk = new RoundedBoxGeometry(0.019, 0.020, 0.0148, 2, 0.003); blk.translate(0, -0.0145, 0); sAdd(coat, blk);
+    const bolt = new THREE.CylinderGeometry(0.0030, 0.0030, 0.0185, 12); bolt.rotateX(Math.PI / 2); sAdd(nickel, bolt);
+    const bh = lathe([[0.0001, 0.0012], [0.0046, 0.0010], [0.0052, 0.0003], [0.0052, 0]], 16); bh.rotateX(-Math.PI / 2); bh.translate(0, 0, -0.0074); sAdd(nickel, bh);
+    const kn = new THREE.CylinderGeometry(0.0085, 0.0085, 0.0075, 24); kn.rotateX(Math.PI / 2);
+    { const kp = kn.attributes.position; for (let i = 0; i < kp.count; i++) { const x = kp.getX(i), y = kp.getY(i); const r = Math.hypot(x, y); if (r > 0.007) { const k = 1 + 0.05 * Math.cos(Math.atan2(y, x) * 18); kp.setXY(i, x * k, y * k); } } }
+    kn.translate(0, 0, 0.0112); sAdd(blackPlastic, kn);
+    sAdd(coat, lathe([[0.0001, -0.0225], [0.0062, -0.0225], [0.0054, -0.0245], [0.0052, ROD_B + 0.004], [0.0058, ROD_B + 0.002], [0.0058, ROD_B], [0.0001, ROD_B]], 20));
+    sAdd(hw, lathe([[0.0001, ROD_B + 0.001], [0.0088, ROD_B + 0.001], [0.0088, ROD_B - 0.004], [0.0001, ROD_B - 0.004]], 6));
+    // crown cap: spun cup with a rounded shoulder, dark trim ring where it meets the shade
+    const c0 = ROD_B - 0.003;
+    sAdd(coat, lathe([[0.0001, c0], [0.0150, c0], [0.0185, c0 - 0.0015], [0.0205, c0 - 0.005], [0.0215, c0 - 0.010], [0.0255, c0 - 0.025], [0.034, CROWN + 0.007], [0.040, CROWN + 0.002], [0.042, CROWN], [0.0001, CROWN]], 48));
+    sAdd(hw, lathe([[0.0400, CROWN + 0.0035], [0.0436, CROWN + 0.0012], [0.0440, CROWN - 0.0006], [0.0426, CROWN - 0.0016]], 48));
   }
   {
-    // spun dome: rounded crown shoulder, gently flaring skirt, outward rolled bead rim
-    const N = 44, outer = [], inner = [];
+    // spun dome: superellipse profile (flatter crown, fuller shoulder than a
+    // hemisphere), a slight flare in the last few cm and a rolled bead rim
+    const N = 48, n = 2.35, outer = [], inner = [];
+    const ph0 = Math.asin(Math.pow(0.042 / SH_R, n / 2));
     for (let i = 0; i <= N; i++) {
-      const t = i / N;
-      const r = 0.042 + (SH_R - 0.042) * Math.sin(t * Math.PI / 2) * (0.95 + 0.05 * t);
-      const y = CROWN - 0.001 - SH_D * (1 - Math.cos(t * Math.PI / 2)) * (0.84 + 0.16 * t);
-      outer.push([r, y]);
+      const t = i / N, ph = ph0 + (Math.PI / 2 - ph0) * Math.pow(t, 0.9);
+      let r = SH_R * Math.pow(Math.sin(ph), 2 / n), y = -SH_D * (1 - Math.pow(Math.cos(ph), 2 / n));
+      r += 0.006 * Math.pow(smooth(0.72, 1, t), 2);
+      outer.push([r, CROWN - 0.001 + y + SH_D * 0.0]);
     }
-    // inner surface offset by the 1.2 mm wall along the profile normal
     for (let i = 0; i <= N; i++) {
       const a = outer[Math.max(0, i - 1)], b = outer[Math.min(N, i + 1)];
       const tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty);
       inner.push([Math.max(0.028, outer[i][0] + (ty / l) * 0.0012), outer[i][1] - (tx / l) * 0.0012]);
     }
-    const go = lathe(outer.slice().reverse(), 64); sAdd(shadeCoat, go);
-    const gi = lathe(inner, 64, true);
+    // two shallow dents and a faint out-of-round, applied to both skins
+    const dents = [[2.1, 0.55, 0.0011, 0.30, 0.10], [4.6, 0.82, 0.0008, 0.22, 0.07]];
+    const dentify = (geo) => {
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), z = p.getZ(i), y = p.getY(i), r = Math.hypot(x, z); if (r < 0.05) continue;
+        const a = Math.atan2(z, x), v = clamp01((CROWN - y) / SH_D);
+        let d = 0.0006 * Math.cos(2 * a + 0.7) * v;
+        for (const [da, dv, dd, wa, wv] of dents) { let aa = Math.abs(a - da); aa = Math.min(aa, Math.PI * 2 - aa); d -= dd * Math.exp(-((aa / wa) ** 2) - (((v - dv) / wv) ** 2)); }
+        const k = (r + d) / r; p.setX(i, x * k); p.setZ(i, z * k);
+      }
+      geo.computeVertexNormals(); return geo;
+    };
+    const go = dentify(lathe(outer.slice().reverse(), 72)); sAdd(shadeCoat, go);
+    const gi = lathe(inner, 72, true);
     { const uv = gi.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); }
-    sAdd(enamel, gi);
+    sAdd(enamel, dentify(gi));
     const crownDisk = new THREE.CircleGeometry(inner[0][0] + 0.001, 36); crownDisk.rotateX(Math.PI / 2); crownDisk.translate(0, inner[0][1] - 0.0005, 0); sAdd(enamel, crownDisk);
-    // rolled bead: the sheet edge curled outward into a 5 mm round lip
+    // rolled bead: the sheet edge curled outward into a 5.5 mm lip, paint worn thin on its crest
     const rimR = outer[N][0], rimY = outer[N][1];
-    const bead = new THREE.TorusGeometry(rimR + 0.0016, 0.0028, 10, 140); bead.rotateX(Math.PI / 2); bead.translate(0, rimY + 0.0006, 0); sAdd(shadeCoat, bead);
+    const bead = new THREE.TorusGeometry(rimR + 0.0016, 0.0028, 12, 160); bead.rotateX(Math.PI / 2); bead.translate(0, rimY + 0.0006, 0); sAdd(beadMat, bead);
     // E27 socket: white thermoplastic with a shade ring
-    sAdd(whitePlastic, lathe([[0.0001, CROWN - 0.002], [0.020, CROWN - 0.002], [0.020, CROWN - 0.010], [0.026, CROWN - 0.011], [0.026, CROWN - 0.015], [0.0195, CROWN - 0.016], [0.0195, CROWN - 0.058], [0.0175, CROWN - 0.062], [0.0001, CROWN - 0.062]], 32));
-    // G95 frosted globe bulb
-    const bp = [], NECK = CROWN - 0.062, GC = NECK - 0.020 - 0.0475;
-    bp.push([0.0001, NECK], [0.0135, NECK], [0.0140, NECK - 0.008]);
-    for (let i = 0; i <= 18; i++) { const a = Math.asin(0.016 / 0.0475) + (Math.PI - Math.asin(0.016 / 0.0475)) * (i / 18); bp.push([Math.max(0.0001, Math.sin(a) * 0.0475), GC + Math.cos(a) * 0.0475]); }
+    sAdd(whitePlastic, lathe([[0.0001, CROWN - 0.002], [0.020, CROWN - 0.002], [0.020, CROWN - 0.009], [0.025, CROWN - 0.010], [0.025, CROWN - 0.013], [0.0195, CROWN - 0.014], [0.0195, CROWN - 0.044], [0.0175, CROWN - 0.047], [0.0001, CROWN - 0.047]], 32));
+    // G80 opal globe, kept up inside the dome so a seated eye line sees the enamel, not the bulb
+    const bp = [], NECK = CROWN - 0.047, BR = 0.040, GC = NECK - 0.016 - BR;
+    bp.push([0.0001, NECK + 0.001], [0.0135, NECK + 0.001], [0.0140, NECK - 0.007]);
+    for (let i = 0; i <= 18; i++) { const a = Math.asin(0.0145 / BR) + (Math.PI - Math.asin(0.0145 / BR)) * (i / 18); bp.push([Math.max(0.0001, Math.sin(a) * BR), GC + Math.cos(a) * BR]); }
     sAdd(bulbGlass, lathe(bp, 32));
-    // light: the bulb lights the enamel (short-range point light, decays to the rim)
     const bc = V(0, GC, 0).applyMatrix4(shadeM);
     const inside = new THREE.PointLight(0xffd8a8, 0.05, 0.5, 2); inside.position.copy(bc); group.add(inside);
-    const bulbBottom = V(0, GC - 0.05, 0).applyMatrix4(shadeM), aim = V(0, -2, 0).applyMatrix4(shadeM);
-    const spot = new THREE.SpotLight(0xffc27e, 30, 0, Math.PI * 0.24, 0.4, 2);
+    const bulbBottom = V(0, GC - BR - 0.005, 0).applyMatrix4(shadeM), aim = V(0, -2, 0).applyMatrix4(shadeM);
+    const spot = new THREE.SpotLight(0xffc27e, 30, 0, Math.PI * 0.26, 0.45, 2);
     spot.position.copy(bulbBottom); spot.target.position.copy(aim);
     spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.camera.near = 0.02; spot.shadow.bias = -0.0005;
     group.add(spot); group.add(spot.target);

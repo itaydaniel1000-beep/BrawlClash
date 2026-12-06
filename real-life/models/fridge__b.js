@@ -161,6 +161,7 @@ export function build(THREE) {
         // baked AO / dust line along edges next to the gap and the lid
         if (gapTop) v -= Math.exp(-(hM - my) / 0.012) * 0.06;
         if (gapBottom) v -= Math.exp(-my / 0.012) * 0.06;
+        v -= (1 - my / hM) * 0.03 * (hM > 0.8 ? 1 : 0.6); // floor-facing lower part reads darker
         v -= Math.exp(-mx / 0.02) * 0.012 + Math.exp(-(wM - mx) / 0.02) * 0.015;
         const R = ENAMEL[0] * v + warm * 0.5, G = ENAMEL[1] * v + warm * 0.1, B = ENAMEL[2] * v - warm * 1.4;
         cd.data[i * 4] = clamp(R, 0, 255);
@@ -250,7 +251,7 @@ export function build(THREE) {
   const mGrilleDeep = new THREE.MeshStandardMaterial({ color: 0x070707, roughness: 0.98 });
   const mChrome = new THREE.MeshStandardMaterial({ color: 0xc8c8c8, metalness: 1.0, roughness: 0.3 });
   const mHingeCap = new THREE.MeshPhysicalMaterial({ color: 0x3b3936, roughness: 0.45, clearcoat: 0.2, clearcoatRoughness: 0.4 });
-  const mPocket = new THREE.MeshStandardMaterial({ color: 0x575249, roughness: 0.55 });
+  const mPocket = new THREE.MeshStandardMaterial({ color: 0x45413b, roughness: 0.6 });
   const mFoot = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.7 });
   const backMap = noiseTex(256, 256, [140, 133, 117], 0.05, 2, true);
   const mBack = new THREE.MeshStandardMaterial({ color: 0xffffff, map: backMap, roughness: 0.62, metalness: 0.15 });
@@ -619,7 +620,7 @@ export function build(THREE) {
     const xL = -HX + 0.075, xR = HX - 0.075;
     for (let k = 0; k < nT; k++) {
       const y = cy0 + sp * k;
-      const t = new THREE.CylinderGeometry(tr, tr, xR - xL, 8, 1, true);
+      const t = new THREE.CylinderGeometry(tr, tr, xR - xL, 8, 12, true);
       t.rotateZ(Math.PI / 2); t.translate((xL + xR) / 2, y, zc); gs.push(t);
       if (k < nT - 1) {
         const bend = new THREE.TorusGeometry(sp / 2, tr, 8, 10, Math.PI);
@@ -629,13 +630,23 @@ export function build(THREE) {
         gs.push(bend);
       }
     }
-    const nW = 30;
-    for (const dz of [-0.0055, 0.0055]) {
-      for (let k = 0; k < nW; k++) {
-        const x = xL + 0.01 + (xR - xL - 0.02) * (k / (nW - 1));
-        const wv = new THREE.CylinderGeometry(0.0011, 0.0011, cy1 - cy0 + 0.03, 4, 16, true);
-        wv.translate(x, (cy0 + cy1) / 2, zc + dz); gs.push(wv);
+    // vertical wire fins on both faces of the tube run: alpha-tested planes (cheap, no slivers)
+    {
+      const nW = 34, tw = 512, th = 8;
+      const cv = document.createElement('canvas'); cv.width = tw; cv.height = th;
+      const ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, tw, th);
+      ctx.fillStyle = '#ffffff';
+      for (let k = 0; k < nW; k++) { const x = (k + 0.5) / nW * tw; ctx.fillRect(Math.round(x - 1.5), 0, 3, th); }
+      const tex = canvasTex(cv, true);
+      const mWire = new THREE.MeshStandardMaterial({ color: 0x232323, roughness: 0.5, metalness: 0.5, alphaMap: tex, transparent: true, side: THREE.DoubleSide });
+      const wg = [];
+      for (const dz of [-0.0055, 0.0055]) {
+        const pl = new THREE.PlaneGeometry(xR - xL - 0.01, cy1 - cy0 + 0.03);
+        pl.translate((xL + xR) / 2, (cy0 + cy1) / 2, zc + dz); wg.push(pl);
       }
+      const m = addMesh(wg, mWire, 'condenser_wires');
+      m.castShadow = false;
     }
     // stand-off brackets to the back panel
     for (const sx of [-1, 1]) for (const yy of [cy0 + 0.05, cy1 - 0.05, (cy0 + cy1) / 2]) {
@@ -643,7 +654,7 @@ export function build(THREE) {
       b.translate(sx * (HX - 0.06), yy, ZBK - 0.011); gs.push(b);
     }
     // inlet / outlet tubes running down into the bay
-    const down = new THREE.CylinderGeometry(tr, tr, cy0 - 0.12, 8, 1, true);
+    const down = new THREE.CylinderGeometry(tr, tr, cy0 - 0.12, 8, 6, true);
     down.translate(xL, (cy0 + 0.12) / 2, zc); gs.push(down);
     addMesh(gs, mCoil, 'condenser');
 
