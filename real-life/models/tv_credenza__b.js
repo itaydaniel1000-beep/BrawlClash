@@ -1,7 +1,7 @@
-// Low "Provence / country" TV credenza: warm off-white painted MDF body with framed-panel
+// Low "Provence / country" TV credenza: warm cream painted MDF body with framed-panel
 // doors at both ends, two open AV niches with a drawer below each, corner posts running
-// down into flared feet, and a thick honey light-oak top. Units: metres, front faces +z,
-// bottom on y = 0, centred on x = 0 / z = 0.
+// down into strongly flared S-curve feet, a shallow arched apron, and a thick honey
+// light-oak top. Units: metres, front faces +z, bottom on y = 0, centred on x = 0 / z = 0.
 import { RoundedBoxGeometry } from '../vendor/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from '../vendor/addons/utils/BufferGeometryUtils.js';
 
@@ -10,16 +10,17 @@ export function build(THREE) {
   group.name = 'tv_credenza';
 
   // ------------------------------------------------------------------ dimensions
-  const TOP_L = 2.0, TOP_D = 0.46, TOP_T = 0.04;
-  const BODY_H = 0.52;                 // floor to underside of top
-  const ZB = -0.23;                    // back plane (flush with top back)
-  const ZF = 0.20;                     // face-frame front plane (2.5 cm under the top's front)
+  const TOP_L = 2.05, TOP_D = 0.475, TOP_T = 0.04;
+  const BODY_H = 0.555;                // floor to underside of top
+  const ZB = -0.2375;                  // back plane (flush with top back)
+  const ZF = 0.1975;                   // face-frame front plane (4 cm under the top's front)
   const FT = 0.02;                     // face-frame thickness
-  const XO = 0.975;                    // carcass half length
-  const POST = 0.06, STILE = 0.03;
+  const XO = 0.98;                     // carcass half length
+  const POST = 0.06;
   // bay edges (left to right)
-  const xs = [-0.975, -0.915, -0.47, -0.44, -0.015, 0.015, 0.44, 0.47, 0.915, 0.975];
-  const Y_BOT0 = 0.10, Y_BOT1 = 0.13, Y_MID0 = 0.29, Y_MID1 = 0.31, Y_TOP0 = 0.49;
+  const xs = [-0.98, -0.92, -0.548, -0.518, -0.015, 0.015, 0.518, 0.548, 0.92, 0.98];
+  const Y_BOT0 = 0.08, Y_BOT1 = 0.10, Y_MID0 = 0.285, Y_MID1 = 0.31, Y_TOP0 = 0.525;
+  const KD = [[-0.606, 0.437], [0.606, 0.437], [-0.2665, 0.1925], [0.2665, 0.1925]]; // knob centres (doors, drawers)
 
   // ------------------------------------------------------------------ helpers
   let seed = 9173;
@@ -47,9 +48,9 @@ export function build(THREE) {
     ctx.putImageData(img, 0, 0); return c;
   }
   const prep = (g) => { g = g.index ? g.toNonIndexed() : g; if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; };
-  const rbox = (x0, x1, y0, y1, z0, z1, r = 0.0016) => {
+  const rbox = (x0, x1, y0, y1, z0, z1, r = 0.0025, seg = 2) => {
     const w = x1 - x0, h = y1 - y0, d = z1 - z0;
-    const g = new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+    const g = new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
     g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); return prep(g);
   };
 
@@ -57,7 +58,6 @@ export function build(THREE) {
   // mitred corners (doors, drawer fronts, side fields). Points flagged `hard` split normals.
   function loftRect(w, h, prof, back = true) {
     const pos = [], nor = [], hw = w / 2, hh = h / 2;
-    // per-point 2D normals (inward, z)
     const pn = prof.map((p, i) => {
       const segN = (a, b) => { const di = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(di, dz) || 1; return [-dz / l, di / l]; };
       const nPrev = i > 0 ? segN(prof[i - 1], p) : null, nNext = i < prof.length - 1 ? segN(p, prof[i + 1]) : null;
@@ -85,89 +85,139 @@ export function build(THREE) {
   }
 
   // ------------------------------------------------------------------ paint textures
-  // Atlas: top half = front projection (x in [-1,1] -> u, y in [0,0.6] -> v), bottom half = everything else.
+  // Atlas: top half = front projection (x in [-1,1] -> u, y in [0,0.6] -> v), bottom half = sides / everything else.
   const PW = 2048, PH = 1024;
   const FP = (x, y) => [(x + 1) * 1024, 512 - (y / 0.6) * 512];
+  const SP = (z, y) => [(z + 1) * 1024, 1024 - (y / 0.6) * 512]; // side projection (bottom half)
   const paintC = canvas(PW, PH), pctx = paintC.getContext('2d');
   {
     const img = pctx.createImageData(PW, PH), d = img.data;
     for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
-      const m = (fbm(x / 160, y / 160, 3) - 0.5) * 0.035 + (vnoise(x / 6, y / 6) - 0.5) * 0.012;
+      // broad warm/cool cloudiness of a rolled-on satin coat + fine stipple
+      const m = (fbm(x / 220, y / 220, 3) - 0.5) * 0.05 + (fbm(x / 40, y / 40, 2) - 0.5) * 0.018 + (vnoise(x / 3, y / 3) - 0.5) * 0.012;
+      const warm = (fbm(x / 300 + 7, y / 300, 2) - 0.5) * 0.04;
       const i = (y * PW + x) * 4;
-      d[i] = clamp(240 * (1 + m), 0, 255); d[i + 1] = clamp(236 * (1 + m), 0, 255); d[i + 2] = clamp(227 * (1 + m * 1.1), 0, 255); d[i + 3] = 255;
+      d[i] = clamp(240 * (1 + m + warm * 0.3), 0, 255); d[i + 1] = clamp(230 * (1 + m), 0, 255); d[i + 2] = clamp(209 * (1 + m * 1.1 - warm * 0.6), 0, 255); d[i + 3] = 255;
     }
     pctx.putImageData(img, 0, 0);
     const g = pctx;
-    // frieze: faint yellowing + soft shadow line right under the oak overhang
-    let [fx0, fy0] = FP(-1, 0.52), [fx1, fy1] = FP(1, 0.485);
-    let gr = g.createLinearGradient(0, fy0, 0, fy1); gr.addColorStop(0, 'rgba(120,95,55,0.20)'); gr.addColorStop(0.18, 'rgba(190,160,90,0.10)'); gr.addColorStop(1, 'rgba(200,170,100,0.0)');
-    g.fillStyle = gr; g.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
-    // grime and shoe scuffs along the feet and skirt (lower 10 cm)
-    for (let i = 0; i < 120; i++) {
-      const nearFoot = rnd() < 0.45, side = rnd() < 0.5 ? -1 : 1;
-      const x = nearFoot ? side * (0.93 + rnd() * 0.05) : (rnd() * 1.84 - 0.92), y = Math.pow(rnd(), 2.4) * 0.10;
-      const [px, py] = FP(x, y), len = 3 + rnd() * 18, a = rnd() * 0.5 - 0.25;
-      g.strokeStyle = `rgba(${70 + rnd() * 40},${65 + rnd() * 35},${60 + rnd() * 30},${0.03 + rnd() * 0.07})`; g.lineWidth = 0.8 + rnd() * 1.6;
-      g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(a) * len, py + Math.sin(a) * len); g.stroke();
+    // faint vertical brush/roller streaks
+    for (let i = 0; i < 260; i++) {
+      const x = rnd() * PW, y = rnd() * PH, len = 30 + rnd() * 140;
+      g.strokeStyle = `rgba(${rnd() < 0.5 ? '255,250,240' : '150,135,110'},${0.015 + rnd() * 0.025})`; g.lineWidth = 2 + rnd() * 6;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 6, y + len); g.stroke();
     }
-    gr = g.createLinearGradient(0, FP(0, 0)[1], 0, FP(0, 0.12)[1]); gr.addColorStop(0, 'rgba(110,100,85,0.16)'); gr.addColorStop(1, 'rgba(110,100,85,0)');
-    g.fillStyle = gr; g.fillRect(0, FP(0, 0.12)[1], PW, FP(0, 0)[1] - FP(0, 0.12)[1]);
+    // frieze: faint yellowing + soft shadow line right under the oak overhang
+    let [fx0, fy0] = FP(-1, 0.555), [fx1, fy1] = FP(1, 0.49);
+    let gr = g.createLinearGradient(0, fy0, 0, fy1); gr.addColorStop(0, 'rgba(120,95,55,0.26)'); gr.addColorStop(0.25, 'rgba(190,160,90,0.10)'); gr.addColorStop(1, 'rgba(200,170,100,0.0)');
+    g.fillStyle = gr; g.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+    // grime and shoe scuffs along the feet and the apron (lower 12 cm), front and sides
+    const scuffs = (P, xa, xb, feet, n) => {
+      for (let i = 0; i < n; i++) {
+        const nearFoot = rnd() < 0.45, side = rnd() < 0.5 ? -1 : 1;
+        const x = nearFoot ? side * feet[0] + (rnd() - 0.5) * feet[1] : xa + rnd() * (xb - xa), y = Math.pow(rnd(), 2.2) * 0.12;
+        const [px, py] = P(x, y), len = 3 + rnd() * 22, a = rnd() * 0.6 - 0.3;
+        g.strokeStyle = `rgba(${60 + rnd() * 40},${56 + rnd() * 35},${52 + rnd() * 30},${0.04 + rnd() * 0.10})`; g.lineWidth = 0.8 + rnd() * 2;
+        g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(a) * len, py + Math.sin(a) * len); g.stroke();
+      }
+    };
+    scuffs(FP, -0.92, 0.92, [0.96, 0.1], 220);
+    scuffs(SP, -0.24, 0.24, [0.2, 0.08], 120);
+    for (const [P, a, b] of [[FP, 0, 0.14], [SP, 0, 0.14]]) {
+      gr = g.createLinearGradient(0, P(0, a)[1], 0, P(0, b)[1]); gr.addColorStop(0, 'rgba(105,95,80,0.22)'); gr.addColorStop(1, 'rgba(105,95,80,0)');
+      g.fillStyle = gr; g.fillRect(P === FP ? 0 : 0, P(0, b)[1], PW, P(0, a)[1] - P(0, b)[1]);
+    }
+    // worn top edge of the bottom rail (toe kicks): greyish smudges along y ~ 0.09-0.10
+    for (let i = 0; i < 60; i++) {
+      const [px, py] = FP(-0.9 + rnd() * 1.8, 0.088 + rnd() * 0.012);
+      g.fillStyle = `rgba(95,88,78,${0.04 + rnd() * 0.06})`; g.beginPath(); g.ellipse(px, py, 4 + rnd() * 16, 1 + rnd() * 2.5, 0, 0, 7); g.fill();
+    }
     // greyish finger-grime halos around the knobs
-    for (const [kx, ky] of [[-0.53, 0.40], [0.53, 0.40], [-0.2275, 0.21], [0.2275, 0.21]]) {
-      const [px, py] = FP(kx, ky); const rg = g.createRadialGradient(px, py, 4, px, py, 46);
-      rg.addColorStop(0, 'rgba(95,88,78,0.16)'); rg.addColorStop(0.5, 'rgba(105,98,88,0.07)'); rg.addColorStop(1, 'rgba(105,98,88,0)');
-      g.fillStyle = rg; g.beginPath(); g.ellipse(px, py, 52, 40, 0, 0, Math.PI * 2); g.fill();
-      for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(90,82,72,${0.03 + rnd() * 0.05})`; g.beginPath(); g.ellipse(px + (rnd() - 0.5) * 60, py + (rnd() - 0.5) * 40, 3 + rnd() * 6, 2 + rnd() * 4, rnd() * 3, 0, 7); g.fill(); }
+    for (const [kx, ky] of KD) {
+      const [px, py] = FP(kx, ky); const rg = g.createRadialGradient(px, py, 4, px, py, 50);
+      rg.addColorStop(0, 'rgba(95,88,78,0.20)'); rg.addColorStop(0.5, 'rgba(105,98,88,0.08)'); rg.addColorStop(1, 'rgba(105,98,88,0)');
+      g.fillStyle = rg; g.beginPath(); g.ellipse(px, py, 56, 42, 0, 0, Math.PI * 2); g.fill();
+      for (let i = 0; i < 16; i++) { g.fillStyle = `rgba(90,82,72,${0.03 + rnd() * 0.06})`; g.beginPath(); g.ellipse(px + (rnd() - 0.5) * 64, py + (rnd() - 0.5) * 44, 3 + rnd() * 6, 2 + rnd() * 4, rnd() * 3, 0, 7); g.fill(); }
     }
     // small kid's ballpoint scribble on the left door's upper area (abstract loops, no text)
     {
-      const [cx, cy] = FP(-0.83, 0.445); g.strokeStyle = 'rgba(40,45,85,0.55)'; g.lineWidth = 1.1; g.lineCap = 'round';
+      const [cx, cy] = FP(-0.82, 0.462); g.strokeStyle = 'rgba(40,45,85,0.5)'; g.lineWidth = 1.1; g.lineCap = 'round';
       g.beginPath(); let px = cx, py = cy; g.moveTo(px, py);
       for (let i = 0; i < 46; i++) { const t = i * 0.55; px = cx + Math.cos(t) * (6 + i * 0.35) + i * 0.6; py = cy + Math.sin(t * 1.3) * (5 + i * 0.12); g.lineTo(px, py); }
       g.stroke(); g.globalAlpha = 0.35; g.beginPath(); g.moveTo(cx + 34, cy - 6); g.quadraticCurveTo(cx + 44, cy + 14, cx + 22, cy + 18); g.stroke(); g.globalAlpha = 1;
     }
     // hairline paint cracks at a couple of rail/stile joints, darker hairlines at joints
-    const crack = (x, y, dir, n) => { let [px, py] = FP(x, y); g.strokeStyle = 'rgba(120,110,95,0.45)'; g.lineWidth = 0.7; g.beginPath(); g.moveTo(px, py); for (let i = 0; i < n; i++) { px += dir[0] * (2 + rnd() * 2) + (rnd() - 0.5) * 1.5; py += dir[1] * (2 + rnd() * 2) + (rnd() - 0.5) * 1.5; g.lineTo(px, py); } g.stroke(); };
-    crack(-0.44, Y_TOP0, [0, 1], 9); crack(0.47, Y_BOT1, [0, -1], 7); crack(0.015, Y_MID1, [1, 0.2], 6);
-    g.strokeStyle = 'rgba(150,140,125,0.35)'; g.lineWidth = 0.6;
-    for (const x of xs.slice(1, -1)) for (const [ya, yb] of [[Y_TOP0, 0.52], [Y_BOT0, Y_BOT1]]) { const [px, p0] = FP(x, ya), [, p1] = FP(x, yb); g.beginPath(); g.moveTo(px, p0); g.lineTo(px, p1); g.stroke(); }
-    for (const x of [-0.44, -0.015, 0.015, 0.44]) { const [px, p0] = FP(x, Y_MID0), [, p1] = FP(x, Y_MID1); g.beginPath(); g.moveTo(px, p0); g.lineTo(px, p1); g.stroke(); }
-    // dark oval cable cut-outs low on each niche back panel
-    for (const cx of [-0.2275, 0.2275]) {
-      const [px, py] = FP(cx + 0.06, 0.34); const rg = g.createRadialGradient(px, py, 2, px, py, 34);
-      rg.addColorStop(0, 'rgba(25,22,20,0.95)'); rg.addColorStop(0.75, 'rgba(30,27,24,0.9)'); rg.addColorStop(0.9, 'rgba(90,82,72,0.3)'); rg.addColorStop(1, 'rgba(90,82,72,0)');
-      g.save(); g.translate(px, py); g.scale(1, 0.62); g.translate(-px, -py); g.fillStyle = rg; g.beginPath(); g.arc(px, py, 34, 0, 7); g.fill(); g.restore();
+    const crack = (x, y, dir, n) => { let [px, py] = FP(x, y); g.strokeStyle = 'rgba(120,110,95,0.5)'; g.lineWidth = 0.7; g.beginPath(); g.moveTo(px, py); for (let i = 0; i < n; i++) { px += dir[0] * (2 + rnd() * 2) + (rnd() - 0.5) * 1.5; py += dir[1] * (2 + rnd() * 2) + (rnd() - 0.5) * 1.5; g.lineTo(px, py); } g.stroke(); };
+    crack(xs[3], Y_TOP0, [0, 1], 9); crack(xs[6], Y_BOT1, [0, -1], 7); crack(0.015, Y_MID1, [1, 0.2], 6);
+    g.strokeStyle = 'rgba(140,128,110,0.45)'; g.lineWidth = 0.8;
+    for (const x of xs.slice(1, -1)) for (const [ya, yb] of [[Y_TOP0, 0.555], [0.06, Y_BOT1]]) { const [px, p0] = FP(x, ya), [, p1] = FP(x, yb); g.beginPath(); g.moveTo(px, p0); g.lineTo(px, p1); g.stroke(); }
+    for (const x of [xs[3], xs[4], xs[5], xs[6]]) { const [px, p0] = FP(x, Y_MID0), [, p1] = FP(x, Y_MID1); g.beginPath(); g.moveTo(px, p0); g.lineTo(px, p1); g.stroke(); }
+    // soft occlusion in the cove of the door panels and around the shadow reveals
+    const pxm = 1024;
+    const softRect = (x0, x1, y0, y1, w, a, col = '85,74,60') => {
+      for (let k = 0; k < 12; k++) { const e = (k / 12) * w; const [ax, ay] = FP(x0 + e, y1 - e), [bx, by] = FP(x1 - e, y0 + e);
+        g.strokeStyle = `rgba(${col},${a * Math.pow(1 - k / 12, 2)})`; g.lineWidth = Math.max(1, w * pxm / 12); g.strokeRect(ax, ay, bx - ax, by - ay); }
+    };
+    for (const [x0, x1] of [[xs[1], xs[2]], [xs[7], xs[8]]]) softRect(x0 + 0.0032 + 0.074, x1 - 0.0032 - 0.074, Y_BOT1 + 0.0032 + 0.074, Y_TOP0 - 0.0032 - 0.074, 0.03, 0.26);
+    for (const [x0, x1, top] of [[xs[1], xs[2], Y_TOP0], [xs[7], xs[8], Y_TOP0], [xs[3], xs[4], Y_MID0], [xs[5], xs[6], Y_MID0]]) {
+      softRect(x0 - 0.006, x1 + 0.006, Y_BOT1 - 0.006, top + 0.006, 0.012, 0.16); // frame side of the reveal
+      softRect(x0 + 0.003, x1 - 0.003, Y_BOT1 + 0.003, top - 0.003, 0.01, 0.12); // door edge side
+    }
+    // niche openings: a touch of occlusion on the frame lip around them
+    for (const [x0, x1] of [[xs[3], xs[4]], [xs[5], xs[6]]]) softRect(x0 - 0.004, x1 + 0.004, Y_MID1 - 0.004, Y_TOP0 + 0.004, 0.008, 0.10);
+    // soft shadow band under the oak overhang
+    gr = g.createLinearGradient(0, FP(0, BODY_H)[1], 0, FP(0, BODY_H - 0.04)[1]); gr.addColorStop(0, 'rgba(70,58,42,0.34)'); gr.addColorStop(1, 'rgba(70,58,42,0)');
+    g.fillStyle = gr; g.fillRect(0, FP(0, BODY_H)[1], PW, FP(0, BODY_H - 0.04)[1] - FP(0, BODY_H)[1]);
+    gr = g.createLinearGradient(0, SP(0, BODY_H)[1], 0, SP(0, BODY_H - 0.04)[1]); gr.addColorStop(0, 'rgba(70,58,42,0.30)'); gr.addColorStop(1, 'rgba(70,58,42,0)');
+    g.fillStyle = gr; g.fillRect(0, SP(0, BODY_H)[1], PW, SP(0, BODY_H - 0.04)[1] - SP(0, BODY_H)[1]);
+    // a few small paint chips on post edges and the apron (bare MDF showing)
+    for (const [cx, cy, r] of [[-0.976, 0.045, 4], [0.922, 0.21, 3], [0.30, 0.062, 3.5], [-0.62, 0.097, 2.5], [0.978, 0.12, 3], [-0.93, 0.02, 3]]) {
+      const [px, py] = FP(cx, cy); g.fillStyle = 'rgba(176,150,112,0.85)'; g.beginPath();
+      for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, rr = r * (0.6 + rnd() * 0.6); g.lineTo(px + Math.cos(a) * rr * 1.3, py + Math.sin(a) * rr * 0.8); } g.fill();
+      g.strokeStyle = 'rgba(120,100,75,0.4)'; g.lineWidth = 0.6; g.stroke();
     }
   }
   const paintTex = tex(paintC, true);
-  let paintN;
+  let paintN, paintR;
   {
     const w = 1024, h = 512, hf = new Float32Array(w * h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) hf[y * w + x] = vnoise(x / 2.2, y / 2.2) * 0.6 + vnoise(x / 5, y / 5) * 0.4;
-    paintN = tex(normalFromHeight(hf, w, h, 1.2), false);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) hf[y * w + x] = vnoise(x / 1.8, y / 1.8) * 0.45 + vnoise(x / 4.5, y / 4.5) * 0.4 + vnoise(x / 1.2, y / 14) * 0.25;
+    paintN = tex(normalFromHeight(hf, w, h, 1.4), false);
+    const rc = canvas(512, 256), rx = rc.getContext('2d'), ri = rx.createImageData(512, 256);
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 512; x++) { const v = 0.46 + (fbm(x / 30, y / 30, 3) - 0.5) * 0.14 + (y < 128 && y > 118 ? 0.06 : 0); const i = (y * 512 + x) * 4; ri.data[i] = ri.data[i + 1] = ri.data[i + 2] = clamp(v * 255, 0, 255); ri.data[i + 3] = 255; }
+    rx.putImageData(ri, 0, 0); paintR = tex(rc, false);
   }
-  const paintMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: paintTex, normalMap: paintN, normalScale: new THREE.Vector2(0.1, 0.1), roughness: 0.5, metalness: 0, vertexColors: true, shadowSide: THREE.BackSide });
-  const gapMat = new THREE.MeshStandardMaterial({ color: 0x3b3631, roughness: 1 });
-  const hardboardMat = new THREE.MeshStandardMaterial({ color: 0xd8d1c4, roughness: 0.8 });
+  const paintMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: paintTex, normalMap: paintN, normalScale: new THREE.Vector2(0.14, 0.14), roughness: 1, roughnessMap: paintR, metalness: 0, vertexColors: true, shadowSide: THREE.BackSide });
+  const gapMat = new THREE.MeshStandardMaterial({ color: 0x2b2723, roughness: 1 });
 
   // ------------------------------------------------------------------ white carcass pieces
   const white = [];
-  const add = (g) => { white.push(g); return g; };
-
-  // corner posts that run into outward-flaring feet (flare towards the outer side and front/back)
-  const flare = (y) => {
-    const H = 0.165; if (y >= H) return 0;
-    const t = y / H;
-    return 0.023 * Math.pow(1 - t, 2.6) - 0.0022 * Math.exp(-Math.pow((t - 0.8) / 0.13, 2)) * (1 - Math.pow(1 - t, 6));
+  const add = (g, tint) => {
+    const t = tint || [1 + (rnd() - 0.5) * 0.022, 0, 0]; const k = t[0];
+    const r = k * (1 + (rnd() - 0.5) * 0.006), gg = k * (1 + (rnd() - 0.5) * 0.006), b = k * (1 - rnd() * 0.012);
+    const c = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < c.length; i += 3) { c[i] = r; c[i + 1] = gg; c[i + 2] = b; }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); white.push(g); return g;
   };
-  function legGeo(x0, x1, z0, z1, fx, fz) {
-    const ys = [0, 0.0006, 0.0018, 0.0033, 0.005];
-    for (let y = 0.008; y < 0.17; y += 0.006) ys.push(y);
-    ys.push(0.18, 0.25, 0.35, 0.45, BODY_H);
-    const R = 0.005, rc = 0.0022, seg = 3, pos = [], idx = [];
+
+  // corner posts that run into strongly flared S-curve (cabriole-like) feet.
+  // Straight to ~31 cm, a slight waist, then a concave sweep out and a soft convex roll at the floor.
+  const FH = 0.31;
+  const flare = (y, A) => {
+    if (y >= FH) return 0;
+    const t = 1 - y / FH;                        // 0 at flare start, 1 at floor
+    const sweep = Math.pow(t, 2.6);              // concave trumpet
+    const roll = 1 - 0.10 * smooth(0.9, 1.0, t); // convex tuck right at the floor
+    const waist = -0.06 * Math.exp(-Math.pow((t - 0.28) / 0.13, 2)) * smooth(0, 0.12, t);
+    return A * (sweep * roll + waist);
+  };
+  function legGeo(x0, x1, z0, z1, fx, fz, Ax, Az) {
+    const ys = [0, 0.0008, 0.0024, 0.0045, 0.007];
+    for (let y = 0.010; y < FH; y += 0.008) ys.push(y);
+    ys.push(FH, 0.38, 0.45, BODY_H);
+    const R = 0.006, rc = 0.005, seg = 3, pos = [], idx = [];
     for (const y of ys) {
-      const f = flare(y), s = y < R ? R - Math.sqrt(Math.max(0, R * R - (R - y) * (R - y))) : 0;
-      const X0 = x0 - (fx < 0 ? f : 0) + s, X1 = x1 + (fx > 0 ? f : 0) - s, Z0 = z0 - (fz < 0 ? f : 0) + s, Z1 = z1 + (fz > 0 ? f : 0) - s;
+      const fX = flare(y, Ax), fZ = flare(y, Az), s = y < R ? R - Math.sqrt(Math.max(0, R * R - (R - y) * (R - y))) : 0;
+      const X0 = x0 - (fx < 0 ? fX : 0) + s, X1 = x1 + (fx > 0 ? fX : 0) - s, Z0 = z0 - (fz < 0 ? fZ : 0) + s, Z1 = z1 + (fz > 0 ? fZ : 0) - s;
       const cs = [[X1 - rc, Z1 - rc], [X1 - rc, Z0 + rc], [X0 + rc, Z0 + rc], [X0 + rc, Z1 - rc]];
       for (let k = 0; k < 4; k++) for (let i = 0; i <= seg; i++) { const th = (Math.PI / 2) * (1 - k - i / seg); pos.push(cs[k][0] + Math.cos(th) * rc, y, cs[k][1] + Math.sin(th) * rc); }
     }
@@ -177,253 +227,367 @@ export function build(THREE) {
       idx.push(a, b, c, a, c, d);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    // bottom cap
     const capP = [], capN = [];
     for (let i = 1; i < N - 1; i++) for (const k of [0, i + 1, i]) { capP.push(pos[k * 3], 0, pos[k * 3 + 2]); capN.push(0, -1, 0); }
     const cap = new THREE.BufferGeometry(); cap.setAttribute('position', new THREE.Float32BufferAttribute(capP, 3)); cap.setAttribute('normal', new THREE.Float32BufferAttribute(capN, 3));
     return mergeGeometries([prep(g), prep(cap)]);
   }
-  add(legGeo(-XO, -XO + POST, ZF - POST, ZF, -1, 1));
-  add(legGeo(XO - POST, XO, ZF - POST, ZF, 1, 1));
-  add(legGeo(-XO, -XO + POST, ZB, ZB + POST, -1, 0));
-  add(legGeo(XO - POST, XO, ZB, ZB + POST, 1, 0));
+  const AX = 0.044, AZ = 0.036;
+  add(legGeo(-XO, -XO + POST, ZF - POST, ZF, -1, 1, AX, AZ));
+  add(legGeo(XO - POST, XO, ZF - POST, ZF, 1, 1, AX, AZ));
+  add(legGeo(-XO, -XO + POST, ZB, ZB + POST, -1, 0, AX, 0));
+  add(legGeo(XO - POST, XO, ZB, ZB + POST, 1, 0, AX, 0));
 
-  // skirt + bottom rail as one flush board with a shallow arched lower edge, ending in small scallops into the feet
-  function skirtGeo(len, archRise) {
-    const s = new THREE.Shape(), hl = len / 2, n = 70;
+  // apron + bottom rail as one flush board: shallow arched lower edge that sweeps down into the feet
+  function skirtGeo(len, archRise, base) {
+    const s = new THREE.Shape(), hl = len / 2, n = 90;
+    const low = (x) => {
+      const t = Math.abs(x) / hl; let y = base + archRise * (1 - t * t);
+      const e = hl - Math.abs(x), E = 0.075;
+      if (e < E) { const q = 1 - e / E; y -= (base - 0.012) * (1 - Math.sqrt(Math.max(0, 1 - q * q))); } // cove into the foot
+      return y;
+    };
     s.moveTo(-hl, Y_BOT1);
-    const low = (x) => { const t = Math.abs(x) / hl; let y = 0.03 + archRise * (1 - t * t); const e = hl - Math.abs(x); if (e < 0.035) y -= 0.016 * Math.pow(1 - e / 0.035, 2.2); return y; };
     for (let i = 0; i <= n; i++) { const x = -hl + (len * i) / n; s.lineTo(x, low(x)); }
     s.lineTo(hl, Y_BOT1); s.lineTo(-hl, Y_BOT1);
-    const b = 0.0016, g = new THREE.ExtrudeGeometry(s, { depth: FT - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 2, curveSegments: 4 });
+    const b = 0.003, g = new THREE.ExtrudeGeometry(s, { depth: FT - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 2, curveSegments: 4 });
     g.translate(0, 0, b); return g;
   }
-  { const g = skirtGeo(xs[8] - xs[1] + 0.002, 0.017); g.translate(0, 0, ZF - FT); add(prep(g)); }
-  { const g = skirtGeo((ZF - POST) - (ZB + POST) + 0.002, 0.008); g.rotateY(Math.PI / 2); g.translate(XO - FT, 0, ((ZF - POST) + (ZB + POST)) / 2); add(prep(g)); }
-  { const g = skirtGeo((ZF - POST) - (ZB + POST) + 0.002, 0.008); g.rotateY(-Math.PI / 2); g.translate(-XO + FT, 0, ((ZF - POST) + (ZB + POST)) / 2); add(prep(g)); }
-  add(rbox(xs[1], xs[8], 0.035, Y_BOT0 + 0.01, ZB + 0.004, ZB + 0.022)); // back plinth
+  { const g = skirtGeo(xs[8] - xs[1] + 0.004, 0.02, 0.034); g.translate(0, 0, ZF - FT); add(prep(g)); }
+  for (const sx of [-1, 1]) { const g = skirtGeo((ZF - POST) - (ZB + POST) + 0.004, 0.012, 0.036); g.rotateY(sx * Math.PI / 2); g.translate(sx * (XO - FT + 0.0001) + (sx < 0 ? 0 : 0), 0, ((ZF - POST) + (ZB + POST)) / 2); if (sx < 0) g.translate(-0.0002 + 0 , 0, 0); add(prep(g)); }
+  add(rbox(xs[1], xs[8], 0.045, Y_BOT0 + 0.01, ZB + 0.004, ZB + 0.022)); // back plinth
 
   // face frame
-  add(rbox(xs[1] - 0.001, xs[8] + 0.001, Y_TOP0, BODY_H, ZF - FT, ZF));             // frieze rail
-  for (const i of [2, 4, 6]) add(rbox(xs[i], xs[i + 1], Y_BOT1 - 0.001, Y_TOP0 + 0.001, ZF - FT, ZF)); // stiles
-  for (const [a, b] of [[3, 4], [5, 6]]) add(rbox(xs[a] - 0.001, xs[b] + 0.001, Y_MID0, Y_MID1, ZF - FT, ZF)); // middle rails
+  add(rbox(xs[1] - 0.001, xs[8] + 0.001, Y_TOP0, BODY_H, ZF - FT, ZF, 0.003));             // frieze rail
+  for (const i of [2, 4, 6]) add(rbox(xs[i], xs[i + 1], Y_BOT1 - 0.001, Y_TOP0 + 0.001, ZF - FT, ZF, 0.002)); // stiles
+  for (const [a, b] of [[3, 4], [5, 6]]) add(rbox(xs[a] - 0.001, xs[b] + 0.001, Y_MID0, Y_MID1, ZF - FT, ZF, 0.003)); // middle rails (shelf fronts)
 
   // carcass panels behind the frame
   const ZI = ZB + 0.022;              // inside face of back panel
-  add(rbox(xs[1], xs[8], Y_BOT0 + 0.002, Y_BOT1, ZI, ZF - FT));                       // bottom
-  for (const [a, b] of [[xs[1], xs[3]], [xs[3], xs[6]], [xs[6], xs[8]]]) add(rbox(a, b, Y_TOP0, BODY_H - 0.002, ZI, ZF - FT, 0.001)); // top panel (split so niche ceiling gets AO)
-  add(rbox(xs[3], xs[6], Y_MID0, Y_MID1, ZI, ZF - FT, 0.001));                         // niche floors
+  add(rbox(xs[1], xs[8], Y_BOT0 + 0.002, Y_BOT1, ZI, ZF - FT, 0.001));
+  for (const [a, b] of [[xs[1], xs[3]], [xs[3], xs[6]], [xs[6], xs[8]]]) add(rbox(a, b, Y_TOP0, BODY_H - 0.002, ZI, ZF - FT, 0.001));
+  add(rbox(xs[3], xs[6], Y_MID0, Y_MID1, ZI, ZF - FT, 0.001));                         // niche floors (shelves)
   for (const [a, b] of [[xs[2], xs[3]], [xs[4], xs[5]], [xs[6], xs[7]]]) add(rbox(a, b, Y_BOT1, Y_TOP0, ZI, ZF - FT, 0.001)); // dividers
   for (const [a, b] of [[xs[3], xs[4]], [xs[5], xs[6]]]) add(rbox(a, b, Y_MID1, Y_TOP0, ZI - 0.004, ZI, 0.0005)); // niche back panels (painted)
   add(rbox(xs[3], xs[6], Y_BOT1, Y_MID0, ZI - 0.004, ZI, 0.0005));
+  // shelf front lip: a slightly proud, rounded edge-banded nosing on each niche floor
+  for (const [a, b] of [[xs[3], xs[4]], [xs[5], xs[6]]]) add(rbox(a + 0.0005, b - 0.0005, Y_MID1 - 0.001, Y_MID1 + 0.006, ZF - FT - 0.004, ZF - 0.001, 0.0028));
 
   // side panels: flush frame rails with a recessed field and a soft cove
   for (const sx of [-1, 1]) {
     const zA = ZB + POST, zB = ZF - POST, xo = XO;
     const xr = (a, b) => (sx > 0 ? [a, b] : [-b, -a]);
-    const rail = (y0, y1) => rbox(...xr(xo - 0.018, xo), y0, y1, zA - 0.001, zB + 0.001);
-    add(rail(0.43, BODY_H));
-    const fh = 0.43 - Y_BOT1, fw = zB - zA;
-    const field = loftRect(fw, fh, [[0, -0.014], [0, 0, true], [0.002, -0.0012], [0.005, -0.0035], [0.008, -0.0048], [0.011, -0.005, true]], false);
-    field.rotateY(sx * Math.PI / 2); field.translate(sx * xo, (Y_BOT1 + 0.43) / 2, (zA + zB) / 2);
+    add(rbox(...xr(xo - 0.018, xo), 0.462, BODY_H, zA - 0.001, zB + 0.001, 0.003));
+    const fh = 0.462 - Y_BOT1, fw = zB - zA;
+    const field = loftRect(fw, fh, [[0, -0.016], [0, 0, true], [0.0025, -0.0016], [0.006, -0.0045], [0.009, -0.0062], [0.013, -0.0068, true]], false);
+    field.rotateY(sx * Math.PI / 2); field.translate(sx * xo, (Y_BOT1 + 0.462) / 2, (zA + zB) / 2);
     add(field);
-    add(rbox(...xr(xo - 0.02, xo - 0.013), Y_BOT1, 0.43, zA, zB, 0.0005));
+    add(rbox(...xr(xo - 0.022, xo - 0.015), Y_BOT1, 0.462, zA, zB, 0.0005));
   }
 
-  // doors: inset framed-panel (country style) with an ogee inner moulding
-  const doorProf = [[0, 0], [0, 0.0172, true], [0.0005, 0.0184], [0.0016, 0.019], [0.063, 0.019], [0.0648, 0.0187], [0.0662, 0.0179],
-    [0.0676, 0.0166], [0.0692, 0.0155], [0.0712, 0.0147], [0.0738, 0.0142], [0.0765, 0.0140, true], [0.08, 0.0140]];
-  const drawerProf = [[0, 0], [0, 0.0158, true], [0.0005, 0.0171], [0.0015, 0.0178], [0.003, 0.018], [0.006, 0.018]];
+  // doors: inset framed-panel (country style) with a deep ogee/cove inner moulding
+  // 4 mm rounded outer arris, ~56 mm frame face, then a ~16 mm cove dropping 11 mm to the flat panel
+  const doorProf = [[0, 0], [0, 0.0155, true], [0.0006, 0.0178], [0.0018, 0.0193], [0.0040, 0.0200], [0.0560, 0.0200], [0.0578, 0.0197], [0.0594, 0.0188],
+    [0.0606, 0.0174], [0.0614, 0.0156], [0.0622, 0.0140], [0.0636, 0.0124], [0.0656, 0.0110], [0.0682, 0.0099], [0.0712, 0.0092], [0.0745, 0.0089, true], [0.080, 0.0089]];
+  // drawer front: flat field with a broad rounded/ogee edge
+  const drawerProf = [[0, 0], [0, 0.0125, true], [0.0008, 0.0148], [0.0022, 0.0163], [0.0042, 0.0172], [0.0065, 0.0177], [0.0090, 0.0183], [0.0115, 0.0188],
+    [0.0140, 0.0190, true], [0.018, 0.0190]];
   const cavity = [];
   function insetFront(prof, x0, x1, y0, y1, gaps, tweak) {
     const [gl, gr, gb, gt] = gaps, w = x1 - x0 - gl - gr, h = y1 - y0 - gb - gt;
     const g = loftRect(w, h, prof);
     const T = prof.reduce((m, p) => Math.max(m, p[1]), 0);
     if (tweak.rotY) g.rotateY(tweak.rotY);
-    if (tweak.rotX) g.rotateX(tweak.rotX);
     g.translate(x0 + gl + w / 2, y0 + gb + h / 2 + (tweak.dy || 0), ZF - T + (tweak.dz || 0));
     add(g);
     cavity.push(prep(new THREE.BoxGeometry(x1 - x0, y1 - y0, 0.004).translate((x0 + x1) / 2, (y0 + y1) / 2, ZF - T - 0.004)));
   }
-  insetFront(doorProf, xs[1], xs[2], Y_BOT1, Y_TOP0, [0.0028, 0.0031, 0.0026, 0.0030], {});
-  insetFront(doorProf, xs[7], xs[8], Y_BOT1, Y_TOP0, [0.0034, 0.0025, 0.0029, 0.0027], { dz: 0.0009, rotY: 0.0016 }); // sits slightly proud / twisted
-  insetFront(drawerProf, xs[3], xs[4], Y_BOT1, Y_MID0, [0.0029, 0.0027, 0.0027, 0.0030], {});
-  insetFront(drawerProf, xs[5], xs[6], Y_BOT1, Y_MID0, [0.0026, 0.0031, 0.0019, 0.0039], { dy: -0.0008 }); // drops ~1 mm
+  insetFront(doorProf, xs[1], xs[2], Y_BOT1, Y_TOP0, [0.0030, 0.0034, 0.0029, 0.0033], {});
+  insetFront(doorProf, xs[7], xs[8], Y_BOT1, Y_TOP0, [0.0037, 0.0028, 0.0031, 0.0030], { dz: 0.0010, rotY: 0.0016 }); // sits slightly proud / twisted
+  insetFront(drawerProf, xs[3], xs[4], Y_BOT1, Y_MID0, [0.0031, 0.0029, 0.0029, 0.0032], {});
+  insetFront(drawerProf, xs[5], xs[6], Y_BOT1, Y_MID0, [0.0028, 0.0033, 0.0021, 0.0041], { dy: -0.0009 }); // drops ~1 mm
+
+  // finely subdivided liners inside the open niches so the baked occlusion falls off into the corners
+  function grid(o, u, v, nu, nv) {
+    const pos = [], P = (a, b) => [o[0] + u[0] * a + v[0] * b, o[1] + u[1] * a + v[1] * b, o[2] + u[2] * a + v[2] * b];
+    const n = new THREE.Vector3(...u).cross(new THREE.Vector3(...v)).normalize(), nor = [];
+    const ga = (i, N) => { const t = i / N; return t * t * (3 - 2 * t) * 0.6 + t * 0.4; };
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const a0 = ga(i, nu), a1 = ga(i + 1, nu), b0 = ga(j, nv), b1 = ga(j + 1, nv);
+      for (const [a, b] of [[a0, b0], [a1, b0], [a1, b1], [a0, b0], [a1, b1], [a0, b1]]) { pos.push(...P(a, b)); nor.push(n.x, n.y, n.z); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    return prep(g);
+  }
+  const NZ0 = ZB + 0.022, NZ1 = ZF - FT, e = 0.0004;
+  for (const [xa, xb] of [[xs[3], xs[4]], [xs[5], xs[6]]]) {
+    const w = xb - xa, d = NZ1 - NZ0, h = Y_TOP0 - Y_MID1, tint = [1, 0, 0];
+    add(grid([xa, Y_MID1 + 0.006 + e, NZ0], [0, 0, d - 0.004], [w, 0, 0], 10, 12), tint);  // floor
+    add(grid([xa, Y_TOP0 - e, NZ0], [w, 0, 0], [0, 0, d], 12, 10), tint);   // ceiling
+    add(grid([xa + e, Y_MID1, NZ0], [0, h, 0], [0, 0, d], 8, 10), tint);    // left wall
+    add(grid([xb - e, Y_MID1, NZ0], [0, 0, d], [0, h, 0], 10, 8), tint);    // right wall
+    add(grid([xa, Y_MID1, NZ0 + e], [w, 0, 0], [0, h, 0], 12, 8), tint);    // back
+  }
 
   // ------------------------------------------------------------------ merge white, project UVs, bake AO
   const wg = mergeGeometries(white);
   {
     const p = wg.attributes.position, n = wg.attributes.normal, cnt = p.count;
-    const uv = new Float32Array(cnt * 2), col = new Float32Array(cnt * 3);
+    const uv = new Float32Array(cnt * 2), col = wg.attributes.color.array;
     for (let i = 0; i < cnt; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = n.getX(i), nz = n.getZ(i);
       if (nz > 0.6) { uv[i * 2] = (x + 1) / 2; uv[i * 2 + 1] = 0.5 + 0.5 * (y / 0.6); }
       else if (Math.abs(nx) > 0.6) { uv[i * 2] = (z + 1) / 2; uv[i * 2 + 1] = 0.5 * (y / 0.6); }
-      else { uv[i * 2] = (x + 1) / 2; uv[i * 2 + 1] = 0.5 * ((z + 0.3) / 0.6); }
+      else { uv[i * 2] = (x + 1) / 2; uv[i * 2 + 1] = 0.5 * ((z + 0.3) / 0.6) * 0.8 + 0.1; }
       let ao = 1;
-      // niche interiors: strong occlusion towards the back
-      if (Math.abs(x) <= 0.4401 && Math.abs(x) >= 0.0149 && y > Y_MID1 - 0.0005 && y < Y_TOP0 + 0.0005 && z < ZF - FT + 0.0005) {
-        const t = clamp((z - ZI) / (ZF - FT - ZI), 0, 1); ao = 0.5 + 0.5 * Math.pow(t, 0.8);
-        if (Math.abs(y - Y_TOP0) < 0.001) ao *= 0.88; // ceiling
+      // niche interiors: strong occlusion towards the back and into the corners
+      if (Math.abs(x) <= xs[6] + 0.0001 && Math.abs(x) >= 0.0149 && y > Y_MID1 - 0.0005 && y < Y_TOP0 + 0.0005 && z < ZF - FT + 0.0005) {
+        const t = clamp((z - ZI) / (ZF - FT - ZI), 0, 1); ao = 0.42 + 0.58 * Math.pow(t, 0.75);
+        if (Math.abs(y - Y_TOP0) < 0.0015) ao *= 0.80; // ceiling
+        const xa = x < 0 ? xs[3] : xs[5], xb = x < 0 ? xs[4] : xs[6];
+        const corner = (dd) => (dd < 0.0012 ? 1 : 1 - 0.36 * Math.exp(-dd / 0.03));
+        ao *= corner(x - xa) * corner(xb - x) * corner(y - Y_MID1 - 0.006) * corner(Y_TOP0 - y) * corner(z - ZI);
       }
-      if (Math.abs(x) <= 0.4401 && y >= Y_BOT1 - 0.001 && y <= Y_MID0 + 0.001 && z < ZF - 0.03) ao = 0.6; // drawer bay interiors
-      if (y < 0.012) ao *= 0.78 + 0.22 * (y / 0.012);
-      col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = ao;
+      if (Math.abs(x) <= xs[6] && y >= Y_BOT1 - 0.001 && y <= Y_MID0 + 0.001 && z < ZF - 0.03) ao = 0.55; // drawer bay interiors
+      if (y < 0.02) ao *= 0.74 + 0.26 * (y / 0.02);
+      // inside of the flare/foot meets the apron
+      col[i * 3] *= ao; col[i * 3 + 1] *= ao; col[i * 3 + 2] *= ao * 0.98;
     }
     wg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    wg.setAttribute('color', new THREE.BufferAttribute(col, 3));
   }
   group.add(new THREE.Mesh(wg, paintMat));
   group.add(new THREE.Mesh(mergeGeometries(cavity), gapMat));
-  // thin hardboard back (visible from behind and through the gaps)
-  group.add(new THREE.Mesh(prep(new THREE.BoxGeometry(xs[8] - xs[1], BODY_H - Y_BOT0 - 0.005, 0.004).translate(0, (BODY_H + Y_BOT0) / 2, ZB + 0.016)), hardboardMat));
+
+  // cable grommets in each niche back panel: moulded plastic ring + dark hole
+  {
+    const ringProf = [[0.024, 0], [0.0305, 0], [0.032, 0.0012], [0.0318, 0.0026], [0.030, 0.0034], [0.0255, 0.0034], [0.024, 0.0026], [0.024, -0.012]].map(([r, h]) => new THREE.Vector2(r, h));
+    const rg = new THREE.LatheGeometry(ringProf, 32); rg.rotateX(Math.PI / 2);
+    const rings = [], holes = [];
+    for (const cx of [-0.2665, 0.2665]) {
+      const gx = cx + 0.12, gy = Y_MID1 + 0.006 + 0.05;
+      rings.push(prep(rg.clone().translate(gx, gy, NZ0 + e)));
+      holes.push(prep(new THREE.CircleGeometry(0.0242, 32).translate(gx, gy, NZ0 - 0.006)));
+    }
+    group.add(new THREE.Mesh(mergeGeometries(rings), new THREE.MeshStandardMaterial({ color: 0xc9c2b5, roughness: 0.6, metalness: 0 })));
+    group.add(new THREE.Mesh(mergeGeometries(holes), new THREE.MeshStandardMaterial({ color: 0x0d0c0b, roughness: 1 })));
+  }
+
+  // thin hardboard back with nail rows, a joiner strip and two cable cut-outs
+  {
+    const BW = 2048, BH = 512, bc = canvas(BW, BH), b = bc.getContext('2d'), img = b.createImageData(BW, BH), d = img.data;
+    const bx0 = xs[1], bx1 = xs[8], by0 = Y_BOT0 - 0.005 + 0.0025, by1 = BODY_H - 0.0025;
+    for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+      const m = (fbm(x / 60, y / 60, 3) - 0.5) * 0.05 + (vnoise(x / 1.5, y / 1.5) - 0.5) * 0.02;
+      const i = (y * BW + x) * 4; d[i] = clamp(226 * (1 + m), 0, 255); d[i + 1] = clamp(219 * (1 + m), 0, 255); d[i + 2] = clamp(204 * (1 + m), 0, 255); d[i + 3] = 255;
+    }
+    b.putImageData(img, 0, 0);
+    // back canvas is viewed from behind: u runs from +x (left on canvas) to -x
+    const BP = (x, y) => [(bx1 - x) / (bx1 - bx0) * BW, (1 - (y - by0) / (by1 - by0)) * BH];
+    // two sheets meeting at the centre: thin seam + faint edge shading
+    { const [sx] = BP(0, 0); b.fillStyle = 'rgba(70,60,48,0.55)'; b.fillRect(sx - 1, 0, 2, BH); const gr = b.createLinearGradient(sx - 14, 0, sx + 14, 0); gr.addColorStop(0, 'rgba(90,80,65,0)'); gr.addColorStop(0.5, 'rgba(90,80,65,0.12)'); gr.addColorStop(1, 'rgba(90,80,65,0)'); b.fillStyle = gr; b.fillRect(sx - 14, 0, 28, BH); }
+    // nail rows along the edges and over the dividers/shelves
+    const nail = (x, y) => { const [px, py] = BP(x, y); b.fillStyle = 'rgba(60,58,55,0.75)'; b.beginPath(); b.arc(px, py, 1.6, 0, 7); b.fill(); b.fillStyle = 'rgba(120,110,95,0.25)'; b.beginPath(); b.arc(px, py, 3.2, 0, 7); b.fill(); };
+    for (let x = bx0 + 0.04; x < bx1 - 0.02; x += 0.12 + rnd() * 0.02) { nail(x, by1 - 0.012); nail(x, by0 + 0.012); nail(x + 0.03, Y_MID0 + 0.012); }
+    for (const xd of [bx0 + 0.008, xs[2] + 0.015, -0.0, xs[6] + 0.015, bx1 - 0.008]) for (let y = by0 + 0.06; y < by1 - 0.04; y += 0.11) nail(xd, y);
+    // cable cut-outs (rounded rectangles behind each niche)
+    for (const cx of [-0.2665, 0.2665]) {
+      const [px, py] = BP(cx + 0.12, Y_MID1 + 0.06), wpx = 0.11 / (bx1 - bx0) * BW, hpx = 0.06 / (by1 - by0) * BH;
+      b.fillStyle = '#121010'; b.beginPath(); b.roundRect(px - wpx / 2, py - hpx / 2, wpx, hpx, 10); b.fill();
+      b.strokeStyle = 'rgba(150,130,100,0.6)'; b.lineWidth = 1.5; b.stroke();
+    }
+    // smudges where it was handled / pushed against the wall
+    for (let i = 0; i < 14; i++) { b.fillStyle = `rgba(110,100,85,${0.02 + rnd() * 0.03})`; b.beginPath(); b.ellipse(rnd() * BW, rnd() * BH, 10 + rnd() * 40, 6 + rnd() * 20, rnd() * 3, 0, 7); b.fill(); }
+    const hbN = (() => { const w = 512, h = 128, hf = new Float32Array(w * h); for (let i = 0; i < w * h; i++) hf[i] = vnoise((i % w) / 1.3, Math.floor(i / w) / 1.3); return tex(normalFromHeight(hf, w, h, 0.9), false); })();
+    hbN.wrapS = hbN.wrapT = THREE.RepeatWrapping; hbN.repeat.set(4, 1);
+    const hbMat = new THREE.MeshStandardMaterial({ color: 0xfff8ee, map: tex(bc, true), normalMap: hbN, normalScale: new THREE.Vector2(0.12, 0.12), roughness: 0.82, metalness: 0 });
+    const hb = new THREE.BoxGeometry(bx1 - bx0, by1 - by0, 0.004).translate((bx0 + bx1) / 2, (by0 + by1) / 2, ZB + 0.0025);
+    group.add(new THREE.Mesh(prep(hb), hbMat));
+    // painted rear frame rails visible around the hardboard (top rail under the oak, plinth below)
+    const rear = [rbox(bx0, bx1, by1 - 0.0005, BODY_H, ZB, ZB + 0.018, 0.002)];
+    const rg = mergeGeometries(rear.map((q) => { const c = new Float32Array(q.attributes.position.count * 3).fill(0.93); q.setAttribute('color', new THREE.BufferAttribute(c, 3)); return q; }));
+    group.add(new THREE.Mesh(rg, paintMat));
+  }
 
   // ------------------------------------------------------------------ oak top
+  // glued-up solid light oak: three boards across the depth, long flat-sawn grain with cathedrals
   const OW = 4096, OH = 1024;
   const oakC = canvas(OW, OH), oakR = canvas(2048, 512);
+  const boards = [{ z0: 0, z1: 0.152, tone: 0.03, f: 150, ph: 0.3, cz: 0.08 }, { z0: 0.152, z1: 0.318, tone: -0.045, f: 175, ph: 0.71, cz: 0.23 }, { z0: 0.318, z1: 0.476, tone: 0.012, f: 140, ph: 0.12, cz: 0.40 }];
+  const boardOf = (zm) => (zm < boards[0].z1 ? 0 : zm < boards[1].z1 ? 1 : 2);
+  // shared wood colour function (also used for the edge band texture)
+  const oakColour = (xm, zm, out) => {
+    const bi = boardOf(zm), B = boards[bi];
+    const warp = (fbm(xm * 0.35 + bi * 5, zm * 2.4, 3) - 0.5) * 3.2 + (vnoise(xm * 2.2 + bi, zm * 30) - 0.5) * 0.6;
+    let R = (zm - B.z0) * B.f + warp + B.ph * 10;
+    // cathedral arches: rings bulge into long pointed arcs
+    const cats = bi === 0 ? [[0.35, 1], [1.55, -1]] : bi === 1 ? [[1.1, 1], [0.55, -1], [1.85, 1]] : [[0.8, -1], [1.7, -1]];
+    for (const [xa, s] of cats) {
+      const dx = (xm - xa) * s, ramp = smooth(-0.05, 0.5, dx) * (1 - smooth(0.6, 1.1, dx));
+      if (ramp > 0) R += s * 5.5 * ramp * Math.exp(-Math.pow((zm - B.cz) / 0.05, 2));
+    }
+    const t = R - Math.floor(R);
+    const late = smooth(0.55, 0.82, t) * (1 - smooth(0.88, 1.0, t));
+    const amp = 0.45 + 0.55 * fbm(xm * 1.2 + 3 + bi, zm * 6, 2);
+    // fine straight streaks running the full length
+    const st = vnoise(xm * 1.6 + bi * 9, zm * 700), streak = smooth(0.62, 0.9, st) * 0.55;
+    const tone = (fbm(xm * 0.7 + 11, zm * 3.5, 3) - 0.5) * 0.09 + B.tone + (vnoise(xm * 0.3, bi * 3.3) - 0.5) * 0.04;
+    let r = 208, g = 158, b = 96;                         // early wood: light yellow honey
+    const k = clamp(late * amp * 0.9 + streak * 0.35, 0, 1);
+    r += (152 - r) * k; g += (102 - g) * k; b += (54 - b) * k;  // late wood
+    r *= 1 + tone; g *= 1 + tone * 1.05; b *= 1 + tone * 1.25;
+    const pn = vnoise(xm * 80, zm * 2200 + Math.floor(xm * 5) * 13.1);
+    let pore = 0;
+    if (pn > 0.7) { pore = (pn - 0.7) / 0.3 * ((1 - late) * 0.5 + 0.5) * 0.26; r *= 1 - pore; g *= 1 - pore * 1.15; b *= 1 - pore * 1.4; }
+    const rn = vnoise(xm * 240, zm * 650);
+    if (rn > 0.95) { const q = (rn - 0.95) / 0.05 * 0.16; r *= 1 + q * 0.4; g *= 1 + q * 0.4; b *= 1 + q * 0.3; } // silvery ray flecks
+    // slight desaturation toward warm grey
+    const L = (r + g + b) / 3; r += (L - r) * 0.05; g += (L - g) * 0.05; b += (L - b) * 0.05;
+    out[0] = r; out[1] = g; out[2] = b; return k * 0.7 + pore * 2;
+  };
   let oakN;
   {
     const ctx = oakC.getContext('2d'), img = ctx.createImageData(OW, OH), d = img.data;
-    const hw = 1024, hh = 256, hf = new Float32Array(hw * hh);
-    const cats = [{ xa: 0.25, zc: 0.27, s: 1 }, { xa: 1.45, zc: 0.15, s: -1 }, { xa: 1.2, zc: 0.36, s: 1 }, { xa: 0.95, zc: 0.08, s: -1 }];
+    const hw = 1024, hh = 256, hf = new Float32Array(hw * hh), c3 = [0, 0, 0];
     for (let py = 0; py < OH; py++) {
-      const zm = (1 - (py + 0.5) / OH) * TOP_D; // 0 = back, 0.46 = front
+      const zm = (1 - (py + 0.5) / OH) * TOP_D; // 0 = back, 0.475 = front
       for (let px = 0; px < OW; px++) {
         const xm = (px + 0.5) / OW * TOP_L;
-        const warp = (fbm(xm * 0.45, zm * 2.2, 3) - 0.5) * 4.0 + (vnoise(xm * 3, zm * 40) - 0.5) * 0.5;
-        let R = zm * 95 + warp;
-        // cathedral arches: ring lines bulge where a gaussian ridge grows along x
-        for (const c of cats) {
-          const dx = (xm - c.xa) * c.s, ramp = smooth(0, 0.42, dx) * (1 - smooth(0.55, 0.95, dx));
-          if (ramp > 0) R += c.s * 4.5 * ramp * Math.exp(-Math.pow((zm - c.zc) / 0.045, 2));
-        }
-        const t = R - Math.floor(R);
-        const late = smooth(0.62, 0.86, t) * (1 - smooth(0.9, 1.0, t));
-        const amp = 0.3 + 0.4 * fbm(xm * 1.5 + 3, zm * 8, 2);
-        const tone = (fbm(xm * 0.9 + 11, zm * 2.5, 3) - 0.5) * 0.16 + (vnoise(xm * 0.35, 0.5) - 0.5) * 0.08;
-        // base light honey -> late-wood darker
-        let r = 198, g = 141, b = 80;
-        const k = late * amp;
-        r += (150 - r) * k; g += (97 - g) * k; b += (48 - b) * k;
-        r *= 1 + tone; g *= 1 + tone * 1.1; b *= 1 + tone * 1.3;
-        // pores: fine dark dashes along the grain, denser in early wood
-        const pn = vnoise(xm * 90, zm * 2100 + Math.floor(xm * 6) * 13.1);
-        const pd = (1 - late) * 0.6 + 0.4;
-        if (pn > 0.72) { const q = (pn - 0.72) / 0.28 * pd * 0.42; r *= 1 - q; g *= 1 - q * 1.15; b *= 1 - q * 1.4; }
-        // medullary-ray flecks
-        const rn = vnoise(xm * 260, zm * 700);
-        if (rn > 0.955) { const q = (rn - 0.955) / 0.045 * 0.18; r *= 1 - q; g *= 1 - q; b *= 1 - q * 1.2; }
+        const hgt = oakColour(xm, zm, c3);
+        // board seams: faint glue line + tiny shading
+        let s = 1; for (const bz of [boards[0].z1, boards[1].z1]) { const dz = Math.abs(zm - bz); if (dz < 0.0012) s *= 0.9 + 0.1 * dz / 0.0012; }
+        // lighter, sun-touched front edge zone
+        const fe = smooth(0.43, 0.475, zm) * 0.05;
         const i = (py * OW + px) * 4;
-        d[i] = clamp(r, 0, 255); d[i + 1] = clamp(g, 0, 255); d[i + 2] = clamp(b, 0, 255); d[i + 3] = 255;
-        if ((px & 3) === 0 && (py & 3) === 0) hf[(py >> 2) * hw + (px >> 2)] = -k * 0.6 - (pn > 0.72 ? (pn - 0.72) * 2.5 : 0);
+        d[i] = clamp(c3[0] * s * (1 + fe), 0, 255); d[i + 1] = clamp(c3[1] * s * (1 + fe), 0, 255); d[i + 2] = clamp(c3[2] * s * (1 + fe * 0.8), 0, 255); d[i + 3] = 255;
+        if ((px & 3) === 0 && (py & 3) === 0) hf[(py >> 2) * hw + (px >> 2)] = -hgt * 0.7 - (s < 1 ? (1 - s) * 4 : 0);
       }
     }
     ctx.putImageData(img, 0, 0);
-    // faint dust film towards the back / near the wall
-    let gr = ctx.createLinearGradient(0, OH, 0, OH * 0.7); gr.addColorStop(0, 'rgba(200,190,175,0.12)'); gr.addColorStop(1, 'rgba(200,190,175,0)');
-    ctx.fillStyle = gr; ctx.fillRect(0, OH * 0.7, OW, OH * 0.3);
-    oakN = tex(normalFromHeight(hf, hw, hh, 2.2), false);
+    let gr = ctx.createLinearGradient(0, OH, 0, OH * 0.72); gr.addColorStop(0, 'rgba(205,195,180,0.14)'); gr.addColorStop(1, 'rgba(205,195,180,0)');
+    ctx.fillStyle = gr; ctx.fillRect(0, OH * 0.72, OW, OH * 0.28);
+    oakN = tex(normalFromHeight(hf, hw, hh, 2.6), false);
 
-    // roughness: satin base, dust (rougher) at back, micro-scratches and swirl, water rings at the right end, worn front edge
     const rc = oakR.getContext('2d'), RW = 2048, RH = 512;
     const rimg = rc.createImageData(RW, RH), rd = rimg.data;
     for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) {
-      const zf = 1 - y / RH; // 0 back, 1 front
-      let v = 0.36 + (fbm(x / 90, y / 90, 3) - 0.5) * 0.08 + (1 - smooth(0, 0.35, zf)) * 0.14 + smooth(0.94, 1, zf) * 0.06;
+      const zf = 1 - y / RH;
+      let v = 0.40 + (fbm(x / 90, y / 90, 3) - 0.5) * 0.10 + (1 - smooth(0, 0.35, zf)) * 0.14 - smooth(0.9, 1, zf) * 0.07;
       const i = (y * RW + x) * 4; rd[i] = rd[i + 1] = rd[i + 2] = clamp(v * 255, 0, 255); rd[i + 3] = 255;
     }
     rc.putImageData(rimg, 0, 0);
-    for (let i = 0; i < 900; i++) {
+    for (let i = 0; i < 1100; i++) {
       const x = rnd() * RW, y = rnd() * RH, len = 4 + rnd() * 40, a = (rnd() - 0.5) * 0.9 + (rnd() < 0.3 ? Math.PI / 2 : 0);
       rc.strokeStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '40,40,40'},${0.05 + rnd() * 0.12})`; rc.lineWidth = 0.5 + rnd() * 0.6;
       rc.beginPath(); rc.moveTo(x, y); rc.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); rc.stroke();
     }
-    for (let i = 0; i < 70; i++) { // wiping swirls
+    for (let i = 0; i < 80; i++) {
       const x = rnd() * RW, y = 120 + rnd() * (RH - 160), r = 20 + rnd() * 60;
       rc.strokeStyle = `rgba(230,230,230,${0.03 + rnd() * 0.05})`; rc.lineWidth = 0.6; rc.beginPath(); rc.arc(x, y, r, rnd() * 6, rnd() * 6 + 1.5); rc.stroke();
     }
-    for (const [x, y, r] of [[1790, 300, 34], [1835, 268, 33], [1720, 360, 30]]) { // faint water rings (cup bottoms ~7 cm)
+    for (const [x, y, r] of [[1790, 300, 34], [1835, 268, 33], [1720, 360, 30]]) {
       rc.strokeStyle = 'rgba(255,255,255,0.18)'; rc.lineWidth = 2.5; rc.beginPath(); rc.arc(x, y, r, 0, Math.PI * (1.4 + rnd() * 0.6)); rc.stroke();
       rc.strokeStyle = 'rgba(255,255,255,0.08)'; rc.lineWidth = 6; rc.beginPath(); rc.arc(x, y, r - 2, 0.5, 4.5); rc.stroke();
-      ctxRing(ctx, x * 2, y * 2, r * 2);
+      ctx.strokeStyle = 'rgba(150,115,70,0.10)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x * 2, y * 2, r * 2, 0.3, 5.2); ctx.stroke();
     }
   }
-  function ctxRing(ctx, x, y, r) { ctx.strokeStyle = 'rgba(150,110,70,0.10)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, r, 0.3, 5.2); ctx.stroke(); }
-  const oakTex = tex(oakC, true), oakRough = tex(oakR, false);
-  const oakMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff, map: oakTex, roughness: 1, roughnessMap: oakRough, normalMap: oakN, normalScale: new THREE.Vector2(0.35, 0.35),
-    clearcoat: 0.35, clearcoatRoughness: 0.32, metalness: 0, vertexColors: true, shadowSide: THREE.BackSide,
-  });
-  const oakEdgeMat = new THREE.MeshPhysicalMaterial({ color: 0xf2ece6, map: oakTex, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.4, vertexColors: true, shadowSide: THREE.BackSide });
+  // edge texture: front/back edge (u = x along length) with grain lines; ends (end grain) packed in the right strip
+  const EW = 4096, EH = 128, edgeC = canvas(EW, EH);
   {
-    const g = new RoundedBoxGeometry(TOP_L, TOP_T, TOP_D, 3, 0.0028);
+    const ctx = edgeC.getContext('2d'), img = ctx.createImageData(EW, EH), d = img.data, c3 = [0, 0, 0];
+    const SPLIT = 3584; // [0,SPLIT) long edge, [SPLIT,EW) end grain
+    for (let py = 0; py < EH; py++) for (let px = 0; px < EW; px++) {
+      const yf = py / EH, i = (py * EW + px) * 4;
+      if (px < SPLIT) {
+        const xm = px / SPLIT * TOP_L;
+        oakColour(xm, 0.47 - yf * 0.012 + (fbm(xm * 3, yf * 2, 2) - 0.5) * 0.004, c3);
+        const k = 0.97; d[i] = c3[0] * k; d[i + 1] = c3[1] * k; d[i + 2] = c3[2] * k;
+      } else {
+        // end grain: growth-ring arcs and dense pores, a little darker
+        const u = (px - SPLIT) / (EW - SPLIT) * TOP_D, v = yf * TOP_T;
+        const bi = boardOf(u), B = boards[bi];
+        const rr = Math.hypot((u - B.cz) * 1.0, v + 0.06 + bi * 0.02) * 140 + fbm(u * 40, v * 40, 2) * 1.5;
+        const t = rr - Math.floor(rr), late = smooth(0.6, 0.85, t) * (1 - smooth(0.9, 1, t));
+        const pn = vnoise(u * 900, v * 900) > 0.72 ? 0.12 : 0;
+        const k = 0.86 * (1 - late * 0.22 - pn) * (1 + B.tone);
+        d[i] = 196 * k; d[i + 1] = 146 * k; d[i + 2] = 88 * k;
+      }
+      d[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  const oakTex = tex(oakC, true), oakRough = tex(oakR, false), edgeTex = tex(edgeC, true);
+  const oakMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, map: oakTex, roughness: 1, roughnessMap: oakRough, normalMap: oakN, normalScale: new THREE.Vector2(0.22, 0.22),
+    clearcoat: 0.6, clearcoatRoughness: 0.28, metalness: 0, vertexColors: true, shadowSide: THREE.BackSide,
+  });
+  const oakEdgeMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: edgeTex, roughness: 0.48, clearcoat: 0.5, clearcoatRoughness: 0.3, vertexColors: true, shadowSide: THREE.BackSide });
+  {
+    const RAD = 0.0055;
+    const g = new RoundedBoxGeometry(TOP_L, TOP_T, TOP_D, 4, RAD);
     g.translate(0, BODY_H + TOP_T / 2, ZB + TOP_D / 2);
     const top = prep(g), p = top.attributes.position, n = top.attributes.normal, uv = top.attributes.uv, cnt = p.count;
     const col = new Float32Array(cnt * 3);
-    for (let i = 0; i < cnt; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = n.getX(i), ny = n.getY(i);
-      const zf = (z - ZB) / TOP_D, yf = (y - BODY_H) / TOP_T;
-      let u = (x + TOP_L / 2) / TOP_L, v = zf, c = 1;
-      if (Math.abs(ny) < 0.7) {
-        if (Math.abs(nx) > 0.7) { u = x > 0 ? 0.999 - yf * 0.02 : 0.001 + yf * 0.02; c = 0.86; }
-        else { v = zf > 0.5 ? 0.968 + yf * 0.031 : 0.001 + yf * 0.03; c = 0.94; }
+    // classify per triangle by its average normal so a triangle never mixes mappings
+    const faces = [[], []];
+    for (let t = 0; t < cnt; t += 3) {
+      let ax = 0, ay = 0; for (let q = 0; q < 3; q++) { ax += n.getX(t + q); ay += n.getY(t + q); }
+      ax /= 3; ay /= 3;
+      const broad = Math.abs(ay) > 0.75, endFace = !broad && Math.abs(ax) > 0.7;
+      faces[broad ? 0 : 1].push(t);
+      for (let q = 0; q < 3; q++) {
+        const i = t + q, x = p.getX(i), y = p.getY(i), z = p.getZ(i), zf = (z - ZB) / TOP_D, yf = clamp((y - BODY_H) / TOP_T, 0, 1);
+        let u, v, c = 1;
+        if (broad) { u = (x + TOP_L / 2) / TOP_L; v = zf; c = ay < 0 ? 0.8 : 1; }
+        else if (endFace) { u = 3584 / 4096 + clamp(zf, 0, 1) * (512 / 4096); v = yf; c = 0.95; }
+        else { u = clamp((x + TOP_L / 2) / TOP_L, 0, 1) * (3584 / 4096); v = yf; c = zf > 0.5 ? 1 : 0.85; }
+        uv.setXY(i, clamp(u, 0, 1), clamp(v, 0, 1)); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = c;
       }
-      uv.setXY(i, clamp(u, 0, 1), clamp(v, 0, 1)); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = c;
     }
     top.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    // split: broad faces keep the pore normal map, edge faces (heavily stretched UVs) get a plain edge-band material
-    const faces = [[], []], A = top.attributes;
-    for (let t = 0; t < cnt; t += 3) { const ny = (n.getY(t) + n.getY(t + 1) + n.getY(t + 2)) / 3; faces[Math.abs(ny) > 0.7 ? 0 : 1].push(t); }
+    const A = top.attributes;
     for (const [list, mat] of [[faces[0], oakMat], [faces[1], oakEdgeMat]]) {
-      const g = new THREE.BufferGeometry();
+      const gg = new THREE.BufferGeometry();
       for (const key of ['position', 'normal', 'uv', 'color']) {
         const src = A[key], sz = src.itemSize, arr = new Float32Array(list.length * 3 * sz);
         list.forEach((t, j) => { for (let q = 0; q < 3 * sz; q++) arr[j * 3 * sz + q] = src.array[t * sz + q]; });
-        g.setAttribute(key, new THREE.BufferAttribute(arr, sz));
+        gg.setAttribute(key, new THREE.BufferAttribute(arr, sz));
       }
-      group.add(new THREE.Mesh(g, mat));
+      group.add(new THREE.Mesh(gg, mat));
     }
   }
 
-  // ------------------------------------------------------------------ chrome mushroom knobs
+  // ------------------------------------------------------------------ brushed-nickel mushroom knobs
   {
-    const prof = [[0.0001, 0], [0.0072, 0], [0.0074, 0.0012], [0.0058, 0.0028], [0.0049, 0.006], [0.0047, 0.011], [0.0058, 0.0145],
-      [0.0095, 0.0168], [0.0127, 0.0185], [0.0136, 0.0198], [0.0134, 0.0213], [0.0118, 0.0229], [0.0085, 0.0242], [0.0045, 0.0249], [0.0001, 0.0251]]
+    const prof = [[0.0001, 0], [0.0085, 0], [0.0087, 0.0012], [0.0068, 0.003], [0.0054, 0.0065], [0.0051, 0.0115], [0.0064, 0.015],
+      [0.0105, 0.0172], [0.0141, 0.0190], [0.0152, 0.0204], [0.0150, 0.0220], [0.0132, 0.0237], [0.0095, 0.0251], [0.005, 0.0259], [0.0001, 0.0261]]
       .map(([r, h]) => new THREE.Vector2(r, h));
-    const base = new THREE.LatheGeometry(prof, 28); base.rotateX(Math.PI / 2);
+    const base = new THREE.LatheGeometry(prof, 32); base.rotateX(Math.PI / 2);
     const knobs = [];
-    for (const [x, y, dz] of [[-0.53, 0.40, 0], [0.53, 0.40, 0.0009], [-0.2275, 0.21, 0], [0.2275, 0.21 - 0.0008, 0]]) knobs.push(prep(base.clone().translate(x, y, ZF + dz)));
-    const chrome = new THREE.MeshStandardMaterial({ color: 0xc9c9c6, metalness: 1, roughness: 0.24 });
-    group.add(new THREE.Mesh(mergeGeometries(knobs), chrome));
-  }
-
-  // ------------------------------------------------------------------ cables over the back edge
-  {
-    const cab = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.5 });
-    const ytop = BODY_H + TOP_T, r = 0.0026;
-    const mk = (pts, rad) => prep(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'centripetal'), 60, rad, 6, false));
-    const c1 = mk([[-0.31, 0.04, ZB + 0.010], [-0.305, 0.3, ZB + 0.009], [-0.30, ytop - 0.014, ZB - 0.0025], [-0.30, ytop + 0.0004, ZB - 0.0022], [-0.299, ytop + r, ZB + 0.008], [-0.297, ytop + r, ZB + 0.03],
-      [-0.285, ytop + r, ZB + 0.065], [-0.25, ytop + r, ZB + 0.085], [-0.20, ytop + r, ZB + 0.088], [-0.16, ytop + r, ZB + 0.083]], r);
-    const c2 = mk([[0.36, 0.04, ZB + 0.012], [0.352, 0.3, ZB + 0.010], [0.345, ytop - 0.014, ZB - 0.002], [0.345, ytop + 0.0003, ZB - 0.0018], [0.344, ytop + 0.0022, ZB + 0.007], [0.343, ytop + 0.0022, ZB + 0.025],
-      [0.35, ytop + 0.0022, ZB + 0.05], [0.375, ytop + 0.0022, ZB + 0.062], [0.405, ytop + 0.0022, ZB + 0.058]], 0.0022);
-    const plug1 = prep(new RoundedBoxGeometry(0.032, 0.010, 0.013, 2, 0.003).rotateY(0.1).translate(-0.145, ytop + 0.005, ZB + 0.0815));
-    const plug2 = prep(new RoundedBoxGeometry(0.02, 0.0065, 0.009, 2, 0.002).rotateY(0.12).translate(0.414, ytop + 0.0033, ZB + 0.057));
-    group.add(new THREE.Mesh(mergeGeometries([c1, c2, plug1, plug2]), cab));
+    for (const [x, y, dz] of [[...KD[0], 0], [...KD[1], 0.001], [...KD[2], 0], [KD[3][0], KD[3][1] - 0.0009, 0]]) knobs.push(prep(base.clone().translate(x, y, ZF + dz)));
+    // concentric brushing as a fine radial-ish roughness variation
+    const kc = canvas(256, 64), kx = kc.getContext('2d'); kx.fillStyle = '#6a6a6a'; kx.fillRect(0, 0, 256, 64);
+    for (let i = 0; i < 64; i++) { kx.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '0,0,0'},${0.05 + rnd() * 0.1})`; kx.fillRect(0, i, 256, 1); }
+    const nickel = new THREE.MeshStandardMaterial({ color: 0xd8d7d2, metalness: 1, roughness: 0.62, roughnessMap: tex(kc, false), envMapIntensity: 1.2 });
+    group.add(new THREE.Mesh(mergeGeometries(knobs), nickel));
   }
 
   // ------------------------------------------------------------------ soft contact/AO shadow on the floor
   {
     const c = canvas(512, 128), g = c.getContext('2d');
-    const rg = g.createLinearGradient(0, 0, 0, 128);
-    g.fillStyle = 'rgba(0,0,0,0)'; g.fillRect(0, 0, 512, 128);
-    for (let i = 0; i < 18; i++) { const k = i / 18; g.fillStyle = `rgba(0,0,0,${0.05})`; const m = 4 + k * 26; g.beginPath(); g.roundRect(m * 1.2, m, 512 - m * 2.4, 128 - m * 2, 20); g.fill(); }
+    for (let i = 0; i < 18; i++) { const k = i / 18; g.fillStyle = 'rgba(255,255,255,0.05)'; const m = 4 + k * 26; g.beginPath(); g.roundRect(m * 1.2, m, 512 - m * 2.4, 128 - m * 2, 20); g.fill(); }
     const t = new THREE.CanvasTexture(c);
-    const m = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: t, transparent: true, opacity: 0.7, depthWrite: false });
-    const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.99, 0.45), m);
+    const m = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: t, transparent: true, opacity: 0.45, depthWrite: false });
+    const decal = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.45), m);
     decal.rotation.x = -Math.PI / 2; decal.position.set(0, 0.0007, -0.004);
-    decal.customDepthMaterial = new THREE.MeshDepthMaterial({ transparent: true, opacity: 0, alphaTest: 0.5 });
     decal.renderOrder = -1;
     group.add(decal);
+    // small dark contact pads under each foot
+    const fc = canvas(64, 64), fg = fc.getContext('2d'), rg = fg.createRadialGradient(32, 32, 4, 32, 32, 31); rg.addColorStop(0, 'rgba(255,255,255,0.8)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    fg.fillStyle = rg; fg.fillRect(0, 0, 64, 64);
+    const fm = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: new THREE.CanvasTexture(fc), transparent: true, opacity: 0.3, depthWrite: false });
+    const pads = [];
+    for (const [x, z] of [[-XO + 0.02, ZF - 0.02], [XO - 0.02, ZF - 0.02], [-XO + 0.02, ZB + 0.05], [XO - 0.02, ZB + 0.05]]) pads.push(new THREE.PlaneGeometry(0.085, 0.085).rotateX(-Math.PI / 2).translate(x, 0.0009, z));
+    const pm = new THREE.Mesh(mergeGeometries(pads), fm); pm.renderOrder = -1; group.add(pm);
   }
 
   return group;

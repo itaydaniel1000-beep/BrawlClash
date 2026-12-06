@@ -1,5 +1,6 @@
 // Three-seat grey-brown microfibre power-recliner sofa (procedural, metres, front = +z).
 import { mergeGeometries } from '../vendor/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from '../vendor/addons/geometries/RoundedBoxGeometry.js';
 
 export function build(THREE) {
   const group = new THREE.Group();
@@ -84,63 +85,6 @@ export function build(THREE) {
     if (o.matrix) g.applyMatrix4(o.matrix);
     return smoothNormals(g);
   }
-  // Closed 2D path (array of [x,y]) resampled to points. Segments: {line:[x,y]} or {arc:[cx,cy,r,a0,a1]}
-  function samplePath(start, segs, stepLine, stepArc) {
-    const pts = [start.slice()]; let cur = start.slice();
-    for (const s of segs) {
-      if (s.line) { const [x, y] = s.line, L = Math.hypot(x - cur[0], y - cur[1]), n = Math.max(1, Math.round(L / (s.step || stepLine))); for (let i = 1; i <= n; i++) pts.push([cur[0] + (x - cur[0]) * i / n, cur[1] + (y - cur[1]) * i / n]); cur = [x, y]; }
-      else { const [cx, cy, r, a0, a1] = s.arc, L = Math.abs(a1 - a0) * r, n = Math.max(2, Math.round(L / (s.step || stepArc))); for (let i = 1; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } cur = pts[pts.length - 1].slice(); }
-    }
-    const f = pts[0], l = pts[pts.length - 1]; if (Math.hypot(f[0] - l[0], f[1] - l[1]) < 1e-6) pts.pop();
-    return pts;
-  }
-  // Extrude a closed (star-shaped about c) 2D profile along z, with bevelled, slightly domed end caps.
-  function softExtrude(o) {
-    const prof = o.profile, M = prof.length, c = o.center, z0 = o.z0, z1 = o.z1, b = o.bevel;
-    // outward 2D normals
-    const n2 = prof.map((p, i) => { const a = prof[(i - 1 + M) % M], q = prof[(i + 1) % M]; const tx = q[0] - a[0], ty = q[1] - a[1]; const l = Math.hypot(tx, ty) || 1; return [ty / l, -tx / l]; });
-    // ensure outward (compare with centre direction)
-    let sgn = 0; for (let i = 0; i < M; i++) sgn += n2[i][0] * (prof[i][0] - c[0]) + n2[i][1] * (prof[i][1] - c[1]); if (sgn < 0) n2.forEach((n) => { n[0] = -n[0]; n[1] = -n[1]; });
-    const rings = []; // each ring: {s (scale toward centre), off (inset), z, cap}
-    const capN = o.capRings || 6, bevN = o.bevelRings || 4;
-    for (let i = capN; i >= 1; i--) rings.push({ s: i / capN * 0, t: i / capN, off: b, z: z0, cap: -1 });
-    for (let i = 0; i <= bevN; i++) { const a = i / bevN * Math.PI / 2; rings.push({ t: 0, off: b * (1 - Math.sin(a)), z: z0 + b - b * Math.cos(a), cap: 0 }); }
-    const nz = Math.max(1, Math.ceil((z1 - z0 - 2 * b) / (o.zstep || 0.04)));
-    for (let i = 1; i < nz; i++) rings.push({ t: 0, off: 0, z: z0 + b + (z1 - z0 - 2 * b) * i / nz, cap: 0 });
-    for (let i = 0; i <= bevN; i++) { const a = i / bevN * Math.PI / 2; rings.push({ t: 0, off: b * (1 - Math.cos(a)), z: z1 - b + b * Math.sin(a), cap: 0 }); }
-    for (let i = 1; i <= capN; i++) rings.push({ t: i / capN, off: b, z: z1, cap: 1 });
-    const pos = [], uv = [], idx = [];
-    const P = new V3();
-    const per = []; let acc = 0; for (let i = 0; i < M; i++) { per.push(acc); const q = prof[(i + 1) % M]; acc += Math.hypot(q[0] - prof[i][0], q[1] - prof[i][1]); }
-    for (const r of rings) {
-      for (let i = 0; i < M; i++) {
-        let x = prof[i][0] - n2[i][0] * r.off, y = prof[i][1] - n2[i][1] * r.off;
-        const k = 1 - fade(r.t) * 0.999; // shrink toward centre on caps
-        if (r.cap) { const hy = o.capSpan || 0, tx = c[0], ty = clamp(y, c[1] - hy, c[1] + hy); x = tx + (x - tx) * (1 - r.t); y = ty + (y - ty) * (1 - r.t); }
-        P.set(x, y, r.z);
-        const info = { i, t: r.t, cap: r.cap, n2: n2[i], s: per[i], ring: r };
-        if (o.deform) o.deform(P, info);
-        pos.push(P.x, P.y, P.z);
-        if (r.cap) uv.push(x, y); else uv.push(per[i], r.z);
-        void k;
-      }
-    }
-    for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < M; i++) {
-      const A = r * M + i, B = r * M + (i + 1) % M, C = (r + 1) * M + (i + 1) % M, D = (r + 1) * M + i;
-      idx.push(A, B, C, A, C, D);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    // fix winding: check a side quad normal against outward
-    g.computeVertexNormals();
-    const midRing = Math.floor(rings.length / 2) * M, nrm = g.attributes.normal;
-    let dot = 0; for (let i = 0; i < M; i++) dot += nrm.getX(midRing + i) * n2[i][0] + nrm.getY(midRing + i) * n2[i][1];
-    if (dot < 0) { for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } g.setIndex(idx); }
-    if (o.matrix) g.applyMatrix4(o.matrix);
-    return smoothNormals(g);
-  }
 
   // ------------------------------------------------------------------ textures
   function makeFabricMaps(N = 512, opt = {}) {
@@ -192,14 +136,13 @@ export function build(THREE) {
     for (const t of [map, nrm]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
     return { map, nrm };
   }
-  const fab = makeFabricMaps(512, { cell: 4, grid: 0.10, normal: 2.4, streaks: 900, contrast: 0.24 });
-  const knit = makeFabricMaps(256, { cell: 3, grid: 0.25, weave: 2.5, normal: 3, contrast: 0.2 });
-  const TILE = 0.12; // metres per texture tile
+  const fab = makeFabricMaps(512, { cell: 2, grid: 0.05, normal: 1.6, streaks: 700, contrast: 0.2, weave: 0.4 });
+  const TILE = 0.16; // metres per texture tile
   const rep = (t, s) => { const c = t.clone(); c.repeat.set(1 / s, 1 / s); c.needsUpdate = true; return c; };
 
   function stripeMap() {
     const c = document.createElement('canvas'); c.width = 64; c.height = 512; const g = c.getContext('2d');
-    const cols = ['#d8566e', '#e98a4a', '#7c5a8e', '#9b9a9c', '#e5677d', '#f0a35c', '#5f4a78', '#c9c4c0', '#d34a65', '#f2b56b'];
+    const cols = ['#c9566c', '#e0844e', '#6f5585', '#8f8d90', '#d9667a', '#e89a5a', '#57456f', '#bdb8b4', '#c84a62', '#e6aa66'];
     let y = 0, k = 0; while (y < 512) { const hgt = 18 + ((k * 37) % 23); g.fillStyle = cols[k % cols.length]; g.fillRect(0, y, 64, hgt); y += hgt; k++; }
     const im = g.getImageData(0, 0, 64, 512); for (let i = 0; i < im.data.length; i += 4) { const n = (Math.random() - 0.5) * 18; im.data[i] += n; im.data[i + 1] += n; im.data[i + 2] += n; } g.putImageData(im, 0, 0);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
@@ -207,230 +150,216 @@ export function build(THREE) {
 
   // ------------------------------------------------------------------ materials
   const mats = {
-    fabric: new THREE.MeshPhysicalMaterial({ color: 0x675f59, map: rep(fab.map, TILE), normalMap: rep(fab.nrm, TILE), normalScale: new THREE.Vector2(1.0, 1.0), roughness: 0.93, sheen: 0.45, sheenColor: new THREE.Color(0x8f867e), sheenRoughness: 0.75, specularIntensity: 0.3, vertexColors: true }),
+    fabric: new THREE.MeshPhysicalMaterial({ color: 0x77716c, map: rep(fab.map, TILE), normalMap: rep(fab.nrm, TILE), normalScale: new THREE.Vector2(0.7, 0.7), roughness: 1.0, sheen: 0.3, sheenColor: new THREE.Color(0x8a847e), sheenRoughness: 0.95, specularIntensity: 0.04, vertexColors: true }),
     plastic: new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.55, vertexColors: true }),
-    piping: new THREE.MeshPhysicalMaterial({ color: 0x6c645e, map: rep(fab.map, 0.05), roughness: 0.85, sheen: 0.35, sheenColor: new THREE.Color(0x9a9088), sheenRoughness: 0.6, specularIntensity: 0.3, vertexColors: true }),
-    blue: new THREE.MeshPhysicalMaterial({ color: 0x34496a, map: rep(fab.map, 0.08), normalMap: rep(fab.nrm, 0.08), normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.85, sheen: 0.6, sheenColor: new THREE.Color(0x6a7fa0), sheenRoughness: 0.5, specularIntensity: 0.3, vertexColors: true }),
-    stripe: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: stripeMap(), normalMap: rep(fab.nrm, 0.1), normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.9, sheen: 0.3, sheenColor: new THREE.Color(0xffffff), sheenRoughness: 0.6, specularIntensity: 0.3, vertexColors: true }),
-    green: new THREE.MeshPhysicalMaterial({ color: 0x173524, map: rep(fab.map, 0.1), roughness: 0.75, sheen: 1, sheenColor: new THREE.Color(0x4f8a63), sheenRoughness: 0.35, specularIntensity: 0.3, vertexColors: true }),
-    black: new THREE.MeshPhysicalMaterial({ color: 0x141414, map: rep(fab.map, 0.1), normalMap: rep(fab.nrm, 0.06), roughness: 0.9, sheen: 0.8, sheenColor: new THREE.Color(0x3a3a3a), sheenRoughness: 0.5, specularIntensity: 0.3, vertexColors: true }),
-    grey: new THREE.MeshPhysicalMaterial({ color: 0x75777b, map: rep(knit.map, 0.03), normalMap: rep(knit.nrm, 0.03), normalScale: new THREE.Vector2(1, 1), roughness: 0.92, sheen: 0.4, sheenColor: new THREE.Color(0xb0b2b6), sheenRoughness: 0.6, side: THREE.DoubleSide, specularIntensity: 0.3, vertexColors: true }),
+    button: new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.35, metalness: 0.6, vertexColors: true }),
+    blue: new THREE.MeshPhysicalMaterial({ color: 0x34496a, map: rep(fab.map, 0.06), normalMap: rep(fab.nrm, 0.06), normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.9, sheen: 0.5, sheenColor: new THREE.Color(0x5a6f90), sheenRoughness: 0.6, specularIntensity: 0.15, vertexColors: true }),
+    stripe: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: stripeMap(), normalMap: rep(fab.nrm, 0.06), normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.95, sheen: 0.25, sheenColor: new THREE.Color(0xffffff), sheenRoughness: 0.7, specularIntensity: 0.1, vertexColors: true }),
+    green: new THREE.MeshPhysicalMaterial({ color: 0x163222, map: rep(fab.map, 0.06), roughness: 0.8, sheen: 1, sheenColor: new THREE.Color(0x3f7552), sheenRoughness: 0.4, specularIntensity: 0.15, vertexColors: true }),
     cable: new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.4, vertexColors: true }),
   };
   const parts = []; // {geo, mat, col(x,y,z,nx,ny,nz)->mult}
-  const add = (geo, mat, col) => { parts.push({ geo, mat, col }); return geo; };
+  const add = (geo, mat, col) => { if (!geo.index) geo.setIndex([...Array(geo.attributes.position.count).keys()]); parts.push({ geo, mat, col }); return geo; };
 
   // ------------------------------------------------------------------ dimensions
   const W = 2.15, ARM = 0.27, IN = W / 2 - ARM; // inner half width 0.805
-  const SW = (2 * IN) / 3; // seat width
+  const SW = (2 * IN) / 3; // seat width ~0.537
   const ZF = 0.49, ZB = -0.49;
   const seatX = [-SW, 0, SW];
-  const pile = () => 0.96 + rnd() * 0.08;
-  const mottle = (x, y, z) => 1 + (fbm(x * 5, y * 5, z * 5, 3) - 0.5) * 0.10 + (vnoise(x * 1.7 + 9, y * 1.7, z * 1.7) - 0.5) * 0.06;
+  const pile = () => 0.95 + rnd() * 0.10;
+  const mottle = (x, y, z) => 1 + (fbm(x * 5, y * 5, z * 5, 3) - 0.5) * 0.07 + (vnoise(x * 1.7 + 9, y * 1.7, z * 1.7) - 0.5) * 0.05;
 
-  // ------------------------------------------------------------------ base / plinth
-  add(softBox({ lo: [-IN - 0.01, 0.022, -0.46], hi: [IN + 0.01, 0.31, 0.466], r: { x: 0.02, y: [0.012, 0.02], z: 0.02 }, step: [0.2, 0.06, 0.2], ne: 3, skip: ['y+', 'y-'],
-    deform: (P, N) => { if (N.z > 0.5) P.z += 0.003 * (1 - P.y * P.y * 0); },
-  }), 'fabric', (x, y, z, nx, ny, nz) => {
-    let m = 0.97 * mottle(x, y, z);
-    if (nz < -0.5) m *= 0.72; // darker non-woven rear
-    if (y < 0.04) m *= 0.55; // dark kick strip
-    // dark seams around footrest panels
-    if (nz > 0.5 && y < 0.27) { for (const xc of seatX) { const dx = Math.abs(x - xc) - 0.25, dy = Math.max(0.035 - y, y - 0.255); const d = Math.max(dx, dy); if (d > -0.004 && d < 0.006) m *= 0.4; } }
-    return m;
-  });
-  // continuous rear panel behind the back modules
-  add(softBox({ lo: [-IN - 0.005, 0.03, -0.482], hi: [IN + 0.005, 0.78, -0.40], r: { x: 0.02, y: [0.015, 0.04], z: 0.02 }, step: [0.14, 0.12, 0.1], ne: 2, skip: ['z+', 'y-'],
-    deform: (P, N, U) => { if (N.z < -0.5) P.z -= 0.006 * (1 - U[0] ** 8) * (1 - U[1] * U[1]) + 0.002 * Math.sin(P.x * 11.7); },
-  }), 'fabric', (x, y, z, nx, ny, nz) => (nz < -0.5 ? (y < 0.4 ? 0.62 : 0.8) : 1) * mottle(x, y, z));
-  // footrest panels
+  // ------------------------------------------------------------------ base / plinth (box under the seats, mostly hidden)
+  add(softBox({ lo: [-IN - 0.005, 0.024, -0.47], hi: [IN + 0.005, 0.30, 0.455], r: { x: 0.01, y: 0.01, z: 0.01 }, step: [0.3, 0.1, 0.3], ne: 2, skip: ['y+', 'y-'] }),
+    'fabric', (x, y, z) => 0.9 * mottle(x, y, z));
+
+  // ------------------------------------------------------------------ footrest flaps: flush, softly padded, one per seat, thin split lines
   seatX.forEach((xc, si) => {
     const pl = pile();
-    add(softBox({ lo: [xc - 0.25, 0.036, 0.42], hi: [xc + 0.25, 0.254, 0.474], r: { x: 0.03, y: 0.03, z: [0, 0.012] }, step: [0.06, 0.05, 0.05], ne: 3, skip: ['z-'],
-      deform: (P, N, U) => { if (N.z > 0.3) { P.z += 0.006 * (1 - U[0] * U[0]) * (1 - U[1] * U[1]) + 0.0012 * Math.sin(P.x * 90 + si) * (1 - U[1] * U[1]); } },
-    }), 'fabric', (x, y, z, nx, ny, nz) => pl * mottle(x, y, z) * (0.94 + 0.06 * sstep(0.03, 0.12, y)));
+    add(softBox({ lo: [xc - SW / 2 + (si === 0 ? -0.012 : 0.0025), 0.03, 0.40], hi: [xc + SW / 2 + (si === 2 ? 0.012 : -0.0025), 0.305, 0.472], r: { x: 0.014, y: [0.018, 0.02], z: [0.0, 0.016] }, step: [0.05, 0.035, 0.08], ne: 3, skip: ['z-'],
+      deform: (P, N, U) => {
+        const f = Math.max(0, N.z);
+        P.z += f * (0.006 * (1 - U[0] ** 4) * (1 - U[1] ** 4) + 0.0015 * Math.sin(P.x * 37 + si * 2) * (1 - U[1] ** 2));
+        P.z += f * 0.0012 * (fbm(P.x * 12 + si, P.y * 12, 0) - 0.5);
+      },
+    }), 'fabric', (x, y, z, nx, ny, nz) => pl * mottle(x, y, z) * (0.95 + 0.05 * sstep(0.03, 0.14, y)) * (si === 0 ? 1.02 : 1));
   });
 
-  // ------------------------------------------------------------------ seat cushions
+  // ------------------------------------------------------------------ seat cushions (one per seat module, rounded nose overhanging the flap)
   seatX.forEach((xc, si) => {
-    const pl = pile(), used = si === 0;
-    add(softBox({ lo: [xc - SW / 2 - 0.006, 0.285, -0.34], hi: [xc + SW / 2 + 0.006, 0.442, ZF], r: { x: 0.008, y: [0.03, 0.04], z: [0.03, 0.072] }, step: [0.035, 0.07, 0.035], ne: 4, skip: ['y-', 'x-', 'x+', 'z-'],
+    const pl = pile(), used = si === 0, mid = si === 1;
+    add(softBox({ lo: [xc - SW / 2 - 0.008, 0.27, -0.36], hi: [xc + SW / 2 + 0.008, 0.445, ZF], r: { x: 0.012, y: [0.03, 0.045], z: [0.03, 0.075] }, step: [0.042, 0.08, 0.04], ne: 4, skip: ['y-', 'z-', ...(si === 0 ? [] : ['x-']), ...(si === 2 ? [] : ['x+'])],
       deform: (P, N, U) => {
         const up = Math.max(0, N.y);
-        // crown
-        P.y += 0.016 * up * (1 - U[0] * U[0]) * (1 - Math.pow(Math.max(0, (U[2] - 0.1) / 1.1), 2) * 0.7);
-        // general soft bulge of front nose
-        if (N.z > 0.3) P.z += 0.006 * (1 - U[0] * U[0]) * N.z;
+        // crown, highest a little behind the nose
+        P.y += 0.018 * up * (1 - U[0] ** 4) * (1 - Math.pow(Math.max(0, (U[2] - 0.15) / 1.15), 2) * 0.8);
+        // nose: bulges forward and slightly down (overhang onto the flap)
+        if (N.z > 0.2) { P.z += 0.008 * (1 - U[0] ** 4) * N.z; P.y -= 0.004 * N.z * (1 - U[0] ** 2); }
+        // seam sides pinch in a little where neighbouring seats meet
+        if (Math.abs(N.x) > 0.3) P.y -= 0.004 * sstep(0.85, 1, Math.abs(U[0]));
         // sitting dip
-        const dx = P.x - xc, dz = P.z - 0.12;
-        const r2 = (dx / 0.17) ** 2 + (dz / 0.19) ** 2;
-        const dip = (used ? 0.02 : 0.008) * Math.exp(-r2);
+        const dx = P.x - xc, dz = P.z - 0.10;
+        const r2 = (dx / 0.19) ** 2 + (dz / 0.21) ** 2;
+        const dip = (used ? 0.032 : mid ? 0.018 : 0.014) * Math.exp(-r2);
         P.y -= dip * up;
         // radial creases around the dip
         const ang = Math.atan2(dz, dx), rr = Math.sqrt(r2);
-        P.y -= up * (used ? 0.0022 : 0.001) * Math.max(0, Math.sin(ang * 7 + fbm(P.x * 9, 0, P.z * 9) * 4)) ** 3 * sstep(0.5, 1.0, rr) * (1 - sstep(1.4, 2.4, rr));
+        P.y -= up * (used ? 0.0028 : 0.0015) * Math.max(0, Math.sin(ang * 6 + fbm(P.x * 9, 0, P.z * 9) * 4)) ** 3 * sstep(0.6, 1.0, rr) * (1 - sstep(1.4, 2.3, rr));
+        // fabric drawn toward the back: shallow longitudinal folds near the back
+        P.y -= up * 0.0018 * Math.max(0, Math.sin(P.x * 55 + fbm(P.x * 5, si, 0) * 6)) ** 2 * sstep(0.0, -0.25, P.z);
         // fine wrinkles near arms
         const da = IN - Math.abs(P.x);
-        if (da < 0.06) P.y -= up * 0.002 * Math.max(0, Math.sin(P.z * 70 + P.x * 20)) * (1 - da / 0.06);
+        if (da < 0.07) P.y -= up * 0.0025 * Math.max(0, Math.sin(P.z * 60 + P.x * 25)) ** 2 * (1 - da / 0.07);
         // soft uneven stuffing
-        P.y += up * 0.004 * (fbm(P.x * 7 + si * 5, 0, P.z * 7) - 0.5);
-        // welt seam where the seat top rolls over into the nose
-        if (P.z > 0.3) { const ang = Math.atan2(N.y, N.z); const sg = Math.exp(-(((ang - 0.95) / 0.12) ** 2)); P.x -= N.x * 0; P.y -= N.y * 0.0025 * sg; P.z -= N.z * 0.0025 * sg; }
-        // seat pulled down at back where it tucks under the back cushion
-        P.y -= up * 0.02 * sstep(-0.05, -0.2, P.z);
+        P.y += up * 0.005 * (fbm(P.x * 6 + si * 5, 0, P.z * 6) - 0.5);
+        // seat tucks down where it disappears under the back
+        P.y -= up * 0.028 * sstep(-0.02, -0.16, P.z);
       },
     }), 'fabric', (x, y, z, nx, ny, nz) => {
       let m = pl * mottle(x, y, z);
-      if (used) m *= 1 + 0.06 * Math.exp(-(((x - xc) / 0.18) ** 2 + ((z - 0.12) / 0.2) ** 2)); // crushed pile lighter
-      if (z > 0.3) { const ang = Math.atan2(ny, nz); m *= 1 - 0.18 * Math.exp(-(((ang - 0.95) / 0.1) ** 2)); }
-      // smudges on nose
-      if (z > 0.42 && ny < 0.9) m *= 1 - 0.08 * sstep(0.62, 0.8, fbm(x * 14, y * 14, si * 3.1, 2));
+      if (used) m *= 1 + 0.06 * Math.exp(-(((x - xc) / 0.18) ** 2 + ((z - 0.10) / 0.2) ** 2)); // crushed pile lighter
+      if (z > 0.42 && ny < 0.9) m *= 1 - 0.07 * sstep(0.6, 0.8, fbm(x * 14, y * 14, si * 3.1, 2)); // smudges on the nose
       return m;
     });
   });
 
-  // ------------------------------------------------------------------ backs
-  const tilt = -0.12, pivY = 0.42, pivZ = -0.30;
-  const backM = new THREE.Matrix4().makeTranslation(0, pivY, pivZ).multiply(new THREE.Matrix4().makeRotationX(tilt)).multiply(new THREE.Matrix4().makeTranslation(0, -pivY, -pivZ));
+  // ------------------------------------------------------------------ backs: one tall upholstered section per seat (headrest roll + lumbar, seam crease between)
+  const frontZ = (y) => -0.105 - 0.055 * (y - 0.45) / 0.57
+    + 0.058 * Math.exp(-(((y - 0.565) / 0.105) ** 2))
+    + 0.042 * Math.exp(-(((y - 0.875) / 0.085) ** 2))
+    - 0.034 * Math.exp(-(((y - 0.738) / 0.016) ** 2))
+    - 0.03 * sstep(0.5, 0.42, y);
+  const BACK_TOP = 1.02;
   seatX.forEach((xc, si) => {
-    const pl = pile(), pl2 = pl * (0.97 + rnd() * 0.06);
-    // rear shell
-    add(softBox({ lo: [xc - 0.272, 0.30, -0.425], hi: [xc + 0.272, 0.93, -0.28], r: { x: 0.035, y: [0.02, 0.05], z: [0.03, 0.03] }, step: [0.08, 0.08, 0.08], ne: 3, skip: ['y-', 'z+'], matrix: backM,
-      deform: (P, N, U) => { if (N.z < -0.5) P.z -= 0.007 * (1 - U[0] * U[0]) * (1 - U[1] * U[1]); },
-    }), 'fabric', (x, y, z, nx, ny, nz) => pl * mottle(x, y, z) * (nz < -0.5 && y < 0.55 ? 0.8 : 1));
-    // lumbar / body cushion
-    add(softBox({ lo: [xc - 0.272, 0.38, -0.34], hi: [xc + 0.272, 0.735, -0.085], r: { x: 0.05, y: [0.07, 0.065], z: [0.03, 0.085] }, step: [0.045, 0.016, 0.1], ne: 4, skip: ['z-', 'y-'], matrix: backM,
+    const pl = pile(), lean = (rnd() - 0.5) * 0.006;
+    add(softBox({ lo: [xc - SW / 2, 0.035, ZB], hi: [xc + SW / 2, BACK_TOP, -0.20], r: { x: [0.03, 0.03], y: [0.02, 0.105], z: [0.05, 0.10] }, step: [0.08, 0.019, 0.14], ne: 4, skip: ['y-'],
       deform: (P, N, U) => {
-        const fz = Math.max(0, N.z);
-        const vy = (P.y - 0.38) / 0.355; // 0 bottom .. 1 top
-        const prof = Math.sin(Math.PI * clamp(vy * 0.9 + 0.05, 0, 1)) ** 0.8;
-        P.z += fz * (0.028 * (1 - U[0] * U[0]) ** 0.7 * prof + 0.006);
-        // horizontal compression wrinkles where people lean
-        const wmask = Math.max(0, 1 - (U[0] / 0.75) ** 2) * sstep(0.15, 0.35, vy) * (1 - sstep(0.6, 0.8, vy));
-        const ph = P.y * 70 + 4 * fbm(P.x * 4, si * 1.7, 0) + si * 2 + 1.5 * (U[0] * U[0]);
-        P.z -= fz * 0.0045 * wmask * Math.pow(Math.max(0, Math.sin(ph)), 6) * (0.4 + fbm(P.x * 6 + si, P.y * 3, 1));
-        // diagonal tension folds from the upper corners
-        for (const sx of [-1, 1]) {
-          const cx = xc + sx * 0.22, dx = (P.x - cx) * sx, dy = P.y - 0.70;
+        const z0 = P.z, w = sstep(-0.42, -0.21, z0); // 0 at rear, 1 at the front face
+        // rear upright, top leans in slightly
+        P.z += 0.025 * sstep(0.55, 1.0, P.y) * (1 - w);
+        // front profile: lean back, lumbar bulge, seam crease, headrest roll
+        const yy = Math.min(P.y, 0.985);
+        P.z += (frontZ(yy) + 0.20) * w + lean * sstep(0.4, 1, P.y) * w;
+        // pillowy: front face domed across the width, more toward the middle
+        const dome = (1 - U[0] ** 4);
+        P.z += w * dome * (0.024 * Math.exp(-(((P.y - 0.87) / 0.1) ** 2)) + 0.018 * Math.exp(-(((P.y - 0.57) / 0.12) ** 2)));
+        // the crease is pulled deeper in the middle by the seam tape
+        P.z -= w * 0.008 * dome * Math.exp(-(((P.y - 0.738) / 0.014) ** 2));
+        // V-shaped split between backs: top front corners pulled apart
+        const sx = Math.sign(P.x - xc);
+        P.x -= sx * w * (0.013 * sstep(0.74, 1.0, P.y) + 0.006) * sstep(0.7, 1.0, Math.abs(U[0]));
+        // headrest top slightly convex in plan + crowned
+        if (N.y > 0.3) P.y += 0.008 * dome * N.y;
+        // horizontal compression wrinkles on the lumbar zone
+        const lm = Math.max(0, 1 - (U[0] / 0.8) ** 2) * sstep(0.47, 0.53, P.y) * (1 - sstep(0.64, 0.7, P.y));
+        const ph = P.y * 75 + 4 * fbm(P.x * 4, si * 1.7, 0) + si * 2 + 2 * U[0] * U[0];
+        P.z -= w * 0.004 * lm * Math.pow(Math.max(0, Math.sin(ph)), 5) * (0.4 + fbm(P.x * 6 + si, P.y * 3, 1));
+        // diagonal tension folds from the seam corners
+        for (const s2 of [-1, 1]) {
+          const cx = xc + s2 * 0.22, dx = (P.x - cx) * s2, dy = P.y - 0.725;
           const d = Math.hypot(dx, dy), along = Math.abs(dx + dy * 1.1) / 1.48;
-          P.z -= fz * 0.0026 * Math.max(0, Math.cos(along * 95)) * Math.exp(-d / 0.07) * (dx < 0.02 ? 1 : 0.3);
+          P.z -= w * 0.0022 * Math.max(0, Math.cos(along * 95)) * Math.exp(-d / 0.06) * (dx < 0.02 ? 1 : 0.3);
         }
-        // tuck at top under the headrest
-        P.z -= 0.012 * sstep(0.85, 1.0, vy) * fz;
+        // headrest pillow ripples
+        P.z += w * 0.0012 * Math.sin(P.x * 38 + P.y * 13 + si) * sstep(0.76, 0.85, P.y);
+        // rear panel stays fairly flat but softly bowed
+        if (N.z < -0.5) P.z -= 0.006 * (1 - U[0] ** 4) * (1 - U[1] ** 4);
       },
-    }), 'fabric', (x, y, z, nx, ny, nz) => pl2 * mottle(x, y, z));
-    // headrest roll
-    add(softBox({ lo: [xc - 0.271, 0.70, -0.385], hi: [xc + 0.271, 1.03, -0.13], r: { x: 0.065, y: [0.06, 0.115], z: [0.06, 0.11] }, step: [0.05, 0.045, 0.07], ne: 4, skip: ['y-'], matrix: backM,
-      deform: (P, N, U) => {
-        const fz = Math.max(0, N.z), up = Math.max(0, N.y);
-        P.z += fz * 0.022 * (1 - U[0] * U[0]) * (1 - U[1] * U[1] * 0.7);
-        P.y += up * 0.012 * (1 - U[0] * U[0]); // convex top
-        P.z += up * 0.008 * (1 - U[0] * U[0]) * Math.max(0, U[2]);
-        // headrest bottom tucks into the crease
-        P.z -= 0.014 * sstep(-0.55, -1, U[1]) * fz;
-        // faint pillow waviness
-        P.z += fz * 0.0015 * Math.sin(P.x * 40 + P.y * 15 + si);
-      },
-    }), 'fabric', (x, y, z, nx, ny, nz) => pl * mottle(x, y, z) * (1 + 0.03 * Math.max(0, ny)));
+    }), 'fabric', (x, y, z, nx, ny, nz) => {
+      let m = pl * mottle(x, y, z);
+      if (y > 0.745 && nz > -0.3) m *= 1.025; // headrest panel pile runs the other way
+      if (ny > 0.4) m *= 1.02;
+      return m;
+    });
   });
 
-  // ------------------------------------------------------------------ arms (extruded profile with welted front panel)
-  function armProfile() {
-    const xi = IN, xo = IN + ARM, rt = 0.105, yt = 0.625, xb = xo;
-    return samplePath([xb - 0.012, 0.02], [
-      { line: [xi + 0.012, 0.02], step: 0.06 },
-      { arc: [xi + 0.012, 0.032, 0.012, -Math.PI / 2, -Math.PI], step: 0.01 },
-      { line: [xi, yt - rt], step: 0.06 },
-      { arc: [xi + rt, yt - rt, rt, Math.PI, Math.PI / 2], step: 0.012 },
-      { line: [xo - rt, yt], step: 0.03 },
-      { arc: [xo - rt, yt - rt, rt, Math.PI / 2, 0], step: 0.012 },
-      { line: [xo, 0.515], step: 0.03 },
-      { line: [xo, 0.44], step: 0.009 },
-      { line: [xb, 0.032], step: 0.06 },
-      { arc: [xb - 0.012, 0.032, 0.012, 0, -Math.PI / 2], step: 0.01 },
-    ], 0.04, 0.012);
-  }
-  const armProf = armProfile();
-  // overhang of the arm-top roll: everything on the outer side below it is pulled in ~3 cm, with a tucked seam
-  const tuck = (x, y) => -(0.028 * sstep(0.505, 0.462, y) + 0.005 * Math.exp(-(((y - 0.474) / 0.008) ** 2))) * sstep(IN + ARM - 0.085, IN + ARM - 0.004, x);
-  const ARMZ0 = -0.47, ARMZ1 = 0.468;
+  // ------------------------------------------------------------------ arms: upholstered box body + separate padded pillow top (track arm)
+  const ARMZ0 = ZB, ARMZ1 = 0.462;
+  const AR_TOP = 0.612;
   [-1, 1].forEach((s) => {
     const pl = pile();
-    const prof = armProf.map(([x, y]) => [x, y]);
-    const g = softExtrude({ profile: prof, center: [IN + ARM / 2, 0.3225], capSpan: 0.167, z0: ARMZ0, z1: ARMZ1, bevel: 0.022, zstep: 0.075, capRings: 4, bevelRings: 3,
-      deform: (P, info) => {
-        const top = P.y > 0.5 ? sstep(0.5, 0.62, P.y) : 0;
-        const ux = (P.x - (IN + ARM / 2)) / (ARM / 2);
+    const flip = (g) => { if (s < 0) { g.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1)); const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; } g.index.needsUpdate = true; smoothNormals(g); } return g; };
+    // body
+    const body = softBox({ lo: [IN, 0.022, ARMZ0], hi: [IN + ARM, 0.50, ARMZ1], r: { x: 0.028, y: [0.012, 0.03], z: [0.035, 0.05] }, step: [0.06, 0.055, 0.1], ne: 5, skip: ['y+', 'y-'],
+      deform: (P, N, U) => {
         const zz = (P.z - ARMZ0) / (ARMZ1 - ARMZ0);
-        if (!info.cap) {
-          const n2 = info.n2;
-          // stuffed crown of the arm top roll
-          P.y += 0.012 * top * Math.max(0, n2[1]) * Math.sin(Math.PI * clamp(zz * 1.05, 0, 1)) ** 0.3;
-          // outer side panel bulge + taper
-          P.x += tuck(P.x, P.y);
-          if (n2[0] > 0.7 && P.y < 0.47) { P.x += 0.008 * Math.sin(Math.PI * clamp((P.y - 0.03) / 0.44, 0, 1)) * Math.sin(Math.PI * zz) ** 0.5; P.x -= 0.01 * (1 - P.y / 0.47); }
-          // inner side bulge and creases where it meets the seat
-          if (n2[0] < -0.7) { P.x -= 0.006 * Math.sin(Math.PI * clamp((P.y - 0.3) / 0.3, 0, 1)) * Math.sin(Math.PI * zz) ** 0.5; if (P.y < 0.52) P.x += 0.002 * Math.max(0, Math.sin(P.z * 60 + P.y * 30)) * sstep(0.52, 0.44, P.y); }
-          // seam puckering along the top seam
-          P.y += top * 0.0007 * Math.sin(P.z * 314) * Math.max(0, n2[1]);
-        } else if (info.cap > 0) {
-          // front panel slightly convex
-          P.x += tuck(P.x, P.y);
-        } else {
-          
+        const vy = clamp((P.y - 0.02) / 0.48, 0, 1);
+        if (N.x > 0.6) { // outer side: soft bulge + slight inward taper at the bottom
+          P.x += 0.009 * Math.sin(Math.PI * vy) * Math.sin(Math.PI * clamp(zz, 0, 1)) ** 0.5 - 0.010 * (1 - vy) ** 1.5;
         }
-        void ux;
-        if (s < 0) P.x = -P.x;
+        if (N.x < -0.6) { // inner side: bulge and creases into the seat
+          P.x -= 0.007 * Math.sin(Math.PI * clamp((P.y - 0.25) / 0.25, 0, 1)) * Math.sin(Math.PI * clamp(zz, 0, 1)) ** 0.5;
+          if (P.y < 0.5 && P.y > 0.4) P.x += 0.0025 * Math.max(0, Math.sin(P.z * 55 + P.y * 30)) ** 2;
+        }
+        if (N.z > 0.85) P.z += 0.007 * (1 - U[0] ** 2) * (1 - U[1] ** 4); // front panel slightly convex
+        // welt ridge where the front panel meets the sides
+        if (N.z > 0.15 && Math.abs(N.y) < 0.6) { const a = Math.atan2(Math.abs(N.x), N.z); const r = 0.0032 * Math.exp(-(((a - 0.78) / 0.13) ** 2)); P.x += N.x * r; P.z += N.z * r; }
+        if (N.z < -0.6) P.z -= 0.004 * (1 - U[0] ** 2) * (1 - U[1] ** 2);
+        // seam puckering along the welt
+        P.z += 0.0006 * Math.sin(P.y * 314) * Math.max(0, N.z) * sstep(0.85, 0.95, Math.abs(U[0]));
       },
     });
-    if (s < 0) { // mirrored: flip winding
-      const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; } g.index.needsUpdate = true; smoothNormals(g);
-    }
-    add(g, 'fabric', (x, y, z, nx, ny, nz) => {
+    add(flip(body), 'fabric', (x, y, z, nx, ny, nz) => {
       let m = pl * mottle(x, y, z);
-      if (z > 0.3 && y > 0.5) m *= 1 + 0.05 * sstep(0.3, 0.47, z) * sstep(0.5, 0.62, y); // burnished arm fronts
-       // tucked seam under overhang
+      if (nz > 0.15 && Math.abs(ny) < 0.6) { const a = Math.atan2(Math.abs(nx), nz); m *= 1 + 0.05 * Math.exp(-(((a - 0.78) / 0.12) ** 2)); }
+      if (nz > 0.85) m *= 0.98;
       return m;
     });
-    // welt piping round the front panel (front outline excluding the bottom)
-    const pts = prof.filter(([x, y]) => y > 0.03).map(([x, y]) => {
-      const cx = IN + ARM / 2, cy = 0.36; const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy);
-      return [x - dx / l * 0.003 + tuck(x, y), y - dy / l * 0.003];
+    // pillow top: a stuffed loaf that overhangs toward the seat and past the front of the body
+    const top = softBox({ lo: [IN - 0.028, 0.452, ARMZ0 + 0.005], hi: [IN + ARM + 0.012, AR_TOP, ARMZ1 + 0.022], r: { x: [0.07, 0.06], y: [0.045, 0.072], z: [0.05, 0.075] }, step: [0.05, 0.04, 0.085], ne: 5, skip: ['y-'],
+      deform: (P, N, U) => {
+        const zz = (P.z - ARMZ0) / (ARMZ1 - ARMZ0);
+        // stuffed crown
+        P.y += 0.011 * Math.max(0, N.y) * (1 - U[0] ** 2) * Math.sin(Math.PI * clamp(zz * 1.03, 0, 1)) ** 0.25;
+        // sides bulge out
+        if (Math.abs(N.x) > 0.5) P.x += Math.sign(N.x) * 0.006 * (1 - U[1] ** 2) * Math.sin(Math.PI * clamp(zz, 0, 1)) ** 0.3;
+        // front end pillowy
+        if (N.z > 0.5) P.z += 0.008 * (1 - U[0] ** 2) * (1 - U[1] ** 2);
+        // bottom sinks onto the body (compressed)
+        if (N.y < -0.5) P.y += 0.004 * (1 - U[0] ** 2);
+        // double-needle topstitch dip along the top seam line (around the top panel)
+        const ty = Math.max(0, N.y), ed = Math.max(Math.abs(U[0]), 0);
+        P.y -= 0.0012 * ty * Math.exp(-(((ed - 0.62) / 0.03) ** 2));
+        // seam pucker + soft random stuffing
+        P.y += 0.0006 * Math.sin(P.z * 300) * ty;
+        const d = 0.003 * (fbm(P.x * 9, P.y * 9 + 4, P.z * 9) - 0.5); P.x += N.x * d; P.y += N.y * d; P.z += N.z * d;
+      },
     });
-    // order: path goes along bottom first -> drop those (y<=0.03 removed); keep sequence starting from inner bottom
-    const curvePts = pts.map(([x, y]) => new V3(s * x, y, ARMZ1 - 0.006 + 0.0 * y));
-    const curve = new THREE.CatmullRomCurve3(curvePts, false, 'catmullrom', 0.2);
-    const tg = new THREE.TubeGeometry(curve, 100, 0.0042, 5, false);
-    // pucker along the welt
-    add(tg, 'piping', (x, y, z) => 1.0 * mottle(x, y, z));
+    add(flip(top), 'fabric', (x, y, z, nx, ny, nz) => {
+      let m = pl * 1.015 * mottle(x, y, z);
+      if (z > 0.3) m *= 1 + 0.045 * sstep(0.3, 0.47, z) * Math.max(0, ny); // burnished arm front tops
+      const ed = (Math.abs(Math.abs(x) - (IN + ARM / 2 - 0.008)) / (ARM / 2 + 0.02));
+      if (ny > 0.5) m *= 1 - 0.06 * Math.exp(-(((ed - 0.62) / 0.025) ** 2)); // topstitch line
+      return m;
+    });
   });
 
   // power cable from the left end, lying on the floor
   {
-    const pts = [[-IN - 0.05, 0.05, -0.30], [-IN - ARM - 0.005, 0.02, -0.32], [-IN - ARM - 0.04, 0.003, -0.33], [-IN - ARM - 0.06, 0.003, -0.38], [-IN - ARM - 0.05, 0.003, -0.45], [-IN - ARM - 0.02, 0.003, -0.5]].map((p) => new V3(...p));
-    const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, 0.0025, 4, false);
-    tg.translate(0, 0.0, 0);
-    add(tg, 'cable', () => 1);
+    const pts = [[-IN - ARM + 0.02, 0.03, -0.36], [-IN - ARM - 0.006, 0.012, -0.37], [-IN - ARM - 0.012, 0.003, -0.39], [-IN - ARM - 0.02, 0.003, -0.43], [-IN - ARM - 0.012, 0.003, -0.47], [-IN - ARM + 0.01, 0.003, -0.495], [-IN - ARM + 0.06, 0.003, -0.505]].map((p) => new V3(...p));
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, 0.0025, 5, false), 'cable', () => 1);
   }
   // hidden plastic feet
-  for (const fx of [-IN + 0.08, -SW / 2, SW / 2, IN - 0.08]) for (const fz of [0.40, -0.38]) {
-    const g = new THREE.BoxGeometry(0.06, 0.024, 0.06); g.translate(fx, 0.012, fz); add(g, 'plastic', () => 1);
+  for (const fx of [-IN + 0.08, -SW / 2, SW / 2, IN - 0.08]) for (const fz of [0.36, -0.38]) {
+    const g = new THREE.BoxGeometry(0.06, 0.026, 0.06); g.translate(fx, 0.013, fz); add(g, 'plastic', () => 1);
   }
-  for (const s of [-1, 1]) { const g = new THREE.BoxGeometry(0.05, 0.022, 0.8); g.translate(s * (IN + ARM / 2), 0.011, 0); add(g, 'plastic', () => 1); }
+  for (const s of [-1, 1]) for (const fz of [0.36, -0.38]) { const g = new THREE.BoxGeometry(0.06, 0.024, 0.06); g.translate(s * (IN + ARM / 2), 0.012, fz); add(g, 'plastic', () => 1); }
   // power-button plate on the outer side of the right arm near the front
-  { const g = new THREE.BoxGeometry(0.006, 0.03, 0.06); g.translate(IN + ARM - 0.024 + 0.002, 0.38, 0.33); add(g, 'plastic', (x, y, z) => 1); }
+  {
+    const x0 = IN + ARM - 0.002;
+    const g = new RoundedBoxGeometry(0.008, 0.032, 0.07, 2, 0.003); g.translate(x0 - 0.001, 0.40, 0.33); add(g, 'plastic', () => 1);
+    for (const dz of [-0.018, 0.018]) { const b = new THREE.CylinderGeometry(0.0065, 0.0065, 0.004, 14); b.rotateZ(Math.PI / 2); b.translate(x0 + 0.004, 0.40, 0.33 + dz); add(b, 'button', () => 1); }
+  }
 
-  // ------------------------------------------------------------------ clutter
+  // ------------------------------------------------------------------ clutter (soft cushions)
   function pillow(o) {
     const { w, h, t } = o;
-    return softBox({ lo: [-w / 2, -h / 2, -t / 2], hi: [w / 2, h / 2, t / 2], r: { x: 0.04, y: 0.04, z: t / 2 - 0.002 }, step: o.step || 0.065, ne: 3, uvFn: o.uvFn,
+    return softBox({ lo: [-w / 2, -h / 2, -t / 2], hi: [w / 2, h / 2, t / 2], r: { x: 0.04, y: 0.04, z: t / 2 - 0.002 }, step: o.step || 0.075, ne: 3, uvFn: o.uvFn,
       deform: (P, N, U) => {
         const f = Math.pow(Math.max(0, 1 - U[0] * U[0]), 0.8) * Math.pow(Math.max(0, 1 - U[1] * U[1]), 0.8);
         P.z *= 0.12 + 0.88 * f;
-        // corners pull in (dog ears) and edges sag slightly
         const ce = (U[0] * U[0]) * (U[1] * U[1]); P.x *= 1 - 0.05 * ce; P.y *= 1 - 0.05 * ce;
         P.x *= 1 - 0.03 * (1 - U[1] * U[1]) * U[0] * U[0]; P.y *= 1 - 0.03 * (1 - U[0] * U[0]) * U[1] * U[1];
-        // corner wrinkles
         const cw = Math.max(Math.abs(U[0]), Math.abs(U[1]));
         P.z += Math.sign(P.z) * 0.003 * Math.sin(Math.atan2(U[1], U[0]) * 9 + (o.ph || 0)) * sstep(0.6, 0.95, cw);
         P.z += Math.sign(P.z) * (fbm(P.x * 8 + (o.ph || 0), P.y * 8, 0) - 0.5) * 0.01;
@@ -441,76 +370,13 @@ export function build(THREE) {
   }
   const mk = (pos, rot, order = 'XYZ') => new THREE.Matrix4().compose(new V3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot, order)), new V3(1, 1, 1));
   // blue rectangular cushion lying across the left seat
-  add(pillow({ w: 0.62, h: 0.36, t: 0.16, ph: 1, matrix: mk([-SW - 0.02, 0.50, 0.12], [-Math.PI / 2 + 0.16, 0, 0.12]),
-    squash: (P) => { if (P.z < 0) P.z *= 0.6; } }), 'blue', (x, y, z) => mottle(x, y, z));
+  add(pillow({ w: 0.62, h: 0.36, t: 0.15, ph: 1, matrix: mk([-SW - 0.02, 0.475, 0.10], [-Math.PI / 2 + 0.12, 0, 0.12]),
+    squash: (P) => { if (P.z < 0) P.z *= 0.55; } }), 'blue', (x, y, z) => mottle(x, y, z));
   // striped throw pillow leaning on the back between left and middle seats
-  add(pillow({ w: 0.46, h: 0.44, t: 0.2, ph: 2, uvFn: (P) => [P.x / 0.46, (P.y + 0.22) / 0.44 + 0.012 * Math.sin(P.x * 9 + 1) + 0.006 * Math.sin(P.x * 23)], matrix: mk([-SW / 2 + 0.05, 0.665, -0.035], [-0.42, 0.12, 0.10]),
-    squash: (P, U) => { if (P.z < 0) P.z *= 0.75; P.z += 0.035 * Math.max(0, U[1]) ** 2 - 0.015 * Math.max(0, -U[1]); P.z -= 0.01 * Math.exp(-((U[0] - 0.2) ** 2 + (U[1] + 0.1) ** 2) * 6) * (P.z > 0 ? 1 : 0); } }), 'stripe', () => 1);
+  add(pillow({ w: 0.46, h: 0.44, t: 0.19, ph: 2, uvFn: (P) => [P.x / 0.46, (P.y + 0.22) / 0.44 + 0.012 * Math.sin(P.x * 9 + 1) + 0.006 * Math.sin(P.x * 23)], matrix: mk([-SW / 2 + 0.05, 0.66, 0.0], [-0.36, 0.12, 0.10]),
+    squash: (P, U) => { if (P.z < 0) P.z *= 0.7; P.z += 0.03 * Math.max(0, U[1]) ** 2 - 0.015 * Math.max(0, -U[1]); P.z -= 0.01 * Math.exp(-((U[0] - 0.2) ** 2 + (U[1] + 0.1) ** 2) * 6) * (P.z > 0 ? 1 : 0); } }), 'stripe', () => 1);
   // dark green velvet cushion in the right corner
-  add(pillow({ w: 0.42, h: 0.40, t: 0.19, ph: 3, matrix: mk([SW + 0.12, 0.66, -0.06], [-0.38, -0.5, -0.12]) }), 'green', (x, y, z) => mottle(x, y, z));
-  // black folded blanket on the right arm / back corner
-  add(softBox({ lo: [-0.2, -0.05, -0.17], hi: [0.2, 0.05, 0.17], r: { x: 0.03, y: 0.045, z: 0.03 }, step: 0.055, ne: 3,
-    deform: (P, N, U) => { P.y += (fbm(P.x * 7, 0, P.z * 7) - 0.5) * 0.025 * Math.sign(P.y); P.y -= 0.05 * Math.max(0, Math.abs(U[0]) - 0.3) ** 2 * 2; P.z += 0.004 * Math.sin(P.y * 120) * Math.sign(P.z); P.x += 0.003 * Math.sin(P.y * 140 + P.z * 20) * Math.sign(P.x); },
-    matrix: mk([IN + ARM / 2 - 0.005, 0.685, -0.27], [0.03, 0.15, -0.04]) }), 'black', (x, y, z) => mottle(x, y, z));
-  // grey sweatshirt draped over the right arm: body panel + one hanging sleeve
-  function drape(path, z0, z1, nz, fn) {
-    const sl = [0]; for (let i = 1; i < path.length; i++) sl.push(sl[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
-    const total = sl[sl.length - 1], cols = path.length, pos = [], uv = [], idx = [];
-    for (let j = 0; j <= nz; j++) {
-      const v = j / nz, z = z0 + (z1 - z0) * v;
-      for (let i = 0; i < cols; i++) {
-        const [x, y] = path[i], a = path[Math.max(0, i - 1)], b = path[Math.min(cols - 1, i + 1)];
-        const tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty);
-        const P = new V3(x, y, z); fn(P, [-ty / tl, tx / tl], sl[i], total, v);
-        pos.push(P.x, P.y, P.z); uv.push(sl[i], z);
-      }
-    }
-    for (let j = 0; j < nz; j++) for (let i = 0; i < cols - 1; i++) { const A = j * cols + i, B = A + 1, C = A + cols + 1, D = A + cols; idx.push(A, B, C, A, C, D); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-    g.computeVertexNormals();
-    const n = g.attributes.normal; let up = 0; for (let i = 0; i < n.count; i++) up += n.getY(i); if (up < 0) { for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } g.setIndex(idx); g.computeVertexNormals(); }
-    return g;
-  }
-  {
-    const xi = IN, xo = IN + ARM, rt = 0.105, yt = 0.625, off = 0.022;
-    // cross-section: lies on the seat edge, climbs the inner arm, over the roll, hangs down the outer side
-    const path = samplePath([xi - 0.12, 0.468], [
-      { line: [xi - 0.035, 0.47] }, { arc: [xi - 0.035, 0.47 + 0.035 + off, 0.035 + off, -Math.PI / 2, 0] },
-      { line: [xi + off * 0.2 - 0.0, yt - rt] }, { arc: [xi + rt, yt - rt, rt + off, Math.PI, Math.PI / 2] }, { line: [xo - rt, yt + off] },
-      { arc: [xo - rt, yt - rt, rt + off, Math.PI / 2, 0] }, { line: [xo + off, 0.47] }, { line: [xo + off - 0.006, 0.20] },
-    ], 0.022, 0.014);
-    const g = drape(path, 0.10, 0.44, 17, (P, n2, s, total, v) => {
-      const hang = sstep(total - 0.33, total, s), seat = 1 - sstep(0, 0.12, s);
-      const fold = Math.sin(P.z * 30 + 1.3 + fbm(P.z * 4, s * 3, 0) * 2.5);
-      let d = 0.003 * Math.sin(P.z * 70 + s * 9) + 0.008 * (fbm(P.x * 8, P.y * 8, P.z * 8) - 0.5) + (0.018 * hang + 0.01 * seat) * fold;
-      P.x += n2[0] * d; P.y += n2[1] * d;
-      // hanging part gathers inward (narrower at the hem) and the hem is uneven
-      const zc = 0.27; P.z = zc + (P.z - zc) * (1 - 0.22 * hang);
-      if (v === 0 || v === 1) P.z += (v ? 1 : -1) * 0.03 * (fbm(s * 5, v * 7, 0) - 0.5) * 2;
-      P.x += n2[0] * 0.02 * hang * Math.sin(P.z * 22 + 2) ; P.y += n2[1] * 0.012 * hang * Math.sin(P.z * 22 + 2);
-      if (s > total - 0.02) P.y += 0.05 * fbm(P.z * 6, 2, 0);
-      if (s < 0.02) P.x += 0.03 * (fbm(P.z * 7, 5, 0) - 0.5);
-      // seat portion follows the cushion crown
-      P.y += seat * 0.006 * Math.sin(P.z * 9);
-    });
-    add(g, 'grey', (x, y, z) => mottle(x * 2, y * 2, z * 2));
-    // a flattened sleeve lying over the body panel and hanging lower down the outer side
-    const off2 = off + 0.014;
-    const path2 = samplePath([xi + off2 * 0.2, yt - rt - 0.02], [
-      { line: [xi + off2 * 0.2, yt - rt] }, { arc: [xi + rt, yt - rt, rt + off2, Math.PI, Math.PI / 2] }, { line: [xo - rt, yt + off2] },
-      { arc: [xo - rt, yt - rt, rt + off2, Math.PI / 2, 0] }, { line: [xo + off2, 0.47] }, { line: [xo + off2 - 0.01, 0.11] },
-    ], 0.025, 0.016);
-    const g2 = drape(path2, 0.30, 0.42, 6, (P, n2, s, total, v) => {
-      const hang = sstep(0.25, total, s);
-      // sleeve tube: puffed in the middle of its width, swings slightly toward the front as it hangs
-      const puff = 0.012 * Math.sin(Math.PI * v);
-      P.x += n2[0] * puff; P.y += n2[1] * puff;
-      P.z += hang * (0.035 * Math.sin(s * 6) + 0.02) + 0.01 * (fbm(s * 8, v, 3) - 0.5);
-      P.z = 0.36 + (P.z - 0.36) * (1 - 0.25 * hang);
-      const w = 0.004 * Math.sin(s * 60 + v * 3); P.x += n2[0] * w; P.y += n2[1] * w;
-    });
-    add(g2, 'grey', (x, y, z) => mottle(x * 2, y * 2, z * 2) * (y < 0.17 ? 0.85 : 0.97));
-  }
+  add(pillow({ w: 0.42, h: 0.40, t: 0.18, ph: 3, matrix: mk([SW + 0.10, 0.655, -0.01], [-0.34, -0.45, -0.10]) }), 'green', (x, y, z) => mottle(x, y, z));
 
   // ------------------------------------------------------------------ global stuffing softness (low-frequency surface undulation)
   for (const part of parts) {
@@ -549,6 +415,7 @@ export function build(THREE) {
     for (let i = 0; i < cnt; i++) {
       const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], nx = n[i * 3], ny = n[i * 3 + 1], nz = n[i * 3 + 2];
       let m = part.col ? part.col(x, y, z, nx, ny, nz) : 1;
+      if (part.mat === 'fabric' && nz < -0.3) m *= 1 + 0.32 * sstep(0.3, 0.9, -nz); // rear panels: same cloth, slightly lighter pile tone
       let sum = 0, wsum = 0;
       const sx = x + nx * 0.02, sy = y + ny * 0.02, sz = z + nz * 0.02;
       for (const d of dirs) {
@@ -557,10 +424,10 @@ export function build(THREE) {
         for (let t = 0; t < 0.25; t += 0.008) { if (isOcc(sx + d[0] * t, sy + d[1] * t, sz + d[2] * t)) { hit = 1 - t / 0.3; break; } }
         sum += hit * c; wsum += c;
       }
-      const ao = 1 - 0.8 * (wsum > 0 ? sum / wsum : 0);
+      const ao = 1 - 0.6 * (wsum > 0 ? sum / wsum : 0);
       // floor contact darkening
-      const fl = 1 - 0.45 * Math.exp(-Math.max(0, y) / 0.025) * (ny < 0.5 ? 1 : 0.3);
-      m *= Math.pow(ao, 1.3) * fl;
+      const fl = 1 - 0.4 * Math.exp(-Math.max(0, y) / 0.025) * (ny < 0.5 ? 1 : 0.3);
+      m *= Math.pow(ao, 1.15) * fl;
       col[i * 3] = m; col[i * 3 + 1] = m; col[i * 3 + 2] = m;
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
