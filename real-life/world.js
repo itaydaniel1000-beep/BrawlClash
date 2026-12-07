@@ -1631,6 +1631,20 @@ export class World {
     const rb = (w, h, d, r = 0.04) => new RoundedBoxGeometry(w, h, d, 3, r);
     const self = this;
     const L = { do: (a) => self.life.do(a), get s() { return self.life.s; } };
+    // realistic procedural models (real-life/models/*.js, each exports build(THREE)); loaded async, built once, cloned per use.
+    // The group is placed now (colliders stay the hand-placed boxes); the model is centred in x, sits on y=0, and is
+    // centred in z or (back) has its back on the group's z=0. `hide` lists the old stand-in meshes to hide once it arrives.
+    const mcache = new Map();
+    const model = (file, parent, { x = 0, y = 0, z = 0, ry = 0, back = false, top = null, minX = null, hide = [] } = {}) => {
+      const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g);
+      if (!mcache.has(file)) mcache.set(file, import(`./models/${file}.js`).then((m) => { const o = m.build(THREE); o.traverse((c) => { if (c.isMesh) { c.castShadow = c.receiveShadow = true; c.userData.noPhys = true; } }); return { o, b: new THREE.Box3().setFromObject(o) }; }));
+      mcache.get(file).then(({ o, b }) => {
+        const k = o.parent ? o.clone() : o; const w = new THREE.Group(); w.add(k);
+        w.position.set(minX != null ? minX - b.min.x : -(b.min.x + b.max.x) / 2, top != null ? top - b.max.y : -b.min.y, back ? -b.min.z : -(b.min.z + b.max.z) / 2);
+        g.add(w); for (const h of hide) h.visible = false;
+      }).catch((e) => console.warn('model', file, e));
+      return g;
+    };
     // --- living room: rebuilt from frames of the real one. Sliding balcony door in the west wall (computer desk
     // and lake picture on one side, aquarium on the other), TV on the south wall over a white/oak credenza,
     // recliner sofa under three gold circles on the north wall, a separate recliner with the dining table
@@ -1700,25 +1714,15 @@ export class World {
       // ---- aquarium in the corner by the curtain: black cabinet, glass tank, gravel, purple plants ----
       xf(Math.PI, -14.9, 5.76);
       { const AX0 = W0 + 0.04, AX1 = W0 + 0.72, AZ0 = S + 0.04, AZ1 = S + 0.44, CB = 0.72, TH = 0.45, ax = (AX0 + AX1) / 2, az = (AZ0 + AZ1) / 2;
-        st(at(boxM(AX1 - AX0, CB, AZ1 - AZ0), ax, CB / 2, az), black);
-        for (const s of [-1, 1]) st(at(boxM(0.01, 0.12, 0.012), ax + s * 0.03, CB * 0.6, AZ1 + 0.008), M.steel);
-        add(at(boxM(AX1 - AX0 - 0.02, TH, AZ1 - AZ0 - 0.02), ax, CB + TH / 2, az), sm(0x9fd4d8, 0.05, 0, { transparent: true, opacity: 0.32, depthWrite: false }), { cast: false }).userData.noPhys = true;
-        st(at(boxM(AX1 - AX0 - 0.04, 0.05, AZ1 - AZ0 - 0.04), ax, CB + 0.03, az), sm(0xb8a27c, 0.9));
-        const weeds = []; for (let k = 0; k < 9; k++) weeds.push(at(boxM(0.012, 0.12 + R3() * 0.2, 0.03), AX0 + 0.1 + R3() * 0.5, CB + 0.1 + R3() * 0.1, AZ0 + 0.08 + R3() * 0.25, R3() * 3));
-        st(merge(weeds), sm(0x7a3fd0, 0.6)); st(at(boxM(0.1, 0.1, 0.08), AX0 + 0.5, CB + 0.1, az), sm(0x7c8a6a, 0.9));
-        st(at(boxM(AX1 - AX0, 0.05, AZ1 - AZ0), ax, CB + TH + 0.025, az), black);
-        this.prop(add(at(boxM(0.12, 0.14, 0.1), AX0 + 0.15, CB + TH + 0.12, az), sm(0xf2c418, 0.5)), 'קופסת אוכל לדגים', 0.2, { mat: 'plastic' });
-        C(AX0, AZ0, AX1, AZ1);
+        pl(model('aquarium__b', grp, { x: W0 + 0.45, z: S, back: true }));
+        C(W0, S, W0 + 0.88, S + 0.52);
       }
 
       // ---- TV wall: credenza (white body, oak top, AV boxes in the open shelves), big dark TV above ----
       xf(Math.PI, -15.2, 5.76);   // TV on the front wall, across from the sofa
-      const CX0 = -10.85, CX1 = -8.95, CZ1 = S + 0.46, CY = 0.5, cx = (CX0 + CX1) / 2;
-      st(at(boxM(CX1 - CX0, CY - 0.04, 0.44), cx, (CY - 0.04) / 2, S + 0.23), white);
-      st(at(boxM(CX1 - CX0 + 0.04, 0.04, 0.47), cx, CY - 0.02, S + 0.235), oak);
-      for (const [x, w] of [[-10.35, 0.6], [-9.4, 0.6]]) { st(at(boxM(w, 0.34, 0.02), x, 0.24, CZ1 - 0.02), black); st(at(boxM(w - 0.1, 0.07, 0.3), x, 0.13, S + 0.25), sm(0x2a2b2d, 0.4, 0.3)); st(at(boxM(w - 0.16, 0.06, 0.28), x, 0.3, S + 0.25), sm(0x1c1d1f, 0.4, 0.3)); }
-      st(at(boxM(0.006, 0.02, 0.006), -10.2, 0.13, CZ1 - 0.0), sm(0x3aa0ff, 0.3, 0, { emissive: 0x3aa0ff, emissiveIntensity: 1 }));
-      C(CX0, S, CX1, CZ1);
+      const CX0 = -10.85, CX1 = -8.95, CZ1 = S + 0.46, CY = 0.6, cx = (CX0 + CX1) / 2;
+      pl(model('tv_credenza__b', grp, { x: cx, z: S, back: true }));
+      C(cx - 1.03, S, cx + 1.03, S + 0.48);
       st(at(boxM(1.47, 0.86, 0.035), cx, 1.36, S + 0.03), black);
       this.tvMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.15, metalness: 0.2, emissive: 0x000000 });
       const tv = deco(new THREE.PlaneGeometry(1.43, 0.81), this.tvMat, cx, 1.36, S + 0.049);
@@ -1739,13 +1743,8 @@ export class World {
         for (let c = 0; c < fc.length; c++) { const gs = fl.filter((f) => f[3] % fc.length === c).map(([x, y, z]) => at(c < 3 ? new THREE.IcosahedronGeometry(0.032, 0) : c < 5 ? new THREE.SphereGeometry(0.025, 8, 6).scale(1, 1.4, 1) : new THREE.IcosahedronGeometry(0.02, 0), x, y, z)); if (gs.length) st(merge(gs), sm(fc[c], 0.5)); }
       }
       // the big ribbed white pot with a ZZ plant at the end of the credenza
-      { const px = -8.62, pz = S + 0.3;
-        const pot = new THREE.CylinderGeometry(0.22, 0.18, 0.42, 40, 1, true); const pp = pot.attributes.position; for (let i = 0; i < pp.count; i++) { const a = Math.atan2(pp.getZ(i), pp.getX(i)), f = 1 + 0.035 * Math.abs(Math.sin(a * 12)); pp.setX(i, pp.getX(i) * f); pp.setZ(i, pp.getZ(i) * f); } pot.computeVertexNormals();
-        st(at(pot, px, 0.21, pz), sm(0xf1efe9, 0.5)); st(at(cylM(0.2, 0.2, 0.02, 20), px, 0.39, pz), sm(0x3a2a1c, 1));
-        const leaf = new THREE.MeshStandardMaterial({ color: 0x3f9a2c, roughness: 0.35, side: THREE.DoubleSide });
-        const lv = []; for (let s = 0; s < 9; s++) { const a = s * 0.7 + R3() * 0.4, tilt = 0.15 + R3() * 0.35, len = 0.6 + R3() * 0.45; const stem = new THREE.CylinderGeometry(0.006, 0.008, len, 5); stem.translate(0, len / 2, 0); stem.rotateZ(tilt); stem.rotateY(a); stem.translate(px, 0.4, pz); lv.push(stem);
-          for (let k = 1; k < 7; k++) { const t = k / 7, l = new THREE.PlaneGeometry(0.05, 0.1); l.translate(0.035, 0, 0); l.rotateX(-0.5); l.rotateY(k % 2 ? 0.4 : Math.PI - 0.4); l.translate(0, t * len, 0); l.rotateZ(tilt); l.rotateY(a); l.translate(px, 0.4, pz); lv.push(l); } }
-        st(merge(lv), leaf);
+      { const px = -8.6, pz = S + 0.3;
+        pl(model('zz_plant__b', grp, { x: px, z: pz }));
         C(px - 0.22, pz - 0.22, px + 0.22, pz + 0.22);
       }
 
@@ -1761,6 +1760,7 @@ export class World {
         for (const s of [-1, 1]) so(at(rb(0.22, 0.42, 0.92, 0.09), s * (SW / 2 - 0.11), 0.48, 0.0));
         so(at(rb(SW, 0.55, 0.16, 0.06), 0, 0.5, 0.37));
         const cush = so(at(rb(0.48, 0.12, 0.4, 0.05), 0.4, 0.56, -0.12, 0.2), sm(0x2c3e62, 0.95)); this.prop(cush, 'כרית', 0.5, { mat: 'soft' });
+        model('recliner_sofa__a', sofa, { ry: Math.PI, back: true, z: 0.47, hide: sofa.children.filter((c) => c !== cush) });
         act(sofa.children[0], () => 'לשבת ולנוח', () => L.do('rest'));
         C(-9.9 - SW / 2, N - 0.95, -9.9 + SW / 2, N);
       }
@@ -1775,18 +1775,11 @@ export class World {
       }
       // light-oak coffee table
       xf(Math.PI, -15.2, 8.05);
-      st(at(rb(1.1, 0.04, 0.6, 0.01), -9.9, 0.4, 3.85), oak); st(at(boxM(1.0, 0.02, 0.5), -9.9, 0.12, 3.85), oak);
-      for (const [x, z] of [[-10.4, 3.6], [-9.4, 3.6], [-10.4, 4.1], [-9.4, 4.1]]) st(at(boxM(0.04, 0.38, 0.04), x, 0.19, z), oak);
+      pl(model('coffee_table__b', grp, { x: -9.9, z: 3.85 }));
       C(-10.45, 3.55, -9.35, 4.15);
       // arc floor lamp from behind the sofa's end over the coffee table
       xf(Math.PI, -15.2, 8.1);
-      { const bx = -8.6, bz = 5.45; st(at(cylM(0.16, 0.16, 0.04, 20), bx, 0.02, bz), sm(0xd8d5cf, 0.3, 0.4));
-        const pts = []; for (let k = 0; k <= 12; k++) { const t = k / 12; pts.push(new THREE.Vector3(bx + (-9.35 - bx) * t, 0.04 + Math.sin(t * Math.PI * 0.62) * 2.05, bz + (4.2 - bz) * t)); }
-        st(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.012, 6), M.steel);
-        const lampM = new THREE.MeshStandardMaterial({ color: 0xf2f0ea, emissive: 0xffd9a8, emissiveIntensity: 0, roughness: 0.6, metalness: 0.2, side: THREE.DoubleSide });
-        add(at(new THREE.SphereGeometry(0.18, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), pts[12].x, pts[12].y - 0.02, pts[12].z), lampM, { cast: false }).userData.noPhys = true;
-        this.nightMats.push({ mat: lampM, base: 1.5 });
-      }
+      { const bx = -8.5, bz = 5.45; pl(model('arc_lamp__b', grp, { x: bx, z: bz, ry: Math.PI, minX: -0.2 })); C(bx - 0.2, bz - 0.2, bx + 0.2, bz + 0.2); }
       // ceiling: four LED rings, small black speakers in the corners, an AC grille over the kitchen passage
       xf(Math.PI, -15.3, 7.0);
       this.ceilLampMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1dd, emissiveIntensity: 0, roughness: 0.4 });
@@ -1808,8 +1801,7 @@ export class World {
       [[0x5a7fd0, -5.88], [0x9a9ad8, -5.76], [0xf0b0a8, -5.62]].forEach(([c, x]) => { st(at(boxM(0.08, 0.1, 0.03), x, 1.66, N - 0.04), sm(c, 0.6)); st(at(new THREE.ConeGeometry(0.065, 0.06, 4), x, 1.74, N - 0.04, Math.PI / 4), sm(c, 0.6)); });
       for (const x of [-5.87, -5.65]) { st(at(cylM(0.004, 0.004, 0.04, 5), x, 1.53, N - 0.06, 0, Math.PI / 2), M.steel); st(at(boxM(0.025, 0.06, 0.006), x, 1.49, N - 0.075), black); }
       E(9.15);
-      st(at(boxM(0.24, 0.24, 0.12), -6.3, 1.9, N - 0.06), sm(0x6a4325, 0.8)); st(at(new THREE.ConeGeometry(0.2, 0.12, 4), -6.3, 2.08, N - 0.06, Math.PI / 4), sm(0x4a2d18, 0.8));
-      st(at(cylM(0.06, 0.06, 0.01, 16), -6.3, 1.9, N - 0.125, 0, Math.PI / 2), sm(0xefe2c0, 0.5)); for (const x of [-6.35, -6.25]) { st(at(cylM(0.003, 0.003, 0.4, 4), x, 1.6, N - 0.04), sm(0xb08d3a, 0.4, 0.6)); st(at(cylM(0.018, 0.018, 0.09, 8), x, 1.38, N - 0.04), sm(0x6a4325, 0.6)); }
+      pl(model('cuckoo_clock__b', grp, { x: -6.3, z: N, ry: Math.PI, back: true, top: 2.2 }));
       const sketch = cv(256, 200, (g, w, h) => { g.fillStyle = '#f7f6f2'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(40,40,40,0.55)'; g.lineWidth = 2; for (let k = 0; k < 14; k++) { g.beginPath(); const x = 60 + R3() * 140, y = 40 + R3() * 120; g.moveTo(x, y); g.bezierCurveTo(x + 30 * (R3() - 0.5), y - 40 * R3(), x + 60 * (R3() - 0.5), y + 40 * R3(), x + 40 * (R3() - 0.5), y + 20 * (R3() - 0.5)); g.stroke(); } });
       E(10.15, 0.44);
       st(at(boxM(0.38, 0.3, 0.02), -6.8, 1.66, N - 0.01), black); deco(new THREE.PlaneGeometry(0.34, 0.26), new THREE.MeshStandardMaterial({ map: sketch, roughness: 0.8 }), -6.8, 1.66, N - 0.021, Math.PI);
@@ -1839,23 +1831,15 @@ export class World {
       // cream console table with an oak top and curved legs, a grey polka-dot ottoman under it, a broom beside it
       E(11.1);
       { const X0 = -8.35, X1 = -7.45, Z0 = N - 0.4, TY = 0.8, xm = (X0 + X1) / 2;
-        st(at(boxM(X1 - X0 + 0.03, 0.03, N - Z0 + 0.02), xm, TY - 0.015, (Z0 + N) / 2), oak); st(at(boxM(X1 - X0, 0.12, N - Z0), xm, TY - 0.09, (Z0 + N) / 2), cream);
-        for (const x of [X0 + 0.04, X1 - 0.04]) for (const z of [Z0 + 0.04, N - 0.04]) st(at(boxM(0.04, TY - 0.15, 0.04), x, (TY - 0.15) / 2, z, 0, z < N - 0.1 ? 0.06 : 0), cream);
-        st(at(boxM(0.3, 0.06, 0.01), xm, TY - 0.09, Z0 - 0.003), sm(0xf3ecd9, 0.45)); st(at(new THREE.SphereGeometry(0.014, 8, 6), xm, TY - 0.09, Z0 - 0.012), sm(0x3a3a3a, 0.4, 0.5));
-        const dots = cv(64, 64, (g, w, h) => { g.fillStyle = '#9a9a96'; g.fillRect(0, 0, w, h); g.fillStyle = '#f2f2ee'; for (let y = 4; y < h; y += 12) for (let x = (y / 12) % 2 ? 4 : 10; x < w; x += 12) { g.beginPath(); g.arc(x, y, 2, 0, 7); g.fill(); } });
-        dots.wrapS = dots.wrapT = THREE.RepeatWrapping; dots.repeat.set(2, 1);
-        st(at(rb(0.7, 0.38, 0.34, 0.04), xm, 0.2, (Z0 + N) / 2 + 0.01), new THREE.MeshStandardMaterial({ map: dots, roughness: 0.95 }));
+        pl(model('console_table__b', grp, { x: xm, z: N, ry: Math.PI, back: true }));
         add(at(rb(0.3, 0.14, 0.2, 0.03), xm + 0.15, TY + 0.07, N - 0.2), sm(0xd88ab5, 0.7));
         st(merge([at(cylM(0.012, 0.012, 1.0, 6), X1 + 0.1, 0.55, N - 0.1, 0, -0.1), at(boxM(0.22, 0.12, 0.04), X1 + 0.1, 0.06, N - 0.16)]), sm(0xd8202c, 0.5));
-        C(X0, Z0, X1, N);
+        C(xm - 0.58, N - 0.41, xm + 0.58, N);
       }
       // white three-drawer shoe cabinet east of the door, coats on hooks above it; a pendant with yellow glass shades
       E(8.88);   // shoe cabinet in the corner by the door
       { const X0 = -3.78, X1 = -3.18, Z0 = N - 0.3, xm = (X0 + X1) / 2;
-        st(at(boxM(X1 - X0, 0.95, N - Z0), xm, 0.475, (Z0 + N) / 2), white);
-        for (let k = 0; k < 3; k++) { st(at(boxM(X1 - X0 - 0.04, 0.28, 0.01), xm, 0.17 + k * 0.3, Z0 - 0.004), sm(0xf7f7f4, 0.4)); st(at(boxM(0.14, 0.015, 0.02), xm, 0.28 + k * 0.3, Z0 - 0.015), M.steel); }
-        st(at(boxM(0.5, 0.04, 0.02), xm, 1.62, N - 0.01), sm(0x3a2a1c, 0.6)); for (let k = 0; k < 4; k++) st(at(cylM(0.008, 0.008, 0.06, 6), X0 + 0.1 + k * 0.13, 1.6, N - 0.04, 0, Math.PI / 2), M.steel);
-        st(merge([at(rb(0.34, 0.6, 0.14, 0.05), xm - 0.06, 1.28, N - 0.09, 0.1), at(rb(0.3, 0.5, 0.12, 0.05), xm + 0.12, 1.33, N - 0.08, -0.15)]), sm(0x17181a, 0.95));
+        pl(model('shoe_cabinet__b', grp, { x: xm - 0.09, z: N, ry: Math.PI, back: true }));
         C(X0, Z0, X1, N); }
       E(8.9);
       { const px = -4.35, pz = N - 0.9; st(at(cylM(0.006, 0.006, 0.3, 4), px, 2.6, pz), black); st(at(cylM(0.12, 0.12, 0.02, 14), px, 2.74, pz), white);
@@ -1885,6 +1869,7 @@ export class World {
         for (const s of [-1, 1]) cm(at(boxM(0.035, 0.5, 0.035), s * 0.18, 0.72, -0.19));
         cm(at(boxM(0.4, 0.05, 0.025), 0, 0.95, -0.19)); cm(at(boxM(0.4, 0.035, 0.025), 0, 0.52, -0.19));
         cm(at(boxM(0.025, 0.5, 0.02), 0, 0.73, -0.19, 0, 0, 0.66)); cm(at(boxM(0.025, 0.5, 0.02), 0, 0.73, -0.19, 0, 0, -0.66));
+        model('dining_chair__b', ch, { hide: [...ch.children] });
         this.prop(ch, 'כיסא', 4.5, { mat: 'wood', use: { label: 'לשבת', run: (p) => this.onSit?.({ prop: p }) } });
       }
       XF = null;
@@ -2087,6 +2072,7 @@ export class World {
         for (let k = 0; k < 5; k++) { const a = k * 1.2566; cm(at(boxM(0.045, 0.035, 0.32), Math.sin(a) * 0.16, 0.07, Math.cos(a) * 0.16, a), black); }
         cm(at(cylM(0.028, 0.028, 0.35, 10), 0, 0.25, 0), black); cm(at(rb(0.52, 0.1, 0.5, 0.04), 0, 0.47, 0.02)); cm(at(rb(0.5, 0.75, 0.1, 0.05), 0, 0.95, -0.25, 0, -0.1)); cm(at(rb(0.34, 0.2, 0.08, 0.04), 0, 1.42, -0.29, 0, -0.1));
         for (const s of [-1, 1]) cm(at(rb(0.06, 0.03, 0.26, 0.012), s * 0.3, 0.68, 0.02), black);
+        model('gaming_chair__a', gc, { y: -0.03, hide: [...gc.children] });
         this.prop(gc, 'כיסא גיימינג', 13, { mat: 'plastic', use: { label: 'לשבת', run: (p) => this.onSit?.({ prop: p }) } }); }
       // metal racks on the north wall: enclosed 3D printers, rows of colourful filament spools, boxes
       for (const [rx0, rx1] of [[-11.05, -10.15], [-10.1, -9.2]]) {
