@@ -2532,10 +2532,59 @@ export class World {
       const l = new THREE.PointLight(0xf4f7ff, 6, 10, 1.4); l.position.set(0, H - 0.4, z); grp.add(l);
     }
     // sign + awning
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.9), new THREE.MeshStandardMaterial({ map: textTexture([{ text: 'מכולת השכונה', font: 'bold 150px Arial' }], { w: 1600, h: 220, bg: '#1f4e79', fg: '#ffffff' }), emissive: 0xffffff, emissiveIntensity: 0.0, emissiveMap: null }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.9), new THREE.MeshStandardMaterial({ map: textTexture([{ text: 'מכולת השכונה', font: 'bold 150px Arial' }], { w: 1600, h: 220, bg: '#a8cf45', fg: '#1d5a1e' }), emissive: 0xffffff, emissiveIntensity: 0.0, emissiveMap: null }));
     sign.position.set(-5.02, H - 0.5, 10); sign.rotation.y = -Math.PI / 2; grp.add(sign);
     sign.material.emissiveMap = sign.material.map; this.nightMats.push({ mat: sign.material, base: 1.2, day: 0.05 });
-    add(at(boxM(1.6, 0.06, 10), -5.8, 3.0, 10, 0, 0, -0.25), new THREE.MeshStandardMaterial({ color: 0x8a2a24, roughness: 0.8 }));
+    // street front copied from a photo of a real Israeli makolet: striped canvas awning with a lettered valance,
+    // stepped fruit-and-vegetable stands under it, stacked plastic crates, an ice-cream freezer by the door and a
+    // steel mesh grille over the right-hand window
+    { const cvs = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+      const stripes = cvs(512, 64, (g, w, h) => { for (let k = 0; k < 16; k++) { g.fillStyle = k % 2 ? '#f0c63a' : '#3d5f8f'; g.fillRect(k * w / 16, 0, w / 16, h); } g.fillStyle = 'rgba(0,0,0,0.12)'; for (let y = 0; y < h; y += 3) g.fillRect(0, y, w, 1); });
+      const awn = new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.9, side: THREE.DoubleSide });
+      const a = new THREE.PlaneGeometry(10, 1.7); a.rotateX(-Math.PI / 2); a.rotateY(Math.PI / 2); a.rotateZ(0.32);
+      add(at(a, -5.8, 3.05, 10), awn, { cast: true });
+      const val = cvs(1024, 64, (g, w, h) => { g.fillStyle = '#f0c63a'; g.fillRect(0, 0, w, h); g.fillStyle = '#3d5f8f'; g.font = 'bold 44px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (const x of [0.2, 0.5, 0.8]) g.fillText('מכולת', x * w, h / 2); });
+      add(at(new THREE.PlaneGeometry(10, 0.28), -6.6, 2.65, 10, -Math.PI / 2), new THREE.MeshStandardMaterial({ map: val, roughness: 0.9, side: THREE.DoubleSide }));
+      const steel = new THREE.MeshStandardMaterial({ color: 0x8c9196, roughness: 0.5, metalness: 0.6 });
+      for (const z of [5.4, 14.6]) add(at(cylM(0.03, 0.03, 2.6, 8), -6.6, 1.3, z), steel);
+      // stepped produce stands (three tiers of tilted crates) in front of the left window
+      const crateCol = [0x2f8f3a, 0xc8342c, 0x2f8f3a, 0xd9a032];
+      const prodM = [0xf28c1e, 0xd8302a, 0x7cb342, 0xf5d03b, 0x8e3b6e, 0xe2563a].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55 }));
+      const PRR = rnd(77), stand = [], crates = [], fruit = prodM.map(() => []);
+      for (const [z0, z1] of [[5.5, 7.0], [7.1, 8.5]]) {
+        const zm = (z0 + z1) / 2, zl = z1 - z0;
+        for (const s of [-1, 1]) stand.push(at(boxM(0.9, 0.04, 0.04), -5.55, 0.02, zm + s * zl / 2), at(boxM(0.04, 1.2, 0.04), -5.15, 0.6, zm + s * zl / 2), at(boxM(0.04, 0.45, 0.04), -5.95, 0.22, zm + s * zl / 2));
+        for (let t = 0; t < 3; t++) {
+          const x = -5.85 + t * 0.3, y = 0.42 + t * 0.32;
+          crates.push([at(boxM(0.32, 0.14, zl), x, y, zm, 0, 0, 0.18), crateCol[(t + (z0 > 6 ? 1 : 0)) % crateCol.length]]);
+          const kind = Math.floor(PRR() * prodM.length);
+          for (let k = 0; k < 14; k++) fruit[kind].push(at(new THREE.IcosahedronGeometry(0.045 + PRR() * 0.015, 1), x - 0.1 + PRR() * 0.2, y + 0.09 + PRR() * 0.03, z0 + 0.08 + PRR() * (zl - 0.16)));
+        }
+        C(-6.1, z0, -5.1, z1);
+      }
+      add(merge(stand), steel);
+      for (const c of [...new Set(crates.map((q) => q[1]))]) add(merge(crates.filter((q) => q[1] === c).map((q) => q[0])), new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
+      fruit.forEach((list, k) => { if (list.length) add(merge(list), prodM[k], { cast: false }); });
+      // a stack of plastic crates on the pavement and a cardboard box
+      const stack = [[0xc8342c, 0], [0xc8342c, 1], [0x2f8f3a, 2], [0x2f8f3a, 0]];
+      stack.forEach(([c, k], n) => add(at(boxM(0.55, 0.3, 0.38), -5.45 - (n === 3 ? 0.6 : 0), 0.15 + (n === 3 ? 0 : k * 0.3), 8.75), new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 })));
+      add(at(boxM(0.45, 0.3, 0.35), -6.05, 0.45, 8.75), new THREE.MeshStandardMaterial({ color: 0xc9a46a, roughness: 0.9 }));
+      C(-6.35, 8.55, -5.15, 8.95);
+      // ice-cream freezer by the door: white chest with a sliding glass lid and a plain photo-style panel
+      const fz = cvs(256, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#2c2a3a'); gr.addColorStop(1, '#6a4a3a'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.fillStyle = '#f2e6d0'; for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(40 + k * 45, 80, 16, 0, 6.3); g.fill(); } g.fillStyle = '#e8c06a'; g.font = 'bold 26px Arial'; g.textAlign = 'center'; g.fillText('גלידה', w / 2, 34); });
+      add(at(new RoundedBoxGeometry(0.65, 0.85, 1.1, 3, 0.03), -5.55, 0.425, 10.75), new THREE.MeshStandardMaterial({ color: 0xf2f2ef, roughness: 0.4 }));
+      add(at(new THREE.PlaneGeometry(1.0, 0.5), -5.885, 0.45, 10.75, -Math.PI / 2), new THREE.MeshStandardMaterial({ map: fz, roughness: 0.5 }));
+      add(at(boxM(0.6, 0.01, 1.05), -5.55, 0.855, 10.75), M.glass, { cast: false });
+      C(-5.9, 10.2, -5.2, 11.3);
+      // steel mesh grille over the right-hand window, rolled half down
+      const mesh = cvs(128, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = '#9aa0a6'; g.lineWidth = 3; for (let k = -w; k < w * 2; k += 16) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + h, h); g.stroke(); g.beginPath(); g.moveTo(k, h); g.lineTo(k + h, 0); g.stroke(); } });
+      mesh.wrapS = mesh.wrapT = THREE.RepeatWrapping; mesh.repeat.set(12, 4);
+      add(at(new THREE.PlaneGeometry(4.7, 1.6), -4.97, 2.4, 12.35, -Math.PI / 2), new THREE.MeshStandardMaterial({ map: mesh, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.5 }), { cast: false });
+      add(at(boxM(0.25, 0.25, 4.8), -5.0, 3.32, 12.35), steel);
+      // paved sidewalk along the whole strip with a red-and-white kerb at its edge
+      add(at(boxM(5, 0.06, 30.4), -7.5, 0.03, 0), M.sidewalk, { cast: false });
+      add(at(boxM(0.18, 0.16, 30.4), -10.0, 0.08, 0), M.kerbRW);
+    }
     // shelves with products
     const shelves = [], prods = [];
     const PR = rnd(11);
