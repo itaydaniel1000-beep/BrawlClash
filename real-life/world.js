@@ -798,7 +798,7 @@ export class World {
     // broadleaf (ficus-like): trunk + branches + leaf cards
     const trunk = [], leaves = [];
     const branch = (x, y, z, dx, dy, dz, len, r, depth) => {
-      const g = cylM(r * 0.7, r, len, 7);
+      const g = depth >= 2 ? cylM(r * 0.7, r, len, 6) : new THREE.CylinderGeometry(r * 0.7, r, len, 4, 1, true);
       g.translate(0, len / 2, 0);
       const dir = new THREE.Vector3(dx, dy, dz).normalize();
       g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
@@ -838,7 +838,7 @@ export class World {
       lIM.setColorAt(i, col.setHSL(0.24 + R() * 0.05, 0.45 + R() * 0.2, 0.46 + R() * 0.14));
       this.colliders.push({ x0: x - 0.25, z0: z - 0.25, x1: x + 0.25, z1: z + 0.25, on: true });
     });
-    for (const im of [tIM, lIM]) { im.castShadow = true; im.receiveShadow = true; this.scene.add(im); }
+    for (const im of [tIM, lIM]) { im.castShadow = im === lIM; im.receiveShadow = true; this.scene.add(im); }
     this.noAO.push(lIM);
     // tree pits around street trees
     // palms
@@ -918,15 +918,15 @@ export class World {
       g.position.set(x, G + 0.006, z);
     }
     const blades = [];
-    for (let k = 0; k < 18; k++) {
+    for (let k = 0; k < 10; k++) {
       const h = 0.045 + R() * 0.05, w = 0.006 + R() * 0.004, bend = 0.008 + R() * 0.02; // mown lawn: short, fine blades
       const g = new THREE.BufferGeometry();
-      const v = [-w, 0, 0, w, 0, 0, -w * 0.75, h * 0.45, bend * 0.3, w * 0.75, h * 0.45, bend * 0.3, -w * 0.35, h * 0.8, bend * 0.75, w * 0.35, h * 0.8, bend * 0.75, 0, h, bend];
+      const v = [-w, 0, 0, w, 0, 0, -w * 0.6, h * 0.55, bend * 0.4, w * 0.6, h * 0.55, bend * 0.4, 0, h, bend];
       g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-      const n = []; for (let i = 0; i < 7; i++) n.push(0, 1, 0.25);
+      const n = []; for (let i = 0; i < 5; i++) n.push(0, 1, 0.25);
       g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 0.45, 1, 0.45, 0, 0.8, 1, 0.8, 0.5, 1], 2));
-      g.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6]);
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 0.55, 1, 0.55, 0.5, 1], 2));
+      g.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4]);
       g.rotateY(R() * Math.PI * 2);
       g.translate((R() - 0.5) * 0.34, 0, (R() - 0.5) * 0.34);
       blades.push(g.toNonIndexed());
@@ -974,6 +974,10 @@ export class World {
     }
     im.receiveShadow = true; im.castShadow = false; im.frustumCulled = false;
     this.scene.add(im); this.noAO.push(im);
+    this.updaters.push(() => {   // no lawn within reach of the travelling grass field: skip its 400k triangles
+      const c = this.grassUniforms?.uCenter.value; if (!c) return; const h = S * 0.75;
+      im.layers.mask = !this.indoor && rects.some((r) => c.x > r.x - h && c.x < r.z + h && c.z > r.y - h && c.z < r.w + h) ? 1 : 0;
+    });
   }
 
   // ---------- cars ----------
@@ -2882,7 +2886,7 @@ export class World {
     if (this._cullT <= 0 || !this._cull) {
       this._cullT = 10; const list = []; const v = new THREE.Vector3();
       this.scene.traverse((o) => {
-        if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.frustumCulled === false || !o.geometry) return;
+        if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.frustumCulled === false || !o.geometry || o.userData.batched || o.userData.noBatch) return;
         const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
         o.getWorldScale(v); const r = g.boundingSphere.radius * Math.max(v.x, v.y, v.z);
         if (!(r < 1.0)) return;
@@ -2896,11 +2900,130 @@ export class World {
     for (let k = 0; k < n && L.length; k++) {   // a sixth of the list per frame
       const [o, d2] = L[this._ci = (this._ci + 1) % L.length];
       w.copy(o.geometry.boundingSphere.center).applyMatrix4(o.matrixWorld);
-      o.layers.mask = w.distanceToSquared(c) > d2 ? 0 : o.userData.cullMask;
+      if (!o.userData.batched) o.layers.mask = w.distanceToSquared(c) > d2 ? 0 : o.userData.cullMask;
+    }
+  }
+  // FPS: static meshes that share a material are merged into one mesh per 24 m cell (thousands of draw calls -> hundreds).
+  // The originals stay in the scene, off the render layer. If one of them later moves, is hidden/shown or gets a new
+  // material, its batch is dissolved back into the originals, so doors, lamps and anything code changes keep working.
+  batchStatic(exclude = []) {
+    const sc = this.scene; sc.updateMatrixWorld(true); this._matSig = matSig;
+    const dbg = { mesh: 0, mat: 0, hidden: 0, cand: 0, moved: 0, single: 0 };
+    const ex = new Set([...exclude, ...this.people.map((p) => p.g), ...this.cars.map((c) => c.g), this.myCar?.g, ...this.noAO, ...this.interact].filter(Boolean));
+    const cand = [];
+    sc.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.userData.batched || o.userData.noBatch) return;
+      const m = o.material, g = o.geometry;
+      dbg.mesh++;
+      const tri = (g?.index ? g.index.count : g?.attributes.position?.count || 0) / 3;   // big detailed meshes are one draw already: copying them only costs memory
+      if (!m || Array.isArray(m) || m.transparent || !g || tri > 3000 || g.groups.length || Object.keys(g.morphAttributes).length || (o.layers.mask === 0 && o.userData.cullMask === undefined)) { dbg.mat++; return; }
+      for (let a = o; a && a !== sc; a = a.parent) if (!a.visible || ex.has(a)) { dbg.hidden++; return; }
+      dbg.cand++;
+      cand.push([o, o.matrixWorld.elements.slice()]);
+    });
+    return new Promise((ok) => setTimeout(() => {   // watch for 2 s: whatever moves on its own is left alone
+      sc.updateMatrixWorld(true);
+      const groups = new Map(), v = new THREE.Vector3();
+      for (const [o, e0] of cand) {
+        if (!o.parent || o.material.transparent || !same(o.matrixWorld.elements, e0)) { dbg.moved++; continue; }
+        let top = o; while (top.parent && top.parent !== sc) top = top.parent;
+        const host = top === o ? sc : top;
+        const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+        v.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld);
+        const sig = Object.keys(g.attributes).sort().join(',') + (g.index ? 'i' : 'n');
+        const ms = matSig(o.material); if (!ms) continue;
+        const k = `${host.uuid}|${ms}|${o.castShadow}|${o.receiveShadow}|${sig}|${Math.floor(v.x / 24)},${Math.floor(v.z / 24)}`;
+        (groups.get(k) || groups.set(k, { host, list: [] }).get(k)).list.push(o);
+      }
+      const inv = new THREE.Matrix4(), mtx = new THREE.Matrix4(); let made = 0, merged = 0;
+      for (const { host, list } of groups.values()) {
+        if (list.length < 2) { dbg.single++; continue; }
+        host.updateMatrixWorld(true); inv.copy(host.matrixWorld).invert();
+        const geos = list.map((o) => { const c = o.geometry.clone(); c.applyMatrix4(mtx.multiplyMatrices(inv, o.matrixWorld)); return c; });
+        let mg = null; try { mg = mergeGeometries(geos, false); } catch { mg = null; }
+        geos.forEach((c) => c.dispose());
+        if (!mg) continue;
+        const bm = new THREE.Mesh(mg, list[0].material); bm.castShadow = list[0].castShadow; bm.receiveShadow = list[0].receiveShadow;
+        bm.matrixAutoUpdate = false; bm.userData.noPhys = true; bm.userData.noBatch = true; bm.name = 'batch';
+        host.add(bm); bm.updateMatrix();
+        const rec = { bm, list, snap: list.map((o) => o.matrixWorld.elements.slice()), sig: matSig(list[0].material), host };
+        for (const o of list) { o.userData.batched = rec; o.userData.cullMask0 = o.layers.mask; o.layers.mask = 0; this.trapBatch(o, rec); }
+        (this.batches || (this.batches = [])).push(rec); made++; merged += list.length;
+      }
+      ok({ batches: made, merged, ...dbg });
+    }, 2000));
+    // equal-looking materials (same colours, maps and settings) share one batch even if they are separate objects
+    function matSig(m) {
+      if (m.isShaderMaterial || m.onBeforeCompile?.toString() !== THREE.Material.prototype.onBeforeCompile.toString() || m.userData.shader) return m.uuid;
+      const c = (x) => (x ? x.getHexString() : ''), t = (x) => (x ? x.uuid : '');
+      return [m.type, c(m.color), c(m.emissive), m.emissiveIntensity, m.roughness, m.metalness, m.opacity, m.side, m.vertexColors, m.flatShading, m.envMapIntensity,
+        t(m.map), t(m.normalMap), t(m.roughnessMap), t(m.metalnessMap), t(m.aoMap), t(m.emissiveMap), t(m.alphaMap), t(m.bumpMap), m.bumpScale, m.normalScale?.x,
+        m.clearcoat, m.sheen, m.transmission, m.fog, m.toneMapped, m.wireframe, m.alphaTest, m.polygonOffset, m.polygonOffsetFactor, m.depthWrite].join('|');
+    }
+    function same(a, b) { for (let i = 0; i < 16; i++) if (Math.abs(a[i] - b[i]) > 1e-5) return false; return true; }
+  }
+  trapBatch(o, rec) {
+    const sc = this.scene;
+    for (let a = o; a && a !== sc && a !== rec.host; a = a.parent) {
+      for (const prop of a === o ? ['visible', 'material'] : ['visible']) {
+        const ud = a.userData; ud.batchRecs = ud.batchRecs || new Set(); ud.batchRecs.add(rec);
+        if (ud['trap_' + prop]) continue; ud['trap_' + prop] = true;
+        let val = a[prop]; const world = this;
+        Object.defineProperty(a, prop, { configurable: true, get: () => val, set(nv) { if (nv !== val) { val = nv; for (const r of [...ud.batchRecs]) world.unbatch(r); } } });
+      }
+    }
+  }
+  unbatch(rec) {
+    if (rec.dead) return; rec.dead = true;
+    rec.bm.removeFromParent(); rec.bm.geometry.dispose();
+    for (const o of rec.list) { o.userData.batched = null; o.layers.mask = o.userData.cullMask0 || 1; }
+    this.batches = this.batches.filter((r) => r !== rec);
+  }
+  checkBatches() {   // a few batches a frame: if an original moved, give it back
+    const B = this.batches; if (!B?.length) return;
+    for (let k = 0; k < 4; k++) {
+      const rec = B[this._bi = ((this._bi || 0) + 1) % B.length]; if (!rec) return;
+      for (let i = 0; i < rec.list.length; i++) {
+        const a = rec.list[i].matrixWorld.elements, b = rec.snap[i];
+        let moved = !rec.list[i].parent || this._matSig(rec.list[i].material) !== rec.sig; for (let j = 0; j < 16 && !moved; j++) moved = Math.abs(a[j] - b[j]) > 1e-4;
+        if (moved) { this.unbatch(rec); break; }
+      }
+    }
+  }
+  // FPS: every static instanced set of the neighbourhood (window frames, balconies, trees, hedges…) only draws the
+  // instances within `range` of the camera; refreshed when the camera has moved 15 m.
+  lodAll(range = 260) {
+    const sets = [];
+    this.scene.traverse((o) => {
+      if (!o.isInstancedMesh || o.frustumCulled === false || o.userData.lod || o.count < 40) return;
+      o.userData.lod = true; o.updateMatrixWorld(true); o.computeBoundingSphere();
+      const m = o.instanceMatrix.array.slice(), c = o.instanceColor ? o.instanceColor.array.slice() : null, n = o.count, xz = new Float32Array(n * 2), v = new THREE.Vector3();
+      for (let i = 0; i < n; i++) { v.set(m[i * 16 + 12], m[i * 16 + 13], m[i * 16 + 14]).applyMatrix4(o.matrixWorld); xz[i * 2] = v.x; xz[i * 2 + 1] = v.z; }
+      sets.push({ o, m, c, n, xz });
+    });
+    this._lodSets = sets; this._lodR2 = range * range; this._lodAt = null;
+  }
+  lodStep(camera) {
+    const S = this._lodSets; if (!S || !camera) return;
+    const p = camera.position, a = this._lodAt, R = this.indoor ? 90 : 200;   // indoors only the windows' view matters
+    if (a && Math.hypot(p.x - a.x, p.z - a.z) < 15 && a.R === R) return;
+    this._lodAt = { x: p.x, z: p.z, R }; this._lodR2 = R * R;
+    for (const { o, m, c, n, xz } of S) {
+      let j = 0;
+      for (let i = 0; i < n; i++) {
+        const dx = xz[i * 2] - p.x, dz = xz[i * 2 + 1] - p.z; if (dx * dx + dz * dz > this._lodR2) continue;
+        o.instanceMatrix.array.set(m.subarray(i * 16, i * 16 + 16), j * 16); if (c) o.instanceColor.array.set(c.subarray(i * 3, i * 3 + 3), j * 3);
+        j++;
+      }
+      if (j === n && o.count === n) continue;
+      o.count = j; o.instanceMatrix.needsUpdate = true; if (c) o.instanceColor.needsUpdate = true;
     }
   }
   update(dt, t, player, camera) {
+    if (!this._lodSets) this.lodAll();
+    this.lodStep(camera);
     this.cullSmall(dt, camera);
+    this.checkBatches();
     for (const sh of this.windAnim) sh.uniforms.uTime.value = t;
     if (this.grassUniforms && camera) this.grassUniforms.uCenter.value.set(camera.position.x, 0, camera.position.z);
     for (const u of this.updaters) u(dt, t);

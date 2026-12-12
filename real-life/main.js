@@ -21,7 +21,7 @@ const params = new URLSearchParams(location.search);
 let qualityName = params.get('q') || (() => { try { return localStorage.getItem('real-life-q'); } catch { return null; } })() || (isMobile ? 'low' : 'high');
 const QUALITY = {
   low: { texSize: 512, grass: 9000, shadow: 2048, ao: false, ratio: 1, cars: 8, people: 14, msaa: 0 },
-  high: { texSize: 512, grass: 32000, shadow: 4096, ao: true, ratio: Math.min(devicePixelRatio, 1.5), cars: 16, people: 40, msaa: 4 },
+  high: { texSize: 512, grass: 20000, shadow: 4096, ao: true, ratio: Math.min(devicePixelRatio, 1.5), cars: 16, people: 40, msaa: 4 },
 };
 const Q = QUALITY[qualityName] || QUALITY.high;
 // real world (Google Photorealistic 3D Tiles): only when a key is set (phone settings / ?gkey=); ?realmock=1 = synthetic test tiles
@@ -150,7 +150,7 @@ async function init() {
     // the AO pass renders with an override material that ignores our wind/grass shaders and alpha:
     // hide those objects while it builds its depth/normal buffers
     const gr = gtao.render.bind(gtao);
-    gtao.render = (...a) => { world.noAO.forEach((o) => (o.visible = false)); gr(...a); world.noAO.forEach((o) => (o.visible = true)); };
+    gtao.render = (...a) => { const was = world.noAO.map((o) => o.visible); world.noAO.forEach((o) => (o.visible = false)); gr(...a); world.noAO.forEach((o, i) => (o.visible = was[i])); }; // put back what was there: hidden things stay hidden
   }
   bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.1, 0.1, 1.0);
   composer.addPass(bloom);
@@ -289,6 +289,7 @@ const canvas = renderer.domElement;
 function exitLook() { if (document.pointerLockElement) document.exitPointerLock(); }
 $('startbtn').onclick = () => {
   powers?.startUi();
+  scheduleBatch(5000);
   started = true; $('start').classList.remove('on'); sound.init();
   if (realFail) ui.toast(gkey ? 'לא הצלחתי לטעון את הרחוב האמיתי מ-Google — משחקים בעיר המדומה. בדוק את המפתח בהגדרות הטלפון.' : 'לא הצלחתי לבנות את השכונה האמיתית — משחקים בעיר המדומה.');
   if (!isMobile) canvas.requestPointerLock();
@@ -736,7 +737,14 @@ function updateLights(indoor) {
 
 // ---------- the real street (Google 3D Tiles) <-> the flat ----------
 const placeKey = () => `${(+place.lat).toFixed(5)},${(+place.lon).toFixed(5)}`;
+// merge the static furniture/buildings into a few big meshes once the models have loaded (and again after every area change)
+let batchTimer = 0;
+function scheduleBatch(ms) {
+  clearTimeout(batchTimer);
+  batchTimer = setTimeout(() => world?.batchStatic((physics?.props || []).map((p) => p.obj)).then((r) => { window.__rl && (window.__rl.batchInfo = r); }), ms);
+}
 function setArea(a) {
+  if (started) scheduleBatch(3000);
   area = a; const out = a === 'out';
   for (const o of procObjs) o.visible = !out;
   real.root.visible = out; real.markerGroup.visible = out; real.paused = !out;
@@ -841,6 +849,7 @@ function loop(now) {
   })() : (() => { // idle orbit on the title screen
     camera.position.set(HOME.x - 4 + Math.sin(t * 0.05) * 2, G + 1.66, HOME.z + 26); camera.lookAt(HOME.x - 4, G + 4, HOME.z); return { indoor: false };
   })();
+  world.indoor = !!ctx.indoor;
   if (started) life.tick(dt, ctx);
   if (started && physics) physics.step(dt, player, camera);
   updateSky(false);

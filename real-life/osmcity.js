@@ -263,8 +263,10 @@ export function buildOsmCity(data, world, offset = { x: 0, z: 0 }) {
       tIM.setMatrixAt(i, m4); lIM.setMatrixAt(i, m4); lIM.setColorAt(i, col.setHSL(0.24 + R() * 0.05, 0.45 + R() * 0.2, 0.46 + R() * 0.14));
       const b = new THREE.BoxGeometry(0.45, 2.6, 0.45); b.translate(x, 1.3, z); trunks.push(b);
     }
-    for (const im of [tIM, lIM]) { im.castShadow = true; im.receiveShadow = true; group.add(im); }
+    for (const im of [tIM, lIM]) { im.castShadow = im === lIM; im.receiveShadow = true; group.add(im); }
     world.noAO?.push(lIM);
+    const low = world.treeLow || (world.treeLow = lowTree(world.treeGeo));
+    lodInstances(world, group, [tIM, lIM], trees.slice(0, n), 350, [low.trunk, low.leaf], 110);
     const tc = new THREE.Mesh(mergeGeometries(trunks.map((g) => g.toNonIndexed()), false), new THREE.MeshBasicMaterial({ visible: false })); // trunks are solid
     const ts = new THREE.Group(); ts.add(tc); group.add(ts); scenes.push(ts);
   }
@@ -283,6 +285,7 @@ export function buildOsmCity(data, world, offset = { x: 0, z: 0 }) {
       palms.forEach(([x, z, s], i) => { m4.compose(new THREE.Vector3(x, 0, z), q.setFromEuler(new THREE.Euler(0, R() * 6.28, 0)), new THREE.Vector3(s, s * (0.8 + R() * 0.5), s)); pIM.setMatrixAt(i, m4); fIM.setMatrixAt(i, m4); });
       for (const im of [pIM, fIM]) { im.castShadow = true; im.receiveShadow = true; group.add(im); }
       world.noAO?.push(fIM);
+      lodInstances(world, group, [pIM, fIM], palms, 300);
     }
   }
   // parked cars (the game's own car models), closest to the start first; solid through an invisible box each
@@ -340,4 +343,41 @@ export function buildOsmCity(data, world, offset = { x: 0, z: 0 }) {
 
   group.position.set(offset.x, 0, offset.z);
   return { group, scenes, lampSpots, streetSpot: (x, z, h) => { const s = streetSpot(x - offset.x, z - offset.z, h); return s && { ...s, x: s.x + offset.x, z: s.z + offset.z }; }, shopNear: (x, z) => { const s = shopNear(x - offset.x, z - offset.z); return s && { ...s, x: s.x + offset.x, z: s.z + offset.z }; }, stats: { buildings: footprints.length, trees: trees.length, lamps: lamps.length, parked: Math.min(parked.length, 34), cells: cells.size } };
+}
+
+// FPS: instanced trees/palms beyond `range` metres (deep in the fog) are left out of the draw; refreshed twice a second.
+// With `lowGeos`, trees farther than `nearR` use a cheap version (fewer leaf cards, the main trunk only, no shadow).
+function lodInstances(world, group, ims, spots, range, lowGeos = null, nearR = 0) {
+  if (!world.updaters) return;
+  const all = ims.map((im) => ({ m: im.instanceMatrix.array.slice(), c: im.instanceColor ? im.instanceColor.array.slice() : null }));
+  for (const im of ims) { im.computeBoundingSphere(); im.computeBoundingBox?.(); im.userData.lod = true; }   // keep the full-size bounds for culling
+  const lows = lowGeos ? ims.map((im, k) => {
+    const l = new THREE.InstancedMesh(lowGeos[k], im.material, spots.length);
+    l.instanceMatrix.array.set(all[k].m); if (all[k].c) { l.instanceColor = new THREE.InstancedBufferAttribute(all[k].c.slice(), 3); }
+    l.computeBoundingSphere(); l.userData.lod = true; l.castShadow = false; l.receiveShadow = true; l.count = 0; group.add(l);
+    if (world.noAO?.includes(im)) world.noAO.push(l);
+    return l;
+  }) : null;
+  const v = new THREE.Vector3(); let tm = 0, lx = Infinity, lz = Infinity;
+  world.updaters.push((dt) => {
+    if ((tm -= dt) > 0 || !group.visible) return; tm = 0.5;
+    const c = world.grassUniforms?.uCenter.value; if (!c) return;
+    group.updateMatrixWorld(); v.copy(c); group.worldToLocal(v);
+    if (Math.hypot(v.x - lx, v.z - lz) < 15) return; lx = v.x; lz = v.z;
+    let j = 0, jl = 0; const r2 = range * range, n2 = nearR * nearR;
+    const put = (set, i, at) => set.forEach((im, k) => { im.instanceMatrix.array.set(all[k].m.subarray(i * 16, i * 16 + 16), at * 16); if (all[k].c) im.instanceColor.array.set(all[k].c.subarray(i * 3, i * 3 + 3), at * 3); });
+    for (let i = 0; i < spots.length; i++) {
+      const dx = spots[i][0] - v.x, dz = spots[i][1] - v.z, d2 = dx * dx + dz * dz; if (d2 > r2) continue;
+      if (lows && d2 > n2) put(lows, i, jl++); else put(ims, i, j++);
+    }
+    for (const im of ims) { im.count = j; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+    if (lows) for (const im of lows) { im.count = jl; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+  });
+}
+
+// a far-away tree: the main trunk only and every second leaf card (sharing the full tree's vertex buffers)
+function lowTree({ trunkGeo, leafGeo }) {
+  const sub = (g, keep) => { const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); const idx = g.index ? g.index.array : null, nt = (idx ? idx.length : g.attributes.position.count) / 3, out = [];
+    for (let t = 0; t < nt; t++) if (keep(t)) out.push(...(idx ? [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]] : [t * 3, t * 3 + 1, t * 3 + 2])); o.setIndex(out); o.computeBoundingSphere(); return o; };
+  return { trunk: sub(trunkGeo, (t) => t < 24), leaf: sub(leafGeo, (t) => Math.floor(t / 2) % 2 === 0) };
 }
