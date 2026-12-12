@@ -13,6 +13,7 @@ import { Physics } from './physics.js';
 import { Life } from './life.js';
 import { Sound } from './sound.js';
 import { initPowers } from './powers.js';
+import { readKey, saveKey, readPlace, savePlace, REAL_PLACE, readWorldPref, saveWorldPref } from './realconfig.js';
 
 const $ = (id) => document.getElementById(id);
 const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -23,6 +24,9 @@ const QUALITY = {
   high: { texSize: 512, grass: 32000, shadow: 4096, ao: true, ratio: Math.min(devicePixelRatio, 1.5), cars: 16, people: 40, msaa: 4 },
 };
 const Q = QUALITY[qualityName] || QUALITY.high;
+// real world (Google Photorealistic 3D Tiles): only when a key is set (phone settings / ?gkey=); ?realmock=1 = synthetic test tiles
+const gkey = readKey(), place = readPlace(), realMock = params.get('realmock') === '1', worldPref = readWorldPref();
+let real = null, realFail = null, area = 'proc', procObjs = [], leaving = false; // area: 'proc' (no real world) | 'out' (real street) | 'in' (the flat)
 
 const setLoad = (p, text) => { $('loadbar').style.width = `${p}%`; if (text) $('loadtext').textContent = text; };
 const frame = () => new Promise((r) => setTimeout(r, 16));
@@ -52,7 +56,7 @@ const ui = {
     const c = document.createElement('button'); c.className = 'close'; c.textContent = 'סגור'; c.onclick = () => { m.classList.remove('on'); }; m.appendChild(c);
     m.classList.add('on');
   },
-  teleportHome() { player.x = HOME.x - 2.7; player.z = HOME.z - 3.5; },
+  teleportHome() { if (real && area !== 'in') setArea('in'); player.x = HOME.x - 2.7; player.z = HOME.z - 3.5; player.y = G; },
 };
 
 // ---------- renderer / scene ----------
@@ -102,7 +106,7 @@ const starGeo = new THREE.BufferGeometry(); const sp = [], R = rnd(4);
 for (let i = 0; i < 2500; i++) { const u = R() * 2 - 1, t = R() * Math.PI * 2, r = Math.sqrt(1 - u * u); if (u < 0.05) continue; sp.push(r * Math.cos(t) * 2500, u * 2500, r * Math.sin(t) * 2500); }
 starGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
 const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
-scene.add(new THREE.Points(starGeo, starMat));
+const stars = new THREE.Points(starGeo, starMat); scene.add(stars);
 const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(30, 24, 16), new THREE.MeshBasicMaterial({ color: 0xf2f0e6, fog: false, transparent: true }));
 scene.add(moonDisc);
 
@@ -116,6 +120,7 @@ async function init() {
   setLoad(22, 'טוען טקסטורות מצולמות…'); await frame();
   await loadPhotoTextures(T, (f) => setLoad(22 + f * 12, 'טוען טקסטורות מצולמות…'));
   setLoad(35, 'בונה את השכונה…'); await frame();
+  const baseKids = new Set(scene.children);
   world = new World(scene, T, Q);
   life = new Life(ui);
   world.life = life;
@@ -127,6 +132,8 @@ async function init() {
   world.onSit = sit; world.onKick = kick; world.playerRef = player;
   setLoad(62, 'מפעיל פיזיקה…'); await frame();
   try { physics = new Physics(); await physics.init(world, scene, sound); } catch (e) { console.error('physics', e); physics = null; }
+  // everything the procedural neighbourhood added (hidden while walking the real street; lights stay so shaders don't recompile)
+  procObjs = scene.children.filter((o) => !baseKids.has(o) && !o.isLight && o !== world.myCar.g);
   setLoad(70, 'שמיים, עננים ותאורה…'); await frame();
   clouds = new THREE.Mesh(new THREE.SphereGeometry(2200, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: T.cloud, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false }));
   clouds.material.map.repeat.set(3, 1);
@@ -175,6 +182,28 @@ async function init() {
       }`,
   });
   composer.addPass(grade);
+  // outdoor world: Google 3D Tiles with a key; otherwise the real neighbourhood from OpenStreetMap (when the place is covered)
+  let osm = null;
+  if (!gkey && !realMock && worldPref === 'osm') {
+    try {
+      const { OSM_DATA_URL, osmCovers } = await import('./osmcity.js');
+      const data = await (await fetch(OSM_DATA_URL)).json();
+      if (osmCovers(data, place)) osm = data;
+    } catch (e) { console.warn('OSM data unavailable:', e); }
+  }
+  if (gkey || realMock || osm) {
+    setLoad(91, osm ? 'בונה את השכונה האמיתית…' : 'מתחבר ל-Google 3D Tiles…'); await frame();
+    try {
+      const { RealWorld } = await import('./realworld.js');
+      real = new RealWorld({ scene, renderer, camera, key: gkey, place, mobile: isMobile, mock: realMock, osm, world });
+      await real.start(physics, (p, txt) => setLoad(91 + p * 8, txt));
+      enterRealWorld();
+    } catch (e) {
+      console.warn('real world unavailable, using the procedural city:', e);
+      try { real?.dispose(); } catch { /* */ }
+      real = null; realFail = e.message || String(e); area = 'proc';
+    }
+  }
   setLoad(90, 'כמעט מוכן…'); await frame();
   updateSky(true);
   renderer.compile(scene, camera);
@@ -187,8 +216,9 @@ async function init() {
 
 // ---------- sun position (Tel Aviv-ish, spring) ----------
 const LAT = 32.08 * Math.PI / 180, DEC = 12 * Math.PI / 180;
-const sunDir = new THREE.Vector3();
+const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(0, 1, 0);
 let lastEnvUpdate = -999, nightF = 0, dayF = 1;
+const tileTint = new THREE.Color(1, 1, 1), TINT_GOLD = new THREE.Color(1.08, 0.94, 0.8), TINT_NIGHT = new THREE.Color(0.075, 0.085, 0.13);
 function updateSky(force) {
   const hour = life.hour;
   const H = (hour - 12.3) * 15 * Math.PI / 180;
@@ -210,12 +240,13 @@ function updateSky(force) {
   // moon opposite-ish
   const md = new THREE.Vector3(-sunDir.x * 0.8 + 0.2, Math.max(0.25, -sunDir.y), -sunDir.z * 0.8).normalize();
   moon.intensity = 0.18 * nightF;
-  moon.position.copy(md).multiplyScalar(100);
-  moonDisc.position.copy(md).multiplyScalar(2400);
+  moonDir.copy(md);
+  moonDisc.position.copy(md).multiplyScalar(2400).add(camera.position);
   moonDisc.material.opacity = nightF;
   ambientNight.intensity = 0.16 * nightF; skyU.skyNight.value = Math.min(1, nightF * 1.1);
   starMat.opacity = nightF * 0.015;
   if (grade) grade.uniforms.uWarm.value = golden * 0.85;
+  tileTint.setRGB(1, 1, 1).lerp(TINT_GOLD, golden * 0.5).lerp(TINT_NIGHT, nightF);
   // fog / haze colour follows the horizon
   const fogDay = new THREE.Color(0xbfcbd6), fogGold = new THREE.Color(0xd9a77c), fogNight = new THREE.Color(0x0e141f);
   const fc = fogDay.clone().lerp(fogGold, golden * 0.7).lerp(fogNight, nightF);
@@ -241,6 +272,7 @@ function updateSky(force) {
 const keys = {};
 let locked = false, started = false, phoneOpen = false, powers = null;
 addEventListener('keydown', (e) => {
+  if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'SELECT') return; // typing in the phone settings
   keys[e.code] = true;
   if (!started) return;
   if ((e.code === 'Enter' || e.code === 'NumpadEnter') && powers && !phoneOpen) { keys[e.code] = false; powers.show(!powers.open); return; }
@@ -258,6 +290,7 @@ function exitLook() { if (document.pointerLockElement) document.exitPointerLock(
 $('startbtn').onclick = () => {
   powers?.startUi();
   started = true; $('start').classList.remove('on'); sound.init();
+  if (realFail) ui.toast(gkey ? 'לא הצלחתי לטעון את הרחוב האמיתי מ-Google — משחקים בעיר המדומה. בדוק את המפתח בהגדרות הטלפון.' : 'לא הצלחתי לבנות את השכונה האמיתית — משחקים בעיר המדומה.');
   if (!isMobile) canvas.requestPointerLock();
   else $('touch').classList.add('on');
   if (softwareGL) setTimeout(() => ui.toast('⚠️ הדפדפן לא משתמש בכרטיס המסך (האצת חומרה כבויה), ולכן המשחק איטי. בהגדרות הדפדפן: מערכת ← "השתמש בהאצת גרפיקה" ← הפעלה מחדש.'), 1500);
@@ -308,6 +341,7 @@ $('t-run').onclick = () => { touchRun = !touchRun; $('t-run').classList.toggle('
 $('phonebtn').onclick = () => togglePhone();
 
 // ---------- phone ----------
+const gDraft = { key: gkey, lat: String(place.lat), lon: String(place.lon), heading: String(place.heading ?? 0), name: place.name || '' };
 function togglePhone() {
   phoneOpen = !phoneOpen;
   $('phone').classList.toggle('on', phoneOpen);
@@ -339,7 +373,36 @@ function renderPhone() {
       <div class="sub">כרטיס מסך: ${esc(gpuName || 'לא ידוע')}${softwareGL ? ' ⚠️ האצת חומרה כבויה' : ''} · ${Math.round(perf.fps)} FPS · רמת חיסכון ${perf.level}/${LEVELS.length - 1}</div>
       <label>איכות גרפיקה <select id="ql"><option value="high" ${qualityName === 'high' ? 'selected' : ''}>גבוהה</option><option value="low" ${qualityName === 'low' ? 'selected' : ''}>נמוכה (טלפון)</option></select></label>
       <button id="rs">להתחיל חיים מחדש</button></div>
-    <div class="help">WASD / חצים – הליכה · Shift – ריצה · E – פעולה · Tab – טלפון</div>`;
+    <div class="card set"><div class="lbl">רחוב אמיתי · Google 3D</div>
+      <div class="sub">${real ? `פעיל: ${esc(place.name || `${place.lat}, ${place.lon}`)} · ${real.kind === 'osm' ? 'שכונה מ-OpenStreetMap' : real.kind === 'mock' ? 'בדיקה' : 'Google 3D'}` : gkey ? 'המפתח לא עבד — מוצגת העיר המדומה' : worldPref === 'proc' ? 'מוצגת העיר המדומה' : 'אין נתוני OpenStreetMap למקום הזה — מוצגת העיר המדומה'}</div>
+      ${!gkey ? `<button id="gworld" class="ok">${worldPref === 'proc' ? 'לעבור לשכונה האמיתית (OpenStreetMap)' : 'לעבור לעיר המדומה'}</button>` : ''}
+      <form onsubmit="return false"><label>מפתח Google Maps <input id="gk" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…"></label>
+      <label>קו רוחב (lat) <input id="glat" type="text" inputmode="decimal"></label>
+      <label>קו אורך (lon) <input id="glon" type="text" inputmode="decimal"></label>
+      <label>כיוון מבט (0=צפון, 90=מזרח) <input id="ghd" type="text" inputmode="decimal"></label>
+      <label>שם המקום <input id="gnm" type="text" dir="rtl" style="direction:rtl"></label>
+      <button id="gsave" class="ok">שמור וטען מחדש</button></form>
+      <button id="gdef" class="ok">חזרה ל${esc(REAL_PLACE.name)}</button>
+      ${real && area === 'out' ? `<div class="sub">עמוד במקום ולחץ כדי להזיז אליו:</div>
+      <button id="sp-home" class="ok">🏠 דלת הבית כאן</button><button id="sp-shop" class="ok">🛒 המכולת כאן</button><button id="sp-fuel" class="ok">⛽ תחנת הדלק כאן</button>
+      <button id="sp-reset" class="ok">מיקומי ברירת מחדל</button>` : ''}
+      ${gkey ? '<button id="gdel">למחוק את המפתח</button>' : ''}
+      <div class="sub">בלי מפתח: השכונה האמיתית מ-OpenStreetMap (רק סביב אהרון אייזנברג). עם מפתח: Google 3D. המפתח נשמר רק בדפדפן הזה (localStorage), אפשר גם ‎?gkey=… בכתובת.</div></div>
+    <div class="help">WASD / חצים – הליכה · Shift – ריצה · E – פעולה · Tab – טלפון${real ? ' · 🏠 הבית / 🛒 / ⛽ – שלטים ברחוב' : ''}</div>`;
+  // the phone re-renders twice a second: keep what's being typed in a draft
+  for (const [id, k] of [['gk', 'key'], ['glat', 'lat'], ['glon', 'lon'], ['ghd', 'heading'], ['gnm', 'name']]) {
+    const el = $(id); el.value = gDraft[k]; el.oninput = () => { gDraft[k] = el.value; };
+  }
+  $('gsave').onclick = () => {
+    const lat = parseFloat(gDraft.lat), lon = parseFloat(gDraft.lon), heading = parseFloat(gDraft.heading) || 0;
+    if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 85 || Math.abs(lon) > 180) return ui.toast('קואורדינטות לא תקינות');
+    saveKey(gDraft.key); savePlace({ lat, lon, heading, name: gDraft.name.trim() || `${lat}, ${lon}` }); location.reload();
+  };
+  $('gdef').onclick = () => { savePlace(null); location.reload(); };
+  if ($('gworld')) $('gworld').onclick = () => { saveWorldPref(worldPref === 'proc' ? 'osm' : 'proc'); location.reload(); };
+  if ($('gdel')) $('gdel').onclick = () => { if (confirm('למחוק את מפתח Google מהדפדפן?')) { saveKey(''); location.reload(); } };
+  for (const k of ['home', 'shop', 'fuel']) if ($(`sp-${k}`)) $(`sp-${k}`).onclick = () => { real.moveSpot(k, player.x, player.z); ui.toast('נשמר ✓'); };
+  if ($('sp-reset')) $('sp-reset').onclick = () => { real.resetSpots(); ui.toast('חזרה למיקומי ברירת המחדל'); };
   if ($('order')) $('order').onclick = () => { life.orderDelivery(); renderPhone(); };
   if ($('jerry')) $('jerry').onclick = () => { life.jerrycan(); renderPhone(); };
   $('rt').onchange = (e) => { s.realtime = e.target.checked; life.save(); };
@@ -374,9 +437,16 @@ function tryInteract() { if (drive) return exitCar(); if (focus && !life.busy) f
 
 // ---------- movement & collisions ----------
 const RAD = 0.28;
+const outside = () => real && area === 'out';
 // eye height: about the height of the light switches (the player is about 1.35 m tall)
 const EYE = 1.25;
 function collide() {
+  if (outside()) { // real street: capsule vs the tile triangles (three-mesh-bvh), plus your own parked car
+    const [dx, dz] = real.pushOut(player.x, player.y + player.jumpY, player.z, RAD, 0.55, 1.75 - player.crouch * 0.6);
+    player.x += dx; player.z += dz;
+    if (!drive) pushFromCar(world.myCar);
+    return;
+  }
   for (let pass = 0; pass < 2; pass++) for (const c of world.colliders) {
     if (!c.on) continue;
     const nx = Math.max(c.x0, Math.min(player.x, c.x1)), nz = Math.max(c.z0, Math.min(player.z, c.z1));
@@ -389,7 +459,10 @@ function collide() {
       }
     }
   }
-  for (const car of drive ? world.cars : [...world.cars, world.myCar]) { // cars are solid too
+  for (const car of drive ? world.cars : [...world.cars, world.myCar]) pushFromCar(car); // cars are solid too
+}
+function pushFromCar(car) {
+  {
     const dx = player.x - car.g.position.x, dz = player.z - car.g.position.z;
     const ca = Math.cos(-car.g.rotation.y), sa = Math.sin(-car.g.rotation.y);
     const lx = dx * ca - dz * sa, lz = dx * sa + dz * ca;
@@ -399,6 +472,11 @@ function collide() {
       player.x += ox * ca + oz * sa; player.z += -ox * sa + oz * ca;
     }
   }
+}
+// ground height under (x, z): real tiles (downward BVH ray from just above the feet, so steps up to 0.6 m are climbed) or the procedural kerbs
+function groundY(x, z, fromY) {
+  if (outside()) { const g = real.groundAt(x, z, fromY + 0.6); return g === null ? fromY : g; }
+  return world.groundAt(x, z);
 }
 function inside(b) { return b && player.x > b.x0 && player.x < b.x1 && player.z > b.z0 && player.z < b.z1; }
 
@@ -463,8 +541,12 @@ function move(dt) {
   if (!pw.noclip) collide();
   const sp = Math.hypot(player.vx, player.vz);
   // ground + kerb step smoothing
-  const gy = world.groundAt(player.x, player.z);
+  const gy = groundY(player.x, player.z, player.y);
   player.y += (gy - player.y) * Math.min(1, dt * 14);
+  if (real && area === 'in' && !leaving) { // walked out of the flat (front door in the west wall) -> back to the real street
+    const hb = world.homeBounds;
+    if (player.z > hb.z1 + 0.3 || player.z < hb.z0 - 0.5 || player.x < hb.x0 - 0.5 || player.x > hb.x1 + 0.5) goOutside();
+  }
   if (pw.fly) { // flying: Space up, C / Ctrl down, no gravity
     const up = (keys.Space ? 1 : 0) - (keys.KeyC || keys.ControlLeft ? 1 : 0); player.vy += (up * 6 * Math.max(1, pw.speed) - player.vy) * acc; player.jumpY = Math.max(0, player.jumpY + player.vy * dt);
   } else { player.vy -= 9.8 * dt; player.jumpY = Math.max(0, player.jumpY + player.vy * dt); if (player.jumpY === 0) player.vy = Math.max(player.vy, 0); }
@@ -474,7 +556,7 @@ function move(dt) {
   player.stepD += sp * dt;
   const stride = running ? 1.25 : 0.72;
   const indoor = inside(world.homeBounds) || inside(world.shopBounds);
-  if (player.stepD > stride && player.jumpY === 0) { player.stepD = 0; sound.step(indoor ? 'tile' : world.inBlock(player.x, player.z) ? 'stone' : 'asphalt', running); }
+  if (player.stepD > stride && player.jumpY === 0) { player.stepD = 0; sound.step(indoor ? 'tile' : outside() ? 'asphalt' : world.inBlock(player.x, player.z) ? 'stone' : 'asphalt', running); }
   const bobA = Math.min(1, sp / 1.4) * (running ? 0.045 : 0.028);
   const eye = (EYE - player.crouch * 0.45) * pw.size;
   camera.position.set(player.x + Math.cos(player.bob) * bobA * 0.5 * Math.cos(player.yaw), player.y + eye + Math.abs(Math.sin(player.bob)) * bobA - bobA * 0.5 + player.jumpY, player.z - Math.cos(player.bob) * bobA * 0.5 * Math.sin(player.yaw));
@@ -511,8 +593,9 @@ function exitCar() {
     player.x = x; player.z = z; collide();
     if (Math.hypot(player.x - x, player.z - z) < 0.05) break;
   }
-  player.yaw = ry - Math.PI / 2; player.pitch = -0.05; player.y = world.groundAt(player.x, player.z);
-  life.s.car = { x: my.g.position.x, z: my.g.position.z, ry };
+  player.yaw = ry - Math.PI / 2; player.pitch = -0.05; player.y = groundY(player.x, player.z, my.g.position.y + 0.5);
+  if (outside()) life.s.carReal = { x: my.g.position.x, z: my.g.position.z, ry, pid: placeKey() };
+  else life.s.car = { x: my.g.position.x, z: my.g.position.z, ry };
   my.driving = false; my.speed = 0; my.setLights(false, false);
   drive = null; $('speedo').classList.remove('on');
   sound.play('door'); life.save();
@@ -544,6 +627,13 @@ function carHit(x, z, ry) { // push the car's three body circles out of every co
   }
   return [px, pz];
 }
+function realCarHit(x, z, ry, y) { // 2 x 4 body circles vs the tile walls (kerbs stay below the 0.4 m band)
+  const fx = Math.cos(ry), fz = -Math.sin(ry); let px = 0, pz = 0;
+  for (const o of [-1.6, -0.55, 0.55, 1.6]) for (const s of [-0.45, 0.45]) {
+    const [dx, dz] = real.pushOut(x + fx * o - fz * s + px, y, z + fz * o + fx * s + pz, 0.47, 0.4, 1.4); px += dx; pz += dz;
+  }
+  return [px, pz];
+}
 function driveStep(dt) {
   const d = drive, my = d.my, g = my.g;
   let thr = 0, st = 0;
@@ -555,7 +645,7 @@ function driveStep(dt) {
   thr = Math.max(-1, Math.min(1, thr)); st = Math.max(-1, Math.min(1, st));
   if (life.s.fuel <= 0 && thr !== 0 && Math.abs(d.v) < 0.3) thr = 0; // empty tank: you can only coast
   if (life.s.fuel <= 0 && thr > 0) thr = 0;
-  const kerb = world.inBlock(g.position.x, g.position.z);
+  const kerb = !outside() && world.inBlock(g.position.x, g.position.z);
   const vmax = kerb ? 4 : 19.5, vrev = 4.5;
   let braking = false;
   if (thr > 0) d.v += (d.v < 0 ? 9 : 3.6 * (1 - Math.max(0, d.v) / vmax)) * thr * dt;
@@ -568,7 +658,7 @@ function driveStep(dt) {
   let ry = g.rotation.y + d.v / WHEELBASE * Math.tan(d.steer) * dt;
   const fx = Math.cos(ry), fz = -Math.sin(ry);
   let x = g.position.x + fx * d.v * dt, z = g.position.z + fz * d.v * dt;
-  const [px, pz] = carHit(x, z, ry);
+  const [px, pz] = outside() ? realCarHit(x, z, ry, g.position.y) : carHit(x, z, ry);
   const pl = Math.hypot(px, pz);
   if (pl > 0.001) {
     x += px; z += pz;
@@ -584,7 +674,7 @@ function driveStep(dt) {
   }
   d.hitT -= dt;
   const moved = Math.hypot(x - g.position.x, z - g.position.z); d.dist += moved; life.burn(moved);
-  const gy = world.groundAt(x, z) * 0.6; // tyres climb the kerb
+  const gy = outside() ? groundY(x, z, g.position.y + 0.4) : world.groundAt(x, z) * 0.6; // tyres climb the kerb
   g.position.set(x, g.position.y + (gy - g.position.y) * Math.min(1, dt * 10), z); g.rotation.y = ry;
   g.rotation.z += ((thr > 0 && d.v >= 0 ? 0.008 : braking ? -0.014 : 0) - g.rotation.z) * Math.min(1, dt * 6); // pitch under load
   my.speed = Math.abs(d.v);
@@ -608,7 +698,10 @@ function driveStep(dt) {
   const dist = 7.2 + Math.abs(d.v) * 0.1, h = 2.6 + Math.sin(-d.camPitch) * 4;
   const want = new THREE.Vector3(x - Math.cos(cy) * dist, g.position.y + h, z + Math.sin(cy) * dist);
   // keep the camera out of walls: pull it in while the line from the car hits a collider
-  for (let k = 0; k < 6; k++) {
+  if (outside()) {
+    const o = new THREE.Vector3(x, g.position.y + 1.4, z), dv = want.clone().sub(o), L = dv.length(); dv.divideScalar(L);
+    const hit = real.rayDist(o, dv, L); if (hit < L) want.copy(o).addScaledVector(dv, Math.max(0.6, hit - 0.35));
+  } else for (let k = 0; k < 6; k++) {
     let blocked = false;
     for (const c of world.colliders) if (c.on && want.x > c.x0 && want.x < c.x1 && want.z > c.z0 && want.z < c.z1) { blocked = true; break; }
     if (!blocked) break;
@@ -624,7 +717,7 @@ function driveStep(dt) {
 const lampPool = Array.from({ length: isMobile ? 4 : 8 }, () => { const l = new THREE.PointLight(0xffc98a, 0, 15, 2.0); scene.add(l); return l; });
 function updateLights(indoor) {
   if (nightF > 0.02) {
-    const near = world.lampSpots.map((p) => [p, (p.x - player.x) ** 2 + (p.z - player.z) ** 2]).sort((a, b) => a[1] - b[1]);
+    const near = (outside() ? real.lampSpots : world.lampSpots).map((p) => [p, (p.x - player.x) ** 2 + (p.z - player.z) ** 2]).sort((a, b) => a[1] - b[1]);
     lampPool.forEach((l, i) => { if (near[i]) { l.position.copy(near[i][0]); l.intensity = 300 * nightF; } });
   } else lampPool.forEach((l) => (l.intensity = 0));
   const homeIn = inside(world.homeBounds);
@@ -639,6 +732,73 @@ function updateLights(indoor) {
   if (world.shutterMat) world.shutterMat.emissiveIntensity = 0.04 + 0.4 * dayF
   if (world.shutterMat2) world.shutterMat2.emissiveIntensity = 0.04 + 0.4 * dayF
   for (const pm of world.photoMats || []) pm.emissiveIntensity = (world.lightsOff ? 0.04 : 0.12) + 0.25 * dayF
+}
+
+// ---------- the real street (Google 3D Tiles) <-> the flat ----------
+const placeKey = () => `${(+place.lat).toFixed(5)},${(+place.lon).toFixed(5)}`;
+function setArea(a) {
+  area = a; const out = a === 'out';
+  for (const o of procObjs) o.visible = !out;
+  real.root.visible = out; real.markerGroup.visible = out; real.paused = !out;
+  world.npcOff = out;
+  const tiles = out && real.kind !== 'osm';        // Google tiles are unlit photos; the OSM neighbourhood is lit like the rest
+  scene.fog.density = !out ? 0.0034 : tiles ? 0.0011 : 0.0024; // real streets: see further (OSM data ends ~330 m out)
+  if (gtao) gtao.enabled = !tiles;                  // the tiles' lighting already has its occlusion baked in
+  if (bloom) bloom.threshold = tiles ? 4 : 1;       // inverse-tone-mapped white walls must not glow
+  if (out) { real.refreshNear(player.x, player.z); real.buildBVHs(Infinity); }
+}
+function goInside() {
+  if (life.busy || area !== 'out') return;
+  if (physics?.held) physics.drop();
+  ui.fade(() => { setArea('in'); player.x = HOME.x - 8.6; player.z = HOME.z + 4.7; player.y = G; player.vx = player.vz = 0; player.yaw = -Math.PI / 2; player.pitch = -0.05; }, 'הביתה', 'door'); // just inside the front door (west wall)
+}
+function goOutside() {
+  if (leaving) return; leaving = true;
+  if (physics?.held) physics.drop();
+  ui.fade(() => {
+    const d = real.spots.home, sp = real.spawn;
+    let ox = sp.x - d.x, oz = sp.z - d.z; const l = Math.hypot(ox, oz) || 1; ox /= l; oz /= l; // step out towards the street
+    player.x = d.x + ox * 1.4; player.z = d.z + oz * 1.4; player.vx = player.vz = 0;
+    player.yaw = Math.atan2(-ox, -oz); player.pitch = -0.05;
+    setArea('out');
+    const y = real.groundNear(player.x, player.z, sp.y); player.y = y === null ? sp.y : y;
+    leaving = false;
+  }, '', 'door');
+}
+function enterRealWorld() {
+  const sp = real.spawn, H = (real.place.heading || 0) * Math.PI / 180; // OSM may have turned it to run along the street
+  const fx = Math.sin(H), fz = -Math.cos(H), rx = Math.cos(H), rz = Math.sin(H); // along / across the street
+  player.x = sp.x; player.z = sp.z; player.y = sp.y; player.yaw = real.yaw; player.pitch = -0.05;
+  const I = world.interact;
+  real.addMarker('home', '🏠 הבית', '#2b6cb0', { label: () => 'להיכנס הביתה', run: () => goInside() }, I);
+  real.addMarker('shop', '🛒 מכולת', '#2f855a', { label: () => 'לקנות במכולת', run: () => life.openShop() }, I);
+  real.addMarker('fuel', '⛽ תחנת דלק', '#c05621', { label: () => 'תחנת דלק', run: () => ui.menu('תחנת דלק', [
+    { label: life.fuelLabel(), run: () => { $('menu').classList.remove('on'); const f = real.spots.fuel; world.refuelAt(f.x, f.z); } },
+    { label: 'לקנות במרכול של התחנה', run: () => life.kiosk() },
+  ]) }, I);
+  // your car: where you left it on this street, else a clear spot by the kerb
+  const my = world.myCar, ry0 = Math.PI / 2 - H, cr = life.s.carReal;
+  const clear = (x, z, ry) => { const y = real.groundAt(x, z, sp.y + 1.5); if (y === null || Math.abs(y - sp.y) > 1.2) return null; const [a, b] = realCarHit(x, z, ry, y); return Math.hypot(a, b) < 0.05 ? y : null; };
+  let car = null;
+  if (cr && cr.pid === placeKey() && isFinite(cr.x)) car = { x: cr.x, z: cr.z, ry: cr.ry, y: real.groundAt(cr.x, cr.z, sp.y + 1.5) ?? sp.y };
+  for (const side of [3.2, -3.2, 4.5, -4.5, 2.2, -2.2, 6, -6]) for (const along of [-6, 6, -12, 12, 0]) {
+    if (car) break;
+    const x = sp.x + rx * side + fx * along, z = sp.z + rz * side + fz * along, y = clear(x, z, ry0);
+    if (y !== null) car = { x, z, ry: ry0, y };
+  }
+  car ||= { x: sp.x + rx * 3.2 - fx * 6, z: sp.z + rz * 3.2 - fz * 6, ry: ry0, y: sp.y };
+  my.g.position.set(car.x, car.y, car.z); my.g.rotation.y = car.ry;
+  // a football on the real pavement (lands on the real ground through the tile trimeshes)
+  if (physics) {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 16), new THREE.MeshStandardMaterial({ map: world.ballTex(), roughness: 0.45 }));
+    ball.castShadow = true;
+    const bx = sp.x + fx * 2.5 - rx * 0.6, bz = sp.z + fz * 2.5 - rz * 0.6, by = real.groundAt(bx, bz, sp.y + 1.5) ?? sp.y;
+    ball.position.set(bx, by + 0.5, bz); scene.add(ball);
+    physics.addProp({ obj: ball, name: 'כדורגל', mass: 0.43, shape: 'ball', mat: 'ball', use: { label: 'לבעוט', run: (p) => kick(p) } });
+  }
+  $('gattr').classList.add('on'); $('gattr').classList.toggle('nologo', real.kind !== 'google');
+  $('startsub').textContent = `${place.name || 'הרחוב האמיתי'} · העולם האמיתי, 1:1. עבודה, קניות, שינה, חשבונות.`;
+  setArea('out');
 }
 
 // ---------- main loop ----------
@@ -675,30 +835,41 @@ function loop(now) {
   adapt((now - last) / 1000);
   if (!renderer.shadowMap.autoUpdate && ++perf.frame % LEVELS[perf.level].shadow === 0) renderer.shadowMap.needsUpdate = true;
   const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
-  const ctx = started ? (drive ? driveStep(dt) : move(dt)) : (() => { // idle orbit on the title screen
+  const ctx = started ? (drive ? driveStep(dt) : move(dt)) : outside() ? (() => { // title screen on the real street
+    const sp = real.spawn; camera.position.set(sp.x + Math.sin(t * 0.05) * 1.2, sp.y + 1.66, sp.z + Math.cos(t * 0.05) * 1.2);
+    camera.rotation.set(-0.02, real.yaw + Math.sin(t * 0.06) * 0.3, 0, 'YXZ'); return { indoor: false };
+  })() : (() => { // idle orbit on the title screen
     camera.position.set(HOME.x - 4 + Math.sin(t * 0.05) * 2, G + 1.66, HOME.z + 26); camera.lookAt(HOME.x - 4, G + 4, HOME.z); return { indoor: false };
   })();
   if (started) life.tick(dt, ctx);
   if (started && physics) physics.step(dt, player, camera);
   updateSky(false);
   world.update(dt, t, player, camera);
+  if (outside()) {
+    real.update(dt, player, camera, nightF);
+    real.setTint(tileTint, renderer.toneMappingExposure);
+    if ($('gattr-t').textContent !== real.attrText) $('gattr-t').textContent = real.attrText;
+  }
   updateLights(ctx.indoor);
   // shadow camera follows the player, snapped to texels to stop shimmering
   const snap = (2 * SR) / Q.shadow;
   dummy.set(Math.round(player.x / snap) * snap, 0, Math.round(player.z / snap) * snap);
   sun.target.position.copy(dummy);
   sun.position.copy(dummy).addScaledVector(sunDir, 150);
-  moon.target.position.copy(dummy);
+  moon.target.position.copy(dummy); moon.position.copy(dummy).addScaledVector(moonDir, 100);
   clouds.rotation.y += dt * 0.0012;
+  // the sky dome, clouds and stars travel with the camera (the real street is 3 km from the procedural origin)
+  sky.position.copy(camera.position); clouds.position.set(camera.position.x, 0, camera.position.z); stars.position.copy(camera.position);
+  moonDisc.position.copy(moonDir).multiplyScalar(2400).add(camera.position);
   // simple eye adaptation: brighter indoors and at night
   const target = (ctx.indoor ? 1.35 : 1.0) * (1 + nightF * 0.2);
   exposure += (target - exposure) * Math.min(1, dt * 1.2);
   renderer.toneMappingExposure = exposure;
   grade.uniforms.uTime.value = t;
-  if (started) { findFocus(); sound.update(dt, { indoor: ctx.indoor, night: nightF, cars: drive ? [...world.cars, world.myCar] : world.cars, player, tv: world.tvOn }); }
+  if (started) { findFocus(); sound.update(dt, { indoor: ctx.indoor, night: nightF, cars: outside() ? (drive ? [world.myCar] : []) : drive ? [...world.cars, world.myCar] : world.cars, player, tv: world.tvOn }); }
   $('clock').textContent = `${life.clock()} · ${life.dayName()}`;
   $('money').textContent = `₪${Math.round(life.s.money).toLocaleString('he-IL')}`;
-  if (phoneOpen && Math.floor(t * 2) !== Math.floor((t - dt) * 2)) renderPhone();
+  if (phoneOpen && Math.floor(t * 2) !== Math.floor((t - dt) * 2) && !$('phone').contains(document.activeElement?.tagName === 'INPUT' ? document.activeElement : null)) renderPhone();
   composer.render(dt);
 }
 
@@ -706,9 +877,11 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); composer?.setSize(innerWidth, innerHeight);
   grade?.uniforms.uRes.value.set(innerWidth, innerHeight);
+  real?.resize();
 });
 
 // debug hooks for automated screenshots
-window.__rl = { get powers() { return powers; }, player, get seat() { return seat; }, stand: () => stand(), get physics() { return physics; }, get drive() { return drive; }, enterCar: () => enterCar(), exitCar: () => exitCar(), keys, driveStep: (dt) => drive && driveStep(dt), get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick(), perf };
+window.__rl = { get powers() { return powers; }, player, get seat() { return seat; }, stand: () => stand(), get physics() { return physics; }, get drive() { return drive; }, enterCar: () => enterCar(), exitCar: () => exitCar(), keys, driveStep: (dt) => drive && driveStep(dt), get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick(),
+  get real() { return real; }, get area() { return area; }, get realFail() { return realFail; }, setArea: (a) => setArea(a), goInside: () => goInside(), goOutside: () => goOutside(), move: (dt) => move(dt), collide: () => collide(), groundY: (x, z, y) => groundY(x, z, y), perf };
 
 init().catch((e) => { $('loadtext').textContent = 'שגיאה: ' + e.message; console.error(e); });

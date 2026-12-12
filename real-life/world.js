@@ -821,6 +821,7 @@ export class World {
     };
     branch(0, -0.2, 0, 0, 1, 0, 2.6, 0.2, 3);
     const trunkGeo = merge(trunk), leafGeo = merge(leaves);
+    this.treeGeo = { trunkGeo, leafGeo }; // reused by the OpenStreetMap neighbourhood (osmcity.js)
     // leaf normals point away from crown centre for soft, rounded lighting
     const pos = leafGeo.attributes.position, nrm = leafGeo.attributes.normal;
     for (let i = 0; i < pos.count; i++) {
@@ -868,6 +869,7 @@ export class World {
     for (let i = 0; i < 9; i++) fronds.push(frond(i / 9 * Math.PI * 2 + R() * 0.4, -1.4, 0.1, 2.4, true)); // dry skirt hanging down
     M.frond.vertexColors = true; M.frond.needsUpdate = true;
     const ptG = merge(ptrunk), frG = merge(fronds);
+    this.palmGeo = { ptG, frG }; // reused by the OpenStreetMap neighbourhood
     const pl = this.palmSpots;
     const ptIM = new THREE.InstancedMesh(ptG, M.palm, pl.length), frIM = new THREE.InstancedMesh(frG, M.frond, pl.length);
     pl.forEach(([x, z, s], i) => {
@@ -2876,6 +2878,7 @@ export class World {
     for (const sh of this.windAnim) sh.uniforms.uTime.value = t;
     if (this.grassUniforms && camera) this.grassUniforms.uCenter.value.set(camera.position.x, 0, camera.position.z);
     for (const u of this.updaters) u(dt, t);
+    if (this.npcOff) return; // outdoors on the real Google tiles the procedural traffic and pedestrians are switched off
     this.updateCars(dt, player);
     this.updatePeople(dt, t, player);
     for (const u of this.afterUpdaters || []) u(dt, t, player);
