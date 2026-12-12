@@ -1388,7 +1388,7 @@ export class World {
     for (const [hb, sx] of [[bones.handL, 1], [bones.handR, -1]]) { const th = new THREE.Mesh(this._thumbGeo, mSkin); th.position.set(sx * 0.008, -0.055, 0.034); th.rotation.set(-0.35, 0, sx * 0.25); hb.add(th); }
     bones.foreR.userData.phone = phone;
     this.scene.add(g);
-    return { female, g, hips: bones.hips, spine: bones.spine, armL: bones.upL, armR: bones.upR, foreL: bones.foreL, foreR: bones.foreR, legL: bones.thL, legR: bones.thR, shinL: bones.shL, shinR: bones.shR, footL: bones.ftL, footR: bones.ftR };
+    return { female, g, hips: bones.hips, spine: bones.spine, armL: bones.upL, armR: bones.upR, foreL: bones.foreL, foreR: bones.foreR, legL: bones.thL, legR: bones.thR, shinL: bones.shL, shinR: bones.shR, footL: bones.ftL, footR: bones.ftR, neck: bones.neck, head: bones.head };
   }
   faceTexture(skin, hairC, female, R) {
     const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -1442,35 +1442,104 @@ export class World {
       this.interact.push(hit);
       p.pts = pts; p.seg = Math.floor(R() * 4); p.t = R(); p.speed = 1.1 + R() * 0.5; p.phase = R() * 6;
       p.len = 2 * o; p.pause = 0;
+      // temperament drives how they react to the player and to each other
+      p.temper = ['friendly', 'friendly', 'grumpy', 'shy', 'busy', 'chatty', 'elder'][Math.floor(R() * 7)];
+      if (p.temper === 'elder') p.speed = 0.65 + R() * 0.2; if (p.temper === 'busy') p.speed = 1.6 + R() * 0.3;
+      p.cool = 0; p.side = 0; p.sideT = 0; p.wave = 0; p.look = 0; p.nightOwl = R() < 0.25;
       this.people.push(p);
     }
   }
+  // a short speech bubble over a person's head
+  say(p, text, sec = 2.5) {
+    if (p.bubble) { p.g.remove(p.bubble); p.bubble.material.map.dispose(); p.bubble.material.dispose(); }
+    const c = document.createElement('canvas'), g = c.getContext('2d'); g.font = 'bold 40px Arial';
+    let lines = [text];
+    if (text.length > 24) { const m = text.length / 2; let cut = -1; for (let i = 0; i < text.length; i++) if (text[i] === ' ' && (cut < 0 || Math.abs(i - m) < Math.abs(cut - m))) cut = i; if (cut > 0) lines = [text.slice(0, cut), text.slice(cut + 1)]; }
+    const w = Math.min(1000, Math.ceil(Math.max(...lines.map((l) => g.measureText(l).width))) + 50), h = 24 + lines.length * 48; c.width = w; c.height = h;
+    g.fillStyle = 'rgba(255,255,255,0.92)'; g.beginPath(); g.roundRect(2, 2, w - 4, h - 4, 30); g.fill();
+    g.fillStyle = '#1b1b1b'; g.font = 'bold 40px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
+    lines.forEach((l, i) => g.fillText(l, w / 2, 14 + 24 + i * 48));
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false }));
+    sp.scale.set(0.34 * w / 72, 0.34 * h / 72, 1); sp.position.y = 2.05 + 0.17 * h / 72; sp.renderOrder = 5; p.g.add(sp); p.bubble = sp; p.bubbleT = sec;
+  }
   updatePeople(dt, time, player) {
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    // player speed (on foot or driving) from frame-to-frame motion
+    const pp = this._pp || (this._pp = { x: player.x, z: player.z, v: 0 });
+    const pv = Math.hypot(player.x - pp.x, player.z - pp.z) / Math.max(dt, 1e-3); pp.v += ((pv > 30 ? 0 : pv) - pp.v) * Math.min(1, dt * 6); pp.x = player.x; pp.z = player.z;
+    const hour = this.life?.hour ?? 12, late = hour >= 23 || hour < 5.5;
+    // now and then two passers-by who like to talk stop for a chat
+    this._chatT = (this._chatT || 0) - dt;
+    if (this._chatT <= 0) { this._chatT = 0.5;
+      for (let i = 0; i < this.people.length; i++) for (let j = i + 1; j < this.people.length; j++) {
+        const A = this.people[i], B = this.people[j];
+        if (A.chatT > 0 || B.chatT > 0 || A.talkT > 0 || B.talkT > 0 || A.away || B.away || A.cool > 0 || B.cool > 0) continue;
+        if (!['friendly', 'chatty', 'elder'].includes(A.temper) || !['friendly', 'chatty', 'elder'].includes(B.temper)) continue;
+        if (Math.hypot(A.g.position.x - B.g.position.x, A.g.position.z - B.g.position.z) > 1.6 || Math.random() > 0.15) continue;
+        A.chatT = B.chatT = 5 + Math.random() * 5; A.mate = B; B.mate = A; A.cool = B.cool = 40;
+        this.say(A, pick(['מה נשמע?', 'היי! מה קורה?', 'איזה חום היום...', 'ראית מה קרה אתמול?'])); setTimeout(() => this.say(B, pick(['הכל טוב, ברוך השם', 'סבבה, ואצלך?', 'אל תשאל...', 'מה, מה קרה?'])), 1800);
+      }
+    }
     for (const p of this.people) {
       const a = p.pts[p.seg], b = p.pts[(p.seg + 1) % 4];
       const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
-      const x = a[0] + dx * p.t, z = a[1] + dz * p.t;
-      const near = Math.hypot(player.x - x, player.z - z);
       const fx = dx / L, fz = dz / L;
-      const ahead = (player.x - x) * fx + (player.z - z) * fz;
-      let v = p.speed; if (v < 0.05) v = 0;
-      if (near < 1.4 && ahead > 0) v = 0;
-      if (p.talkT > 0) { p.talkT -= dt; v = 0; } // stops for a chat
+      // late at night most people are at home
+      p.away = late && !p.nightOwl;
+      if (p.away) { p.g.position.y = -50; continue; }
+      p.cool = Math.max(0, p.cool - dt);
+      if (p.bubble && (p.bubbleT -= dt) <= 0) { p.g.remove(p.bubble); p.bubble.material.map.dispose(); p.bubble.material.dispose(); p.bubble = null; }
+      // side-step offset (dodging the player or a car) eases back to the path
+      p.sideT = Math.max(0, p.sideT - dt); const sideGoal = p.sideT > 0 ? p.side : 0;
+      p.off = (p.off || 0) + (sideGoal - (p.off || 0)) * Math.min(1, dt * 4);
+      const x = a[0] + dx * p.t - fz * p.off, z = a[1] + dz * p.t + fx * p.off;
+      const tx = player.x - x, tz = player.z - z, near = Math.hypot(tx, tz);
+      const ahead = tx * fx + tz * fz, lateral = -tx * fz + tz * fx;
+      let v = p.speed;
+      // reactions to the player
+      if (p.cool <= 0 && near < 7 && pp.v > 6) { // a car (or something) coming fast: jump aside
+        p.side = lateral > 0 ? -1.4 : 1.4; p.sideT = 2.5; p.cool = 6; p.wave = p.temper === 'grumpy' ? -1.6 : 0;
+        this.say(p, { grumpy: 'היי! תאט, משוגע!', elder: 'אוי ואבוי! לאט!', shy: '!!', busy: 'וואו... כמעט', friendly: 'וואו, לאט לאט!', chatty: 'תיזהר, יש פה ילדים!' }[p.temper]);
+        this.onSound?.('shout');
+      } else if (p.cool <= 0 && near < 0.75 && pp.v < 6) { // bumped into
+        p.side = lateral > 0 ? -0.8 : 0.8; p.sideT = 1.5; p.cool = 6;
+        this.say(p, { grumpy: pick(['תסתכל לאן אתה הולך!', 'נו באמת...']), elder: 'לאט, בחור צעיר', shy: '...סליחה', busy: 'סליחה, ממהר', friendly: 'אופס, סליחה 🙂', chatty: 'אופס! נתקלנו, הא?' }[p.temper]);
+      } else if (p.cool <= 0 && near < 2.2 && pp.v > 3 && pp.v < 6 && p.temper === 'elder') { // someone running past
+        p.cool = 10; this.say(p, 'לאן כולם רצים היום?');
+      } else if (!p.greeted && near < 4.5 && ahead > 0 && (p.temper === 'friendly' || p.temper === 'chatty' || (p.temper === 'elder' && this.life?.knows(p)))) {
+        p.greeted = true; p.wave = 1.3;
+        const knows = this.life?.knows(p);
+        this.say(p, knows ? pick(['היי! מה שלומך?', 'אהלן שכן!', 'מה העניינים?']) : pick(['שלום!', 'היי', 'בוקר טוב'].map((t) => t === 'בוקר טוב' && hour >= 12 ? 'ערב טוב' : t)));
+      }
+      if (near > 12) p.greeted = false;
+      if (near < 1.4 && ahead > 0) v = 0;                        // let the player pass
+      if (p.talkT > 0) { p.talkT -= dt; v = 0; }                  // stops for a chat with the player
+      if (p.chatT > 0) { p.chatT -= dt; v = 0; }                  // chatting with a neighbour
+      if (p.pause > 0) { p.pause -= dt; v = 0; } else if (Math.random() < dt * 0.01) p.pause = 2 + Math.random() * 4; // stops to look around / check the phone
       p.t += (v * dt) / L;
       if (p.t >= 1) { p.t = 0; p.seg = (p.seg + 1) % 4; }
       p.g.position.set(x, G, z);
-      p.g.rotation.y = p.talkT > 0 ? Math.atan2(player.x - x, player.z - z) : Math.atan2(fx, fz);
+      const faceYaw = p.talkT > 0 ? Math.atan2(tx, tz) : p.chatT > 0 && p.mate ? Math.atan2(p.mate.g.position.x - x, p.mate.g.position.z - z) : Math.atan2(fx, fz);
+      p.g.rotation.y = faceYaw;
+      // the head turns to watch the player when close (shy people glance and look away; busy ones stay on the phone)
+      let lookGoal = 0;
+      if (p.talkT <= 0 && near < 6 && p.temper !== 'busy') { let d = Math.atan2(tx, tz) - faceYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < 1.6) lookGoal = Math.max(-1.0, Math.min(1.0, d)); if (p.temper === 'shy' && (time % 4) > 1.2) lookGoal = -lookGoal * 0.4; }
+      p.look += (lookGoal - p.look) * Math.min(1, dt * 3); if (p.neck) p.neck.rotation.y = p.look * 0.55; if (p.head) p.head.rotation.y = p.look * 0.45;
       p.phase += dt * v * 3.6;
       const s = Math.sin(p.phase) * (v > 0 ? 0.45 : 0);
       p.legL.rotation.x = s; p.legR.rotation.x = -s; p.armL.rotation.x = -s * 0.7; p.armR.rotation.x = p.foreR.userData.phone ? -0.2 : s * 0.7;
+      // a wave (or a raised fist) on the right arm
+      if (Math.abs(p.wave) > 0.01) { const up = Math.min(1, Math.abs(p.wave) * 2); p.armR.rotation.x = -2.6 * up; p.armR.rotation.z = p.wave > 0 ? Math.sin(time * 12) * 0.35 * up : 0; p.wave -= Math.sign(p.wave) * Math.min(Math.abs(p.wave), dt); } else p.armR.rotation.z = 0;
       // knees bend on the swing-through, elbows stay softly bent
       const mv = v > 0 ? 1 : 0;
       p.shinL.rotation.x = mv * Math.max(0, -Math.sin(p.phase + 0.6)) * 0.9; p.shinR.rotation.x = mv * Math.max(0, Math.sin(p.phase + 0.6)) * 0.9;
-      p.foreL.rotation.x = -0.25 - mv * Math.max(0, s) * 0.3; p.foreR.rotation.x = p.foreR.userData.phone ? -1.35 : -0.25 - mv * Math.max(0, -s) * 0.3;
+      p.foreL.rotation.x = -0.25 - mv * Math.max(0, s) * 0.3; p.foreR.rotation.x = p.foreR.userData.phone ? -1.35 : Math.abs(p.wave) > 0.01 ? -0.9 : -0.25 - mv * Math.max(0, -s) * 0.3;
       p.hips.position.y = 0.95 + Math.abs(Math.cos(p.phase)) * 0.02 * mv; p.hips.rotation.y = -s * 0.1; p.spine.rotation.y = s * 0.18;
       p.footL.rotation.x = -p.shinL.rotation.x * 0.5; p.footR.rotation.x = -p.shinR.rotation.x * 0.5;
     }
   }
+
 
   // ---------- the player's flat ----------
   buildHome() {

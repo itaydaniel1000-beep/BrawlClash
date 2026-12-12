@@ -124,6 +124,7 @@ async function init() {
   life = new Life(ui);
   world.life = life;
   world.onSound = (n) => sound.play(n);
+  life.onSay = (p, line) => world.say(p, line.length > 60 ? line.slice(0, 58) + "…" : line, 5);
   world.onDrive = enterCar;
   restoreCar();
   world.onSit = sit; world.onKick = kick; world.playerRef = player;

@@ -217,10 +217,19 @@ export class Life {
       : k < 3
         ? [`${hi}! מה נשמע?`, 'ראית כמה חם היום? יאללה שיגיע כבר החורף.', 'שמעת שפותחים גינה חדשה ליד המכולת?', 'אני רץ לסופר לפני שסוגרים.', 'הבן של השכנים שוב שם מוזיקה בשתיים בלילה...']
         : [`${hi} ${he ? 'אחי' : 'מותק'}! תבוא לקפה מתישהו.`, 'אם אתה צריך משהו מהסופר תגיד לי, אני הולך עכשיו.', 'שמעתי שקיבלת קידום? כל הכבוד!', 'בשישי אני עושה על האש, אתה מוזמן!'];
-    const line = lines[Math.floor(Math.random() * lines.length)];
+    // personality, the hour and how the player looks change the answer
+    const t = p.temper, pickL = (a) => a[Math.floor(Math.random() * a.length)];
+    let line = pickL(lines);
+    if (t === 'grumpy' && k < 3) line = pickL(['כן? מה אתה רוצה?', 'אני לא קונה כלום, תודה.', `${hi}... יאללה, אני ממהר.`]);
+    else if (t === 'shy' && k < 2) line = pickL(['אה... היי.', `${hi}... (מחייך במבוכה)`]);
+    else if (t === 'busy') line = pickL(['רגע, אני בטלפון... כן, היי!', 'סליחה, אני ממש ממהר לעבודה. נדבר!', `${hi}! אין לי שנייה היום.`]);
+    else if (t === 'elder' && Math.random() < 0.5) line = pickL(['פעם השכונה הזאת הייתה שקטה יותר, אתה יודע?', 'תשמור על עצמך, בחור צעיר. ותאכל משהו, אתה רזה!', `${hi}, חמוד. איך ההורים?`]);
+    if (h >= 23 || h < 5) line = pickL(['מה אתה עושה ער בשעה כזאת?', 'לילה... גם אתה לא מצליח לישון?']);
+    if (s.hygiene < 20) line = t === 'grumpy' ? 'אחי, תתקלח. ברצינות.' : '(מתרחק קצת) אממ... יום ארוך, הא?';
+    else if (s.energy < 15) line = 'אתה נראה גמור. לך לישון קצת!';
     s.friends[p.id] = k + 1; (s.friends._day ||= {})[p.id] = s.day; s.talks = (s.talks || 0) + 1;
-    s.social = Math.min(100, s.social + 18 + Math.min(k, 5) * 2); s.fun = Math.min(100, s.fun + 4);
-    this.ui.notify(p.name, line);
+    s.social = Math.min(100, s.social + (t === 'grumpy' && k < 3 ? 6 : t === 'busy' ? 9 : 18) + Math.min(k, 5) * 2); s.fun = Math.min(100, s.fun + 4);
+    this.ui.notify(p.name, line); this.onSay?.(p, line);
     if (k + 1 === 3) this.ui.toast(`${p.name} ${he ? 'הפך' : 'הפכה'} לחבר/ה שלך בשכונה.`);
     // a good friend sometimes helps out
     if (k >= 4 && Math.random() < 0.25) { s.food += 1; this.msg(p.name, 'השארתי לך עוגה ליד הדלת 🍰 (+1 ארוחה)'); }
