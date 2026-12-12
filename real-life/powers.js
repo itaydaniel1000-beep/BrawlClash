@@ -1,7 +1,8 @@
 // Super powers: the player types what they want (Enter opens the box) and it happens.
-// Without an API key a small Hebrew command parser covers the common powers; with the player's own Anthropic API
-// key (kept only in this browser's localStorage, never in the repo) Claude writes game code against the P helpers
-// below and runs it, so almost anything can be asked for.
+// By default a free AI with no key or account (Pollinations' open text endpoint, as in StoryWeaver) writes game code
+// against the P helpers below and the game runs it. With the player's own Anthropic API key (kept only in this
+// browser's localStorage, never in the repo) Claude does it instead. If neither answers, a small Hebrew parser
+// covers the common powers.
 import * as THREE from 'three';
 import { HOME, GAS, G } from './world.js';
 
@@ -155,6 +156,37 @@ Units are metres, y is up, the ground is about y=0.15. Keep effects reasonable f
     return 'עשיתי כמה צעדים, תבדוק את התוצאה.';
   };
 
+  // ---------- free AI, no key (like StoryWeaver): Pollinations' open text endpoint ----------
+  const FREE_URL = 'https://text.pollinations.ai/openai';
+  const FREE_SYSTEM = SYSTEM.replace(/Make the wish happen by calling run_code[\s\S]*?what happened\./,
+    'Make the wish happen by writing JavaScript (the body of an async function) inside ONE ```js code block; the game runs it and, if it throws, sends you the error so you can fix it. After the code block write ONE short Hebrew sentence (no code) telling the player what happened. If the wish needs no code, write only the sentence.')
+    .replace(/Raw objects:/, 'The code runs with these in scope: P, THREE, world, player, life, physics, camera, scene.\nRaw objects:');
+  let freeHist = [];
+  const askFree = async (text, onStep) => {
+    if (freeHist.length > 12) freeHist = freeHist.slice(-12);
+    freeHist.push({ role: 'user', content: text });
+    for (let step = 0; step < 3; step++) {
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 60000);
+      let res;
+      try {
+        res = await fetch(FREE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
+          body: JSON.stringify({ model: 'openai', messages: [{ role: 'system', content: FREE_SYSTEM }, ...freeHist], private: true }) });
+      } finally { clearTimeout(to); }
+      if (!res.ok) throw Object.assign(new Error('free ' + res.status), { free: res.status });
+      const data = await res.json();
+      const reply = String(data?.choices?.[0]?.message?.content ?? '').trim();
+      freeHist.push({ role: 'assistant', content: reply });
+      const m = reply.match(/```(?:js|javascript)?\s*\n([\s\S]*?)```/i);
+      const say = reply.replace(/```[\s\S]*?```/g, '').trim().split('\n').filter(Boolean).pop() || 'בוצע.';
+      if (!m) return say;
+      const r = await runCode(m[1]);
+      if (!r.err) return say;
+      onStep?.('⚠️ מתקן…');
+      freeHist.push({ role: 'user', content: `The code threw: ${r.text}. Fix it and send the whole corrected code block again.` });
+    }
+    return 'ניסיתי כמה פעמים, תבדוק את התוצאה.';
+  };
+
   // ---------- UI ----------
   const st = document.createElement('style');
   st.textContent = `#pw{position:fixed;left:50%;bottom:18%;transform:translateX(-50%);width:min(620px,92vw);display:none;z-index:50;direction:rtl}
@@ -169,7 +201,7 @@ Units are metres, y is up, the ground is about y=0.15. Keep effects reasonable f
   const btn = document.createElement('button'); btn.id = 'pwbtn'; btn.textContent = '✨'; document.body.appendChild(btn);
   const $ = (id) => document.getElementById(id), inp = $('pwin'), stat = $('pwst'), keyBtn = $('pwkey');
   const getKey = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
-  const refreshKey = () => { keyBtn.textContent = getKey() ? 'AI מחובר ✓ (לנתק)' : 'לחבר AI (מפתח API)'; stat.textContent = getKey() ? 'אפשר לבקש כל דבר' : 'בלי מפתח: פקודות בסיסיות בלבד'; };
+  const refreshKey = () => { keyBtn.textContent = getKey() ? 'קלוד מחובר ✓ (לנתק)' : 'לחבר קלוד (מפתח, לא חובה)'; stat.textContent = getKey() ? 'קלוד: אפשר לבקש כל דבר' : 'AI חינמי: אפשר לבקש כל דבר'; };
   keyBtn.onclick = () => {
     if (getKey()) { try { localStorage.removeItem(KEY); } catch {} refreshKey(); return; }
     const k = prompt('הדבק מפתח API של Anthropic (נשמר רק בדפדפן הזה):');
@@ -185,24 +217,22 @@ Units are metres, y is up, the ground is about y=0.15. Keep effects reasonable f
     if (e.key !== 'Enter' || busy) return;
     const text = inp.value.trim(); if (!text) return show(false);
     const key = getKey();
-    if (!key) {
-      const out = offline(text);
-      ui.toast(out.length ? '✨ ' + out.join(' · ') : 'לא הבנתי. בלי חיבור ל-AI אפשר: לעוף, מהירות, ענק, לילה, כסף, פיצוץ, כדורים, כולם רוקדים, לגג…');
-      inp.value = ''; return show(false);
-    }
     busy = true; stat.textContent = '✨ חושב…'; inp.disabled = true;
     try {
-      const reply = await askClaude(text, key, (s) => (stat.textContent = s));
+      const reply = key ? await askClaude(text, key, (s) => (stat.textContent = s)) : await askFree(text, (s) => (stat.textContent = s));
       ui.toast('✨ ' + reply); inp.value = ''; show(false);
     } catch (err) {
-      const { Anthropic } = await import('./vendor/anthropic-sdk.js');
-      if (err instanceof Anthropic.AuthenticationError) { stat.textContent = 'המפתח לא תקין.'; try { localStorage.removeItem(KEY); } catch {} }
-      else if (err instanceof Anthropic.RateLimitError) stat.textContent = 'יותר מדי בקשות, נסה עוד רגע.';
-      else if (err instanceof Anthropic.APIConnectionError) stat.textContent = 'אין חיבור לשרת של ה-AI.';
-      else if (err instanceof Anthropic.APIError) stat.textContent = `שגיאת AI (${err.status ?? ''})`;
-      else stat.textContent = 'משהו השתבש: ' + (err?.message || err);
-      const out = offline(text); if (out.length) ui.toast('✨ ' + out.join(' · '));
-      history = [];
+      if (err?.free || !key) stat.textContent = err?.free === 429 ? 'ה-AI החינמי עמוס, נסה עוד כמה שניות.' : 'אין חיבור ל-AI החינמי, השתמשתי בפקודות הבסיסיות.';
+      else {
+        const { Anthropic } = await import('./vendor/anthropic-sdk.js');
+        if (err instanceof Anthropic.AuthenticationError) { stat.textContent = 'המפתח לא תקין.'; try { localStorage.removeItem(KEY); } catch {} }
+        else if (err instanceof Anthropic.RateLimitError) stat.textContent = 'יותר מדי בקשות, נסה עוד רגע.';
+        else if (err instanceof Anthropic.APIConnectionError) stat.textContent = 'אין חיבור לשרת של ה-AI.';
+        else if (err instanceof Anthropic.APIError) stat.textContent = `שגיאת AI (${err.status ?? ''})`;
+        else stat.textContent = 'משהו השתבש: ' + (err?.message || err);
+      }
+      const out = offline(text); if (out.length) { ui.toast('✨ ' + out.join(' · ')); inp.value = ''; }
+      history = []; freeHist = [];
     } finally { busy = false; inp.disabled = false; }
   });
   return { P, show, get open() { return open; }, startUi: () => { btn.style.display = 'block'; } };
