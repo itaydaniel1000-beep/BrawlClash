@@ -2881,5 +2881,6 @@ export class World {
     if (this.npcOff) return; // outdoors on the real Google tiles the procedural traffic and pedestrians are switched off
     this.updateCars(dt, player);
     this.updatePeople(dt, t, player);
+    for (const u of this.afterUpdaters || []) u(dt, t, player);
   }
 }
