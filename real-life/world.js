@@ -2878,5 +2878,6 @@ export class World {
     for (const u of this.updaters) u(dt, t);
     this.updateCars(dt, player);
     this.updatePeople(dt, t, player);
+    for (const u of this.afterUpdaters || []) u(dt, t, player);
   }
 }

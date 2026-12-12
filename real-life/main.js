@@ -12,6 +12,7 @@ import { World, HOME, G, MYCAR } from './world.js';
 import { Physics } from './physics.js';
 import { Life } from './life.js';
 import { Sound } from './sound.js';
+import { initPowers } from './powers.js';
 
 const $ = (id) => document.getElementById(id);
 const isMobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -107,7 +108,7 @@ scene.add(moonDisc);
 
 // world
 let world, life, clouds, composer, gtao, bloom, grade, physics;
-const player = { x: HOME.x - 8.6, z: HOME.z + 4.7, y: G, yaw: -Math.PI / 2, pitch: -0.05, vx: 0, vz: 0, bob: 0, stepD: 0, crouch: 0, vy: 0, jumpY: 0 };
+const player = { x: HOME.x - 8.6, z: HOME.z + 4.7, y: G, yaw: -Math.PI / 2, pitch: -0.05, vx: 0, vz: 0, bob: 0, stepD: 0, crouch: 0, vy: 0, jumpY: 0, pw: { speed: 1, jump: 1, size: 1, fly: false, noclip: false } };
 
 async function init() {
   setLoad(5, 'מייצר טקסטורות (אבן, אספלט, אריחים)…'); await frame();
@@ -120,6 +121,7 @@ async function init() {
   world.life = life;
   world.onSound = (n) => sound.play(n);
   life.onSay = (p, line) => world.say(p, line.length > 60 ? line.slice(0, 58) + "…" : line, 5);
+  powers = initPowers({ player, world, camera, scene, ui, get life() { return life; }, get physics() { return physics; }, setHour: (h) => { life.s.min = h * 60; updateSky(true); } });
   world.onDrive = enterCar;
   restoreCar();
   world.onSit = sit; world.onKick = kick; world.playerRef = player;
@@ -237,22 +239,24 @@ function updateSky(force) {
 
 // ---------- input ----------
 const keys = {};
-let locked = false, started = false, phoneOpen = false;
+let locked = false, started = false, phoneOpen = false, powers = null;
 addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (!started) return;
+  if ((e.code === 'Enter' || e.code === 'NumpadEnter') && powers && !phoneOpen) { keys[e.code] = false; powers.show(!powers.open); return; }
   if (e.code === 'KeyE') { if (drive) exitCar(); else if (seat) stand(); else if (physics?.held) physics.drop(); else tryInteract(); }
   if (e.code === 'KeyF' && !drive) useThing();
   if (e.code === 'KeyR' && physics?.held) physics.held.rotY += Math.PI / 2;
   if (e.code === 'KeyH' && drive) sound.horn?.();
   if (e.code === 'Tab' || e.code === 'KeyP') { e.preventDefault(); togglePhone(); }
   if (e.code === 'Escape' && $('menu').classList.contains('on')) $('menu').classList.remove('on');
-  if (e.code === 'Space' && player.jumpY <= 0.001 && !drive) player.vy = 3.4;
+  if (e.code === 'Space' && player.jumpY <= 0.001 && !drive && !player.pw.fly) player.vy = 3.4 * player.pw.jump;
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 const canvas = renderer.domElement;
 function exitLook() { if (document.pointerLockElement) document.exitPointerLock(); }
 $('startbtn').onclick = () => {
+  powers?.startUi();
   started = true; $('start').classList.remove('on'); sound.init();
   if (!isMobile) canvas.requestPointerLock();
   else $('touch').classList.add('on');
@@ -449,19 +453,21 @@ function move(dt) {
   }
   const len = Math.hypot(f, s); if (len > 1) { f /= len; s /= len; }
   const running = (keys.ShiftLeft || keys.ShiftRight || touchRun) && f > 0.3 && life.s.energy > 5;
-  const crouch = keys.KeyC || keys.ControlLeft;
-  const speed = running ? 4.2 : crouch ? 0.8 : 1.45;
+  const pw = player.pw, crouch = !pw.fly && (keys.KeyC || keys.ControlLeft);
+  const speed = (running ? 4.2 : crouch ? 0.8 : 1.45) * pw.speed * (pw.fly ? 2.5 : 1);
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
   const tx = (-sin * f + cos * s) * speed, tz = (-cos * f - sin * s) * speed;
   const acc = 1 - Math.exp(-dt * 9);
   player.vx += (tx - player.vx) * acc; player.vz += (tz - player.vz) * acc;
   player.x += player.vx * dt; player.z += player.vz * dt;
-  collide();
+  if (!pw.noclip) collide();
   const sp = Math.hypot(player.vx, player.vz);
   // ground + kerb step smoothing
   const gy = world.groundAt(player.x, player.z);
   player.y += (gy - player.y) * Math.min(1, dt * 14);
-  player.vy -= 9.8 * dt; player.jumpY = Math.max(0, player.jumpY + player.vy * dt); if (player.jumpY === 0) player.vy = Math.max(player.vy, 0);
+  if (pw.fly) { // flying: Space up, C / Ctrl down, no gravity
+    const up = (keys.Space ? 1 : 0) - (keys.KeyC || keys.ControlLeft ? 1 : 0); player.vy += (up * 6 * Math.max(1, pw.speed) - player.vy) * acc; player.jumpY = Math.max(0, player.jumpY + player.vy * dt);
+  } else { player.vy -= 9.8 * dt; player.jumpY = Math.max(0, player.jumpY + player.vy * dt); if (player.jumpY === 0) player.vy = Math.max(player.vy, 0); }
   player.crouch += ((crouch ? 1 : 0) - player.crouch) * Math.min(1, dt * 8);
   // head bob + footsteps
   player.bob += sp * dt * (running ? 1.9 : 2.1);
@@ -470,7 +476,7 @@ function move(dt) {
   const indoor = inside(world.homeBounds) || inside(world.shopBounds);
   if (player.stepD > stride && player.jumpY === 0) { player.stepD = 0; sound.step(indoor ? 'tile' : world.inBlock(player.x, player.z) ? 'stone' : 'asphalt', running); }
   const bobA = Math.min(1, sp / 1.4) * (running ? 0.045 : 0.028);
-  const eye = EYE - player.crouch * 0.45;
+  const eye = (EYE - player.crouch * 0.45) * pw.size;
   camera.position.set(player.x + Math.cos(player.bob) * bobA * 0.5 * Math.cos(player.yaw), player.y + eye + Math.abs(Math.sin(player.bob)) * bobA - bobA * 0.5 + player.jumpY, player.z - Math.cos(player.bob) * bobA * 0.5 * Math.sin(player.yaw));
   camera.rotation.set(player.pitch, player.yaw, Math.sin(player.bob) * bobA * 0.12, 'YXZ');
   return { running: running && sp > 2, moving: sp > 0.3, indoor };
@@ -703,6 +709,6 @@ addEventListener('resize', () => {
 });
 
 // debug hooks for automated screenshots
-window.__rl = { player, get seat() { return seat; }, stand: () => stand(), get physics() { return physics; }, get drive() { return drive; }, enterCar: () => enterCar(), exitCar: () => exitCar(), keys, driveStep: (dt) => drive && driveStep(dt), get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick(), perf };
+window.__rl = { get powers() { return powers; }, player, get seat() { return seat; }, stand: () => stand(), get physics() { return physics; }, get drive() { return drive; }, enterCar: () => enterCar(), exitCar: () => exitCar(), keys, driveStep: (dt) => drive && driveStep(dt), get life() { return life; }, get composer() { return composer; }, get world() { return world; }, camera, setHour: (h) => { life.s.min = h * 60; updateSky(true); }, start: () => $('startbtn').onclick(), perf };
 
 init().catch((e) => { $('loadtext').textContent = 'שגיאה: ' + e.message; console.error(e); });
