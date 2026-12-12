@@ -145,7 +145,7 @@ async function init() {
   if (Q.ao) {
     gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
     gtao.blendIntensity = 1.0;
-    gtao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.6, thickness: 2.5, scale: 1.0, samples: 12 });
+    gtao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.6, thickness: 2.5, scale: 1.0, samples: 8 });
     composer.addPass(gtao);
     // the AO pass renders with an override material that ignores our wind/grass shaders and alpha:
     // hide those objects while it builds its depth/normal buffers
@@ -827,7 +827,7 @@ function adapt(raw) {
   if (perf.acc < 2) return;
   perf.fps = perf.n / perf.acc; perf.acc = 0; perf.n = 0;
   if (perf.cool > 0) return;
-  if (perf.fps < 32 && perf.level < LEVELS.length - 1) { applyLevel(perf.level + 1); perf.cool = 3; }
+  if (perf.fps < 45 && perf.level < LEVELS.length - 1) { applyLevel(perf.level + 1); perf.cool = 3; }
   else if (perf.fps > 58 && perf.level > 0) { applyLevel(perf.level - 1); perf.cool = 12; }
 }
 function loop(now) {
