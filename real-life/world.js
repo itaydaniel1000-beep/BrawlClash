@@ -2874,7 +2874,33 @@ export class World {
     this.mesh(merge([at(cylM(0.04, 0.04, 2.3, 6), -1.0, 1.15, 0), at(cylM(0.04, 0.04, 2.3, 6), 1.0, 1.15, 0)]), M.darkMetal).position.set(bx, G, bz - 34.05);
   }
 
+  // FPS: small things far from the camera are taken off the render layer (main, shadow and AO passes all skip them),
+  // and tiny things stop casting sun shadows. The list is rebuilt every few seconds so late-loading models join it.
+  cullSmall(dt, camera) {
+    if (!camera) return;
+    this._cullT = (this._cullT ?? 0) - dt;
+    if (this._cullT <= 0 || !this._cull) {
+      this._cullT = 10; const list = []; const v = new THREE.Vector3();
+      this.scene.traverse((o) => {
+        if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.frustumCulled === false || !o.geometry) return;
+        const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+        o.getWorldScale(v); const r = g.boundingSphere.radius * Math.max(v.x, v.y, v.z);
+        if (!(r < 1.0)) return;
+        if (r < 0.25 && o.castShadow) o.castShadow = false;
+        if (o.userData.cullMask === undefined) o.userData.cullMask = o.layers.mask || 1;
+        list.push([o, Math.max(12, r * 150) ** 2]);
+      });
+      this._cull = list; this._ci = 0;
+    }
+    const L = this._cull, n = Math.ceil(L.length / 6), c = camera.position, w = this._cv || (this._cv = new THREE.Vector3());
+    for (let k = 0; k < n && L.length; k++) {   // a sixth of the list per frame
+      const [o, d2] = L[this._ci = (this._ci + 1) % L.length];
+      w.copy(o.geometry.boundingSphere.center).applyMatrix4(o.matrixWorld);
+      o.layers.mask = w.distanceToSquared(c) > d2 ? 0 : o.userData.cullMask;
+    }
+  }
   update(dt, t, player, camera) {
+    this.cullSmall(dt, camera);
     for (const sh of this.windAnim) sh.uniforms.uTime.value = t;
     if (this.grassUniforms && camera) this.grassUniforms.uCenter.value.set(camera.position.x, 0, camera.position.z);
     for (const u of this.updaters) u(dt, t);
