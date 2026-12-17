@@ -43,3 +43,16 @@
 ./gradlew runGameTest  # בדיקות אוטומטיות בתוך המשחק
 ./gradlew runClient    # פותח מיינקראפט עם המוד
 ```
+
+## שני שחקנים על שרת אחד (בלי חשבון מיינקראפט)
+אפשר לבדוק את המוד עם שני שחקני-בדיקה (Shai ו-Friend) שלא קשורים לשום חשבון אמיתי:
+```bash
+./gradlew runServer      # חלון 1: השרת (עם המוד)
+./gradlew runPlayerOne   # חלון 2: השחקן Shai, מתחבר לבד לשרת
+./gradlew runPlayerTwo   # חלון 3: השחקן Friend, מתחבר לבד לשרת
+```
+בקובץ `run/server.properties` צריך `online-mode=false` כדי ששחקני-בדיקה יוכלו להיכנס.
+
+![שני השחקנים בשרת](screenshot-two-players.png)
+
+סרטון הדגמה: [demo.mp4](demo.mp4)

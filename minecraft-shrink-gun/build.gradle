@@ -12,6 +12,22 @@ repositories {
 
 loom {
     splitEnvironmentSourceSets()
+    // Two offline test players that join the local server together:
+    //   ./gradlew runServer   then   ./gradlew runPlayerOne   and   ./gradlew runPlayerTwo
+    runs {
+        playerOne {
+            client()
+            name = 'Player One (Shai)'
+            runDir = 'run-shai'
+            programArgs '--username', 'Shai', '--quickPlayMultiplayer', 'localhost:25565'
+        }
+        playerTwo {
+            client()
+            name = 'Player Two (Friend)'
+            runDir = 'run-friend'
+            programArgs '--username', 'Friend', '--quickPlayMultiplayer', 'localhost:25565'
+        }
+    }
     mods {
         shrinkgun {
             sourceSet sourceSets.main
