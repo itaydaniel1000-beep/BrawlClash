@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "shrinkgun",
+  "version": "${version}",
+  "name": "Mini Shrink Gun",
+  "description": "A mini gun that shrinks mobs and players. Press R to switch magazine: x2, x3, x4 or restore.",
+  "authors": ["Shai"],
+  "license": "MIT",
+  "icon": "assets/shrinkgun/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.shrinkgun.ShrinkGunMod"],
+    "client": ["dev.shrinkgun.client.ShrinkGunClient"]
+  },
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=${java_version}",
+    "fabric-api": "*"
+  }
+}

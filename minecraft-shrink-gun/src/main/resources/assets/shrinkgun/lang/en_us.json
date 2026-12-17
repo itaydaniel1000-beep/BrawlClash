@@ -1,0 +1,10 @@
+{
+  "item.shrinkgun.shrink_gun": "Mini Shrink Gun",
+  "mode.shrinkgun.shrink_2": "Shrink x2",
+  "mode.shrinkgun.shrink_3": "Shrink x3",
+  "mode.shrinkgun.shrink_4": "Shrink x4",
+  "mode.shrinkgun.restore": "Restore size",
+  "message.shrinkgun.reload": "Magazine: %s",
+  "key.shrinkgun.reload": "Switch magazine (Shrink Gun)",
+  "key.category.shrinkgun.main": "Mini Shrink Gun"
+}

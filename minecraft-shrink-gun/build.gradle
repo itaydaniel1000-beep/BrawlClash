@@ -1,0 +1,50 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+base { archivesName = project.archives_base_name }
+
+repositories {
+    maven { name = 'MavenCentralMirror'; url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+}
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        shrinkgun {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+}
+
+processResources {
+    def props = [version: project.version, loader_version: project.loader_version,
+                 minecraft_version: project.minecraft_version, java_version: project.java_version]
+    inputs.properties props
+    filesMatching('fabric.mod.json') { expand props }
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(project.java_version as int)
+}
+
+tasks.withType(JavaCompile).configureEach { it.options.release = project.java_version as int }
+
+// Automated in-game tests (not part of the mod jar): ./gradlew runGameTest
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'shrinkgun-test'
+        eula = true
+        enableClientGameTests = false
+    }
+}

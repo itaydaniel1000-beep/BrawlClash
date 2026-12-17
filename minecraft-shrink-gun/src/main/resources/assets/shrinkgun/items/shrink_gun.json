@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "shrinkgun:item/shrink_gun"
+  }
+}

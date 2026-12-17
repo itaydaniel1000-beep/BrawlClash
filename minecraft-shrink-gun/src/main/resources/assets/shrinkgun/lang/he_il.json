@@ -1,0 +1,10 @@
+{
+  "item.shrinkgun.shrink_gun": "מיני-גאן מכווץ",
+  "mode.shrinkgun.shrink_2": "כיווץ פי 2",
+  "mode.shrinkgun.shrink_3": "כיווץ פי 3",
+  "mode.shrinkgun.shrink_4": "כיווץ פי 4",
+  "mode.shrinkgun.restore": "החזרה לגודל מקורי",
+  "message.shrinkgun.reload": "מחסנית: %s",
+  "key.shrinkgun.reload": "החלפת מחסנית (מיני-גאן מכווץ)",
+  "key.category.shrinkgun.main": "מיני-גאן מכווץ"
+}
