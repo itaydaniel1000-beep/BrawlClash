@@ -81,4 +81,45 @@ public class ShrinkGunGameTest {
         expectScale(helper, pig, 1.0, "missed shot");
         helper.succeed();
     }
+
+    @GameTest
+    public void hitboxShrinksToo(GameTestHelper helper) {
+        Pig pig = helper.spawn(EntityTypes.PIG, new Vec3(1.5, 1, 6.5));
+        pig.setNoAi(true);
+        double heightBefore = pig.getBoundingBox().getYsize();
+        double widthBefore = pig.getBoundingBox().getXsize();
+
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.snapTo(helper.absoluteVec(new Vec3(1.5, 1, 1.5)));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ShrinkGunMod.SHRINK_GUN));
+        shoot(helper, player, pig);
+
+        helper.assertTrue(Math.abs(pig.getBoundingBox().getYsize() - heightBefore / 2) < 1e-3,
+                "hitbox height should halve: " + heightBefore + " -> " + pig.getBoundingBox().getYsize());
+        helper.assertTrue(Math.abs(pig.getBoundingBox().getXsize() - widthBefore / 2) < 1e-3,
+                "hitbox width should halve: " + widthBefore + " -> " + pig.getBoundingBox().getXsize());
+        helper.succeed();
+    }
+
+    @GameTest
+    public void shootYourself(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.snapTo(helper.absoluteVec(new Vec3(1.5, 1, 1.5)));
+        ItemStack gun = new ItemStack(ShrinkGunMod.SHRINK_GUN);
+        player.setItemInHand(InteractionHand.MAIN_HAND, gun);
+        double heightBefore = player.getBoundingBox().getYsize();
+
+        ShrinkGunItem.shootSelf(player);
+        helper.assertTrue(Math.abs(player.getAttributeBaseValue(Attributes.SCALE) - 0.5) < 1e-6, "self shot x2");
+        helper.assertTrue(Math.abs(player.getBoundingBox().getYsize() - heightBefore / 2) < 1e-3, "own hitbox halves");
+
+        ShrinkGunItem.shootSelf(player); // still on cooldown: nothing happens
+        helper.assertTrue(Math.abs(player.getAttributeBaseValue(Attributes.SCALE) - 0.5) < 1e-6, "cooldown blocks rapid fire");
+
+        player.getCooldowns().removeCooldown(player.getCooldowns().getCooldownGroup(gun));
+        ShrinkGunItem.setMode(gun, ShrinkMode.RESTORE);
+        ShrinkGunItem.shootSelf(player);
+        helper.assertTrue(Math.abs(player.getAttributeBaseValue(Attributes.SCALE) - 1.0) < 1e-6, "self restore");
+        helper.succeed();
+    }
 }

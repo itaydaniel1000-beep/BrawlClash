@@ -51,6 +51,10 @@ public class ShrinkGunMod implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(ReloadPayload.TYPE, ReloadPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(ReloadPayload.TYPE,
                 (payload, context) -> reload(context.player()));
+
+        PayloadTypeRegistry.serverboundPlay().register(ShootSelfPayload.TYPE, ShootSelfPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(ShootSelfPayload.TYPE,
+                (payload, context) -> ShrinkGunItem.shootSelf(context.player()));
     }
 
     /** Switch the gun in the player's hand to the next magazine. */

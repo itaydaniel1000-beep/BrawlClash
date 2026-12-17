@@ -2,6 +2,7 @@ package dev.shrinkgun.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.shrinkgun.ReloadPayload;
+import dev.shrinkgun.ShootSelfPayload;
 import dev.shrinkgun.ShrinkGunItem;
 import dev.shrinkgun.ShrinkGunMod;
 import net.fabricmc.api.ClientModInitializer;
@@ -18,6 +19,9 @@ public class ShrinkGunClient implements ClientModInitializer {
     public static final KeyMapping RELOAD = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.shrinkgun.reload", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, CATEGORY));
 
+    public static final KeyMapping SHOOT_SELF = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.shrinkgun.shoot_self", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_COMMA, CATEGORY));
+
     @Override
     public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(ShrinkGunClient::onTick);
@@ -25,14 +29,20 @@ public class ShrinkGunClient implements ClientModInitializer {
 
     private static void onTick(Minecraft client) {
         while (RELOAD.consumeClick()) {
-            if (client.player == null) {
-                continue;
-            }
-            boolean holdingGun = client.player.getMainHandItem().getItem() instanceof ShrinkGunItem
-                    || client.player.getOffhandItem().getItem() instanceof ShrinkGunItem;
-            if (holdingGun) {
+            if (isHoldingGun(client)) {
                 ClientPlayNetworking.send(ReloadPayload.INSTANCE);
             }
         }
+        while (SHOOT_SELF.consumeClick()) {
+            if (isHoldingGun(client)) {
+                ClientPlayNetworking.send(ShootSelfPayload.INSTANCE);
+            }
+        }
+    }
+
+    private static boolean isHoldingGun(Minecraft client) {
+        return client.player != null
+                && (client.player.getMainHandItem().getItem() instanceof ShrinkGunItem
+                || client.player.getOffhandItem().getItem() instanceof ShrinkGunItem);
     }
 }

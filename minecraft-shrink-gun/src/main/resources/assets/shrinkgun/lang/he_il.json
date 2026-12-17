@@ -6,5 +6,6 @@
   "mode.shrinkgun.restore": "החזרה לגודל מקורי",
   "message.shrinkgun.reload": "מחסנית: %s",
   "key.shrinkgun.reload": "החלפת מחסנית (מיני-גאן מכווץ)",
-  "key.category.shrinkgun.main": "מיני-גאן מכווץ"
+  "key.category.shrinkgun.main": "מיני-גאן מכווץ",
+  "key.shrinkgun.shoot_self": "לירות על עצמך (מיני-גאן מכווץ)"
 }

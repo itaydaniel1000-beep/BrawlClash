@@ -110,7 +110,27 @@ public class ShrinkGunItem extends Item {
         return best;
     }
 
-    private static void applyShrink(ServerLevel level, LivingEntity target, ShrinkMode mode) {
+    /** Shoot yourself with the gun in your hand (the "," key). */
+    public static void shootSelf(Player player) {
+        if (!(player.level() instanceof ServerLevel level)) {
+            return;
+        }
+        for (InteractionHand hand : InteractionHand.values()) {
+            ItemStack stack = player.getItemInHand(hand);
+            if (stack.getItem() instanceof ShrinkGunItem) {
+                if (player.getCooldowns().isOnCooldown(stack)) {
+                    return;
+                }
+                level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.ILLUSIONER_CAST_SPELL, SoundSource.PLAYERS, 0.7F, 1.8F);
+                applyShrink(level, player, getMode(stack));
+                player.getCooldowns().addCooldown(stack, COOLDOWN_TICKS);
+                return;
+            }
+        }
+    }
+
+    public static void applyShrink(ServerLevel level, LivingEntity target, ShrinkMode mode) {
         AttributeInstance scale = target.getAttribute(Attributes.SCALE);
         if (scale == null) {
             return;
@@ -124,6 +144,8 @@ public class ShrinkGunItem extends Item {
             newScale = Math.max(MIN_SCALE, scale.getBaseValue() / mode.factor);
         }
         scale.setBaseValue(newScale);
+        // Resize the hitbox right away (the game would otherwise only do it on the next tick).
+        target.refreshDimensions();
 
         Vec3 c = target.getBoundingBox().getCenter();
         if (mode == ShrinkMode.RESTORE) {
