@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ספר יהושע פרקים א–ח</title>
+<meta name="claude:search" content="אתר לימוד לספר יהושע, פרקים א עד ח: סיכום של כל פרק עם פסוקי מפתח, וחידון לפי בחירה – אמריקאיות, נכון/לא נכון ושאלות פתוחות. עיצוב בגווני ירדן וחול עם איור של חומות יריחו. Bible study site for the Book of Joshua chapters 1–8 with a configurable quiz.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;800&family=Assistant:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fbfaf7,#12100e);--ink:light-dark(#1d1a16,#f1ece4);--mute:light-dark(#5e574d,#b9b0a3);
+--card:light-dark(#fff,#1c1916);--line:light-dark(#e6e0d5,#332e28);
+--river:#0f6e78;--riverd:#0a4f57;--sand:#e9c98b;--red:#d7263d;--ok:#1d8a52}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Assistant,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+h1,h2,h3{font-family:"Frank Ruhl Libre",serif;line-height:1.1;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.scroll{overflow-x:auto}
+
+/* hero */
+header{background:var(--river);color:#fff}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;align-items:center;padding:40px 20px 0}
+.hero h1{font-size:clamp(38px,6vw,60px);font-weight:800}
+.hero p{font-size:19px;max-width:34ch;opacity:.92;margin:14px 0 22px}
+.hero .btns{display:flex;flex-wrap:wrap;gap:10px;padding-bottom:36px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 22px;border-radius:999px;border:2px solid currentColor;background:none;color:inherit;font:700 17px Assistant,sans-serif;text-decoration:none;cursor:pointer}
+.btn.fill{background:var(--red);border-color:var(--red);color:#fff}
+.btn:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
+.hero svg{width:100%;height:auto;display:block;align-self:end}
+@media(max-width:760px){.hero{grid-template-columns:1fr;padding-top:28px}.hero .btns{padding-bottom:8px}}
+
+nav{position:sticky;top:0;z-index:5;background:var(--riverd);color:#fff}
+nav .scroll{display:flex;gap:4px;padding:8px 20px;max-width:1240px;margin:0 auto}
+nav a{flex:none;color:#fff;text-decoration:none;padding:8px 14px;border-radius:999px;font-weight:600;min-height:40px;display:flex;align-items:center}
+nav a:hover{background:rgba(255,255,255,.14)}
+nav a.q{background:var(--red)}
+
+/* chapters */
+main{padding:24px 0 10px}
+.ch{display:grid;grid-template-columns:120px minmax(0,1fr);gap:24px;padding:40px 0;border-bottom:1px solid var(--line)}
+.ch .num{font-family:"Frank Ruhl Libre",serif;font-size:96px;line-height:.9;color:var(--river);font-weight:800}
+.ch h2{font-size:clamp(28px,4vw,40px);margin-bottom:6px}
+.ch .sub{color:var(--mute);margin:0 0 16px}
+.ch ol{margin:0;padding-inline-start:22px;display:grid;gap:6px;max-width:70ch}
+.ch li::marker{color:var(--river);font-weight:700}
+.verse{margin:18px 0 0;padding:14px 18px;background:light-dark(#eaf4f4,#16292b);border-radius:12px;font-family:"Frank Ruhl Libre",serif;font-size:20px;max-width:62ch}
+.verse small{display:block;font-family:Assistant,sans-serif;font-size:14px;color:var(--mute)}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.tags span{background:var(--sand);color:#3b2d12;border-radius:999px;padding:3px 12px;font-size:14px;font-weight:600}
+.mini{margin-top:16px}
+@media(max-width:700px){.ch{grid-template-columns:1fr;gap:6px}.ch .num{font-size:64px}}
+
+/* quiz */
+#quiz{background:var(--river);color:#fff;padding:48px 0 60px;margin-top:20px}
+#quiz h2{font-size:clamp(32px,5vw,48px)}
+#quiz .lead{opacity:.9;margin:8px 0 24px}
+.panel{background:var(--card);color:var(--ink);border-radius:18px;padding:24px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:24px}
+.set h3{font-size:20px;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{position:relative}
+.chip input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.chip span{display:flex;align-items:center;justify-content:center;min-width:48px;min-height:44px;padding:0 14px;border-radius:12px;border:2px solid var(--line);font-weight:700}
+.chip input:checked+span{background:var(--river);border-color:var(--river);color:#fff}
+.chip input:focus-visible+span{outline:3px solid var(--red);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.link{background:none;border:0;color:var(--river);font:600 15px Assistant,sans-serif;cursor:pointer;text-decoration:underline;padding:6px}
+:root .panel .btn{color:var(--ink)}
+.panel .btn.fill{color:#fff}
+.start{margin-top:22px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.note{color:var(--mute);font-size:14px}
+
+.qtop{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;font-weight:600;color:var(--mute)}
+.bar{height:8px;background:var(--line);border-radius:9px;overflow:hidden;margin:10px 0 20px}
+.bar i{display:block;height:100%;background:var(--red);transition:width .3s}
+.qtext{font-family:"Frank Ruhl Libre",serif;font-size:clamp(22px,3vw,28px);line-height:1.3;margin:0 0 18px}
+.opts{display:grid;gap:10px}
+.opt{text-align:start;min-height:52px;padding:12px 16px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:600 17px Assistant,sans-serif;cursor:pointer}
+.opt:hover:not(:disabled){border-color:var(--river)}
+.opt.good{background:var(--ok);border-color:var(--ok);color:#fff}
+.opt.bad{background:var(--red);border-color:var(--red);color:#fff}
+.opt:disabled{cursor:default}
+.tf{grid-template-columns:1fr 1fr}
+.fb{margin-top:16px;padding:12px 16px;border-radius:12px;background:light-dark(#f3efe7,#26221d);display:none}
+.fb.on{display:block}
+.ans{margin-top:14px;padding:14px 16px;border-inline-start:4px solid var(--river);background:light-dark(#eaf4f4,#16292b);border-radius:8px}
+.qnav{display:flex;justify-content:space-between;gap:10px;margin-top:20px;flex-wrap:wrap}
+.score{text-align:center;padding:10px 0 20px}
+.score b{display:block;font-family:"Frank Ruhl Libre",serif;font-size:72px;line-height:1;color:var(--river)}
+.review{display:grid;gap:10px;margin-top:10px}
+.review div{padding:12px 14px;border-radius:10px;border:1px solid var(--line)}
+.review .x{border-inline-start:5px solid var(--red)}
+.review .v{border-inline-start:5px solid var(--ok)}
+.review small{display:block;color:var(--mute)}
+.selfgrade{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+footer{padding:28px 0;color:var(--mute);font-size:14px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap hero">
+    <div>
+      <h1>ספר יהושע<br>פרקים א–ח</h1>
+      <p>מכניסת העם לארץ, דרך חציית הירדן ונפילת חומות יריחו, ועד הקריאה בתורה בהר עיבל.</p>
+      <div class="btns">
+        <a class="btn" href="#ch1">לפרק א</a>
+        <a class="btn fill" href="#quiz">לחידון</a>
+      </div>
+    </div>
+    <svg viewBox="0 0 600 360" role="img" aria-label="איור: חומות יריחו, חוט השני בחלון ונהר הירדן">
+      <circle cx="470" cy="80" r="44" fill="#f6d27a"/>
+      <path d="M0 210 Q120 140 230 190 T460 170 T600 180 V360 H0Z" fill="#c99b55"/>
+      <path d="M0 240 Q150 200 300 235 T600 225 V360 H0Z" fill="#e9c98b"/>
+      <!-- walls -->
+      <g fill="#b07a3f" stroke="#7a5124" stroke-width="2">
+        <rect x="150" y="150" width="300" height="100"/>
+        <rect x="130" y="115" width="60" height="135"/>
+        <rect x="270" y="105" width="60" height="145"/>
+        <rect x="410" y="115" width="60" height="135"/>
+      </g>
+      <g fill="#b07a3f" stroke="#7a5124" stroke-width="2">
+        <path d="M130 115h12v-12h12v12h12v-12h12v12h12" fill="none"/>
+        <path d="M270 105h12v-12h12v12h12v-12h12v12h12" fill="none"/>
+        <path d="M410 115h12v-12h12v12h12v-12h12v12h12" fill="none"/>
+        <path d="M190 150h10v-10h10v10h10v-10h10v10h10v-10h10v10h10v-10h10v10h10" fill="none"/>
+        <path d="M330 150h10v-10h10v10h10v-10h10v10h10v-10h10v10h10v-10h10v10h10" fill="none"/>
+      </g>
+      <g stroke="#9a6a35" stroke-width="1.5" opacity=".7">
+        <path d="M150 180h120M330 180h80M150 210h300M200 150v30M380 180v30M240 210v40M360 210v40"/>
+      </g>
+      <rect x="282" y="190" width="36" height="60" rx="18" fill="#5a3a18"/>
+      <!-- Rahab's window with scarlet thread -->
+      <rect x="424" y="150" width="32" height="30" fill="#3a2610"/>
+      <path d="M440 180 C 446 200, 434 215, 444 238" stroke="#d7263d" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <!-- Jordan river -->
+      <path d="M0 300 C150 270 250 330 400 300 S560 280 600 295 V360 H0Z" fill="#0a4f57"/>
+      <path d="M40 318 q20 -6 40 0 M200 310 q20 -6 40 0 M380 320 q20 -6 40 0 M500 300 q20 -6 40 0" stroke="#7fc6cc" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <!-- shofar -->
+      <path d="M70 250 q30 -10 50 -40 l10 6 q-18 34 -56 44z" fill="#f1e2bf" stroke="#7a5124" stroke-width="2"/>
+      <text x="480" y="232" font-size="15" fill="#fff" font-family="Assistant" font-weight="700">חוט השני</text>
+      <text x="40" y="345" font-size="15" fill="#cfeef0" font-family="Assistant" font-weight="700">הירדן</text>
+      <text x="255" y="92" font-size="16" fill="#fff" font-family="Assistant" font-weight="700">יריחו</text>
+    </svg>
+  </div>
+</header>
+
+<nav aria-label="ניווט פרקים"><div class="scroll" id="navlinks"></div></nav>
+
+<main class="wrap" id="chapters"></main>
+
+<section id="quiz">
+  <div class="wrap">
+    <h2>חידון לפי בחירה</h2>
+    <p class="lead">בוחרים פרקים, סוג שאלות וכמות, ומתחילים.</p>
+    <div class="panel" id="qpanel"></div>
+  </div>
+</section>
+
+<footer class="wrap">ספר יהושע פרקים א–ח · סיכומים לשימוש לימודי. כדאי לקרוא גם את הפסוקים עצמם בספר.</footer>
+
+<script>
+{
+const L=['א','ב','ג','ד','ה','ו','ז','ח'];
+const CH=[
+{t:'"חזק ואמץ" – יהושע מקבל את ההנהגה',s:'אחרי מות משה, ה׳ מצווה את יהושע להוביל את העם אל הארץ.',
+ p:['משה עבד ה׳ מת, וה׳ אומר ליהושע בן נון לעבור עם כל העם את הירדן אל הארץ.',
+ 'ה׳ מבטיח: "כל מקום אשר תדרוך כף רגלכם בו לכם נתתיו", מהמדבר והלבנון ועד נהר פרת והים הגדול.',
+ 'ה׳ מבטיח להיות עם יהושע כמו שהיה עם משה: "לא ארפך ולא אעזבך".',
+ 'הציווי שחוזר כמה פעמים: "חזק ואמץ", וגם לשמור את התורה: "לא ימוש ספר התורה הזה מפיך".',
+ 'יהושע מצווה על השוטרים: הכינו צידה, כי בעוד שלושה ימים עוברים את הירדן.',
+ 'יהושע מזכיר לשבט ראובן, לשבט גד ולחצי שבט המנשה את הבטחתם למשה: הלוחמים שלהם יעברו חמושים לפני אחיהם עד שיירשו גם הם את הארץ.',
+ 'הם עונים: "כל אשר צויתנו נעשה", ומי שימרה את פי יהושע יומת. "רק חזק ואמץ".'],
+ v:['לא ימוש ספר התורה הזה מפיך והגית בו יומם ולילה','א, ח'],k:['יהושע בן נון','חזק ואמץ','ראובן, גד וחצי המנשה']},
+{t:'המרגלים ורחב',s:'שני מרגלים נשלחים ליריחו ומוצאים מחסה בבית רחב.',
+ p:['יהושע שולח בסתר שני אנשים מהשיטים לרגל את הארץ ואת יריחו. הם מגיעים לבית רחב הזונה.',
+ 'מלך יריחו שומע על המרגלים ודורש מרחב להוציא אותם.',
+ 'רחב מחביאה אותם בגג תחת פשתי העץ, ואומרת שהם יצאו עם סגירת השער בחושך. הרודפים יוצאים לכיוון הירדן, עד המעברות.',
+ 'רחב מספרת שאימת ישראל נפלה על יושבי הארץ, כי שמעו על ייבוש ים סוף ועל סיחון ועוג.',
+ 'היא אומרת: "ה׳ אלוהיכם הוא אלוהים בשמים ממעל ועל הארץ מתחת", ומבקשת שבועה שיצילו את בית אביה.',
+ 'היא מורידה אותם בחבל דרך החלון, כי ביתה בקיר החומה, ומייעצת להם להסתתר בהר שלושה ימים.',
+ 'הסימן: תקוות חוט השני בחלון, וכל המשפחה בתוך הבית.',
+ 'המרגלים חוזרים ומדווחים: "כי נתן ה׳ בידנו את כל הארץ".'],
+ v:['ה׳ אלוהיכם הוא אלוהים בשמים ממעל ועל הארץ מתחת','ב, יא'],k:['רחב','חוט השני','פשתי העץ']},
+{t:'חציית הירדן',s:'הארון הולך לפני העם, ומי הירדן נעצרים.',
+ p:['העם נוסע מהשיטים ולן ליד הירדן. אחרי שלושה ימים השוטרים מורים: כשתראו את ארון הברית נישא בידי הכוהנים הלוויים, לכו אחריו.',
+ 'בין העם לארון צריך להיות מרחק של כאלפיים אמה, "למען אשר תדעו את הדרך".',
+ 'יהושע: "התקדשו כי מחר יעשה ה׳ בקרבכם נפלאות".',
+ 'ה׳ ליהושע: "היום הזה אחל גדלך בעיני כל ישראל".',
+ 'נבחרים שנים עשר איש, איש אחד מכל שבט.',
+ 'הירדן מלא על כל גדותיו, כי זה זמן הקציר. כשרגלי הכוהנים נוגעות במים, המים שמלמעלה עומדים "נד אחד", רחוק מאוד, ליד העיר אדם.',
+ 'העם עובר מול יריחו, והכוהנים עומדים בחרבה בתוך הירדן עד שכולם עוברים.'],
+ v:['התקדשו כי מחר יעשה ה׳ בקרבכם נפלאות','ג, ה'],k:['ארון הברית','נד אחד','אלפיים אמה']},
+{t:'שתים עשרה האבנים',s:'אבני זיכרון מתוך הירדן, וחזרת המים למקומם.',
+ p:['שנים עשר האנשים לוקחים שתים עשרה אבנים מתוך הירדן, מהמקום שבו עמדו רגלי הכוהנים, ומניחים אותן במקום הלינה.',
+ 'מטרת האבנים: "כי ישאלון בניכם מחר לאמר מה האבנים האלה לכם" – ואז יספרו על נס חציית הירדן.',
+ 'יהושע מקים עוד שתים עשרה אבנים בתוך הירדן עצמו.',
+ 'בני ראובן, בני גד וחצי שבט המנשה עוברים חמושים, כארבעים אלף חלוצי צבא.',
+ 'ה׳ מגדל את יהושע בעיני העם, "וייראו אותו כאשר יראו את משה".',
+ 'הכוהנים עולים מן הירדן, והמים חוזרים ללכת על כל גדותיו.',
+ 'בעשור (עשרה) לחודש הראשון העם חונה בגלגל, בקצה מזרח יריחו, ושם מקים יהושע את האבנים – כדי שידעו כל עמי הארץ את יד ה׳, כמו בים סוף.'],
+ v:['כי ישאלון בניכם מחר לאמר מה האבנים האלה לכם','ד, ו'],k:['12 אבנים','הגלגל','זיכרון לדורות']},
+{t:'ברית מילה, פסח ושר צבא ה׳',s:'הכנה רוחנית לפני הכיבוש.',
+ p:['מלכי האמורי והכנעני שומעים שה׳ ייבש את הירדן, ונמס לבבם.',
+ 'ה׳ מצווה: "עשה לך חרבות צורים ושוב מול את בני ישראל שנית". הנולדים במדבר לא נימולו.',
+ 'המילה נעשית בגבעת הערלות. ה׳ אומר: "היום גלותי את חרפת מצרים מעליכם", ולכן נקרא המקום גלגל.',
+ 'העם עושה את הפסח בארבעה עשר לחודש בערב, בערבות יריחו.',
+ 'הם אוכלים מעבור הארץ, מצות וקלוי, וממחרת המן פוסק – ומאז אוכלים מתבואת ארץ כנען.',
+ 'ליד יריחו יהושע רואה איש וחרבו שלופה בידו, ושואל: "הלנו אתה אם לצרינו?" – והוא עונה: "לא, כי אני שר צבא ה׳".',
+ 'שר צבא ה׳ אומר: "של נעלך מעל רגלך כי המקום אשר אתה עומד עליו קדש הוא".'],
+ v:['של נעלך מעל רגלך כי המקום אשר אתה עומד עליו קדש הוא','ה, טו'],k:['חרבות צורים','הפסיקה של המן','שר צבא ה׳']},
+{t:'נפילת חומות יריחו',s:'שבעה ימים של הקפות, שופרות ותרועה.',
+ p:['יריחו "סוגרת ומסוגרת" מפני בני ישראל – אין יוצא ואין בא.',
+ 'הציווי: להקיף את העיר פעם אחת ביום במשך שישה ימים. שבעה כוהנים נושאים שבעה שופרות היובלים לפני הארון.',
+ 'ביום השביעי מקיפים שבע פעמים. כשנשמעת תקיעת השופר הארוכה, כל העם מריע תרועה גדולה, והחומה נופלת תחתיה.',
+ 'בזמן ההקפות העם שותק: "לא תריעו... ולא יצא מפיכם דבר" עד היום שיאמר יהושע.',
+ 'העיר היא חרם לה׳. רק רחב ומשפחתה יחיו. כסף, זהב וכלי נחושת וברזל הם קודש ויבואו אל אוצר ה׳.',
+ 'המרגלים מוציאים את רחב ואת כל משפחתה, והעיר נשרפת באש.',
+ 'יהושע משביע: "ארור האיש... אשר יקום ובנה את העיר הזאת את יריחו – בבכורו ייסדנה ובצעירו יציב דלתיה".'],
+ v:['ויהי כשמע העם את קול השופר ויריעו העם תרועה גדולה ותפול החומה תחתיה','ו, כ'],k:['7 הקפות','שופרות','חרם']},
+{t:'חטא עכן והמפלה בעי',s:'מעילה בחרם גורמת לכישלון במלחמה.',
+ p:['עכן בן כרמי בן זבדי בן זרח, משבט יהודה, לוקח מן החרם, "ויחר אף ה׳ בבני ישראל".',
+ 'המרגלים ממליצים לשלוח לעי רק אלפיים או שלושת אלפים איש. שלושת אלפים עולים – ונסים. 36 איש מוכים.',
+ 'לבב העם נמס. יהושע קורע את שמלותיו ונופל לפני הארון עד הערב, עם הזקנים, ועפר על ראשם.',
+ 'ה׳ עונה: "קם לך... חטא ישראל" – לקחו מן החרם. לא יוכלו לעמוד בפני אויביהם עד שיסירו את החרם.',
+ 'נערכת הגרלה: השבט (יהודה), המשפחה (הזרחי), הבית (זבדי), ולבסוף האיש – עכן.',
+ 'עכן מודה: אדרת שנער אחת טובה, מאתיים שקלים כסף ולשון זהב אחת במשקל חמישים שקלים, טמונים באדמה באוהלו.',
+ 'עכן ומשפחתו ורכושו נרגמים ונשרפים בעמק עכור, ומעליו גל אבנים גדול. "מה עכרתנו? יעכרך ה׳ ביום הזה".'],
+ v:['חטא ישראל וגם עברו את בריתי אשר צויתי אותם','ז, יא'],k:['עכן','אדרת שנער','עמק עכור']},
+{t:'כיבוש העי והברית בהר עיבל',s:'תכסיס המארב, ואחר כך קריאת התורה לפני כל העם.',
+ p:['ה׳ ליהושע: "אל תירא ואל תחת", קח את כל עם המלחמה ועלה לעי. הפעם מותר לקחת שלל ובהמה.',
+ 'יהושע מציב אורב מאחורי העיר (בין בית אל לעי, מימין לעי), והוא עם רוב העם בא מול העיר.',
+ 'אנשי העי יוצאים למלחמה, וישראל מעמידים פנים שהם נסים. אנשי העי ובית אל רודפים, והעיר נשארת פתוחה.',
+ 'ה׳: "נטה בכידון אשר בידך אל העי". האורב קם, כובש את העיר ומצית אותה.',
+ 'אנשי העי נלכדים באמצע, בין שני חלקי הצבא. באותו יום נופלים שנים עשר אלף איש.',
+ 'מלך העי נתלה על העץ עד הערב, ומעליו מקימים גל אבנים בפתח שער העיר.',
+ 'יהושע בונה מזבח לה׳ בהר עיבל מאבנים שלמות שלא הונף עליהן ברזל, וכותב על האבנים את משנה תורת משה.',
+ 'חצי העם מול הר גריזים וחצי מול הר עיבל, והארון באמצע. יהושע קורא את כל דברי התורה, הברכה והקללה, לפני כל קהל ישראל, הנשים, הטף והגר.'],
+ v:['לא היה דבר מכל אשר צוה משה אשר לא קרא יהושע נגד כל קהל ישראל','ח, לה'],k:['מארב','כידון','הר עיבל והר גריזים']}
+];
+
+// multiple choice: [question, correct, wrong...]
+const MC=[
+[['מי מנהיג את העם אחרי מות משה?','יהושע בן נון','כלב בן יפונה','אהרון הכהן','פנחס'],
+ ['איזה ביטוי חוזר כמה פעמים בפרק א?','חזק ואמץ','שמע ישראל','לך לך','ברוך הבא'],
+ ['בתוך כמה ימים העם עתיד לעבור את הירדן לפי ציווי יהושע לשוטרים?','שלושה ימים','שבעה ימים','יום אחד','ארבעים יום'],
+ ['אילו שבטים יושבים כבר בעבר הירדן המזרחי?','ראובן, גד וחצי שבט המנשה','יהודה ובנימין','לוי ושמעון','אפרים ודן'],
+ ['מה ה׳ אומר ליהושע על ספר התורה?','לא ימוש מפיך, והגית בו יומם ולילה','שיגנוז אותו בארון','שיקרא בו רק בשבתות','שיכתוב ספר חדש'],
+ ['מה ה׳ מבטיח ליהושע?','"לא ארפך ולא אעזבך"','שהמלחמה תהיה בלי קרבות','שיחיה אלף שנה','שיהיה מלך']],
+[['מאיזה מקום נשלחים המרגלים?','מהשיטים','מהגלגל','מבית אל','מירושלים'],
+ ['איפה רחב מחביאה את המרגלים?','בגג, תחת פשתי העץ','במערה','בבור מים','במחסן התבואה'],
+ ['איך יוצאים המרגלים מהעיר?','יורדים בחבל דרך החלון','דרך השער הראשי','במנהרה','מתחפשים לסוחרים'],
+ ['מה הסימן שהמרגלים נותנים לרחב?','תקוות חוט השני בחלון','דגל לבן על הגג','אש בפתח הבית','אבן גדולה ליד הדלת'],
+ ['כמה ימים ממליצה רחב למרגלים להסתתר בהר?','שלושה ימים','יום אחד','שבעה ימים','עשרה ימים'],
+ ['על מה שמעו תושבי הארץ, לדברי רחב?','ייבוש ים סוף והניצחון על סיחון ועוג','בניית המשכן','מתן תורה בלבד','חציית הירדן']],
+[['מי נושאים את ארון הברית?','הכוהנים הלוויים','זקני העם','השוטרים','שנים עשר המרגלים'],
+ ['מה המרחק שצריך להיות בין העם לבין הארון?','כאלפיים אמה','מאה אמה','עשר אמות','מיל אחד בדיוק'],
+ ['מתי בשנה היה הירדן מלא על כל גדותיו?','בימי הקציר','בחורף','בפורים','בסוכות'],
+ ['כמה אנשים נבחרים, איש מכל שבט?','שנים עשר','שבעים','שבעה','שלושה'],
+ ['ליד איזו עיר עמדו המים "נד אחד"?','העיר אדם','יריחו','שכם','חברון'],
+ ['מה אומר יהושע לעם לפני החצייה?','"התקדשו כי מחר יעשה ה׳ בקרבכם נפלאות"','"שובו לאוהליכם"','"אל תלכו אחרי הארון"','"קחו חרבות"']],
+[['מאיפה נלקחו שתים עשרה האבנים?','מתוך הירדן, ממקום עמידת הכוהנים','מהר עיבל','מחומת יריחו','ממדבר סיני'],
+ ['מה מטרת האבנים?','זיכרון לדורות: כשישאלו הבנים מה האבנים','לבנות חומה','לרגום חוטאים','לבנות בית'],
+ ['איפה חנה העם אחרי חציית הירדן?','בגלגל','בעי','בשכם','בבית לחם'],
+ ['כמה חלוצי צבא עברו משבטי ראובן, גד וחצי המנשה?','כארבעים אלף','שלוש מאות','שנים עשר אלף','מיליון'],
+ ['באיזה תאריך עלו העם מן הירדן?','בעשור (10) לחודש הראשון','בא׳ בתשרי','בט״ו באב','ביום הכיפורים'],
+ ['לאיזה נס משווים את חציית הירדן?','קריעת ים סוף','המבול','עשר המכות','המן']],
+[['במה ה׳ מצווה לעשות את המילה?','בחרבות צורים','בחרב ברזל','בסכין נחושת','בחץ'],
+ ['למה צריך למול את העם?','הנולדים במדבר לא נימולו','זה טקס שנתי','בגלל חטא עכן','לכבוד המלך'],
+ ['מה המשמעות של השם "גלגל"?','"היום גלותי את חרפת מצרים מעליכם"','גלגל של מרכבה','גלגול אבנים','שם של מלך'],
+ ['מה קרה למן?','הוא פסק ממחרת הפסח, כשאכלו מתבואת הארץ','הוא המשיך עוד ארבעים שנה','הוא ירד כפול','הוא הפך לשליו'],
+ ['מה שואל יהושע את האיש עם החרב השלופה?','"הלנו אתה אם לצרינו?"','"מה שמך?"','"מאין באת?"','"איפה המלך?"'],
+ ['מה מצווה שר צבא ה׳ על יהושע?','לחלוץ את נעלו כי המקום קדוש','לתקוע בשופר','לבנות מזבח','לשלוח מרגלים']],
+[['כמה פעמים מקיפים את יריחו ביום השביעי?','שבע פעמים','פעם אחת','שלוש פעמים','שתים עשרה פעמים'],
+ ['כמה כוהנים תוקעים בשופרות?','שבעה','שנים עשר','שניים','שבעים'],
+ ['מה העם עושה בזמן ההקפות, עד שיהושע אומר להריע?','שותק','שר','בוכה','נלחם'],
+ ['מי ניצל מאנשי יריחו?','רחב ומשפחתה','מלך יריחו','הכוהנים של יריחו','אף אחד'],
+ ['מה נעשה בכסף ובזהב של יריחו?','קודש לה׳, אל אוצר ה׳','חולק לעם','נשרף','הוחזר לתושבים'],
+ ['מה הקללה על מי שיבנה מחדש את יריחו?','בבכורו ייסדנה ובצעירו יציב דלתיה','שלא יירד גשם בארצו','שיהיה עני','שייצא לגלות']],
+[['מאיזה שבט היה עכן?','יהודה','בנימין','לוי','ראובן'],
+ ['כמה אנשים עלו בפעם הראשונה לעי?','כשלושת אלפים','שלושים אלף','שלוש מאות','כל העם'],
+ ['כמה איש מישראל מתו במפלה הראשונה בעי?','36','12','100','אלף'],
+ ['איך נמצא עכן?','בגורל: שבט, משפחה, בית ואיש','הוא נתפס בשער','מישהו הלשין עליו','בחלום'],
+ ['מה לקח עכן?','אדרת שנער, מאתיים שקלים כסף ולשון זהב','חרב של מלך יריחו','את ארון הברית','בקר וצאן'],
+ ['איך נקרא המקום שבו נענש עכן?','עמק עכור','עמק האלה','עמק יזרעאל','בקעת הירדן']],
+[['מה התכסיס שבו נכבשה העי?','מארב מאחורי העיר ובריחה מדומה','מנהרה מתחת לחומה','הקפת העיר שבע פעמים','סוס עץ'],
+ ['מה ה׳ אומר ליהושע להטות אל העי?','את הכידון','את המטה','את הדגל','את השופר'],
+ ['כמה איש נפלו מאנשי העי ביום ההוא?','שנים עשר אלף','שלושת אלפים','36','מאה אלף'],
+ ['על איזה הר בונה יהושע מזבח?','הר עיבל','הר סיני','הר נבו','הר הכרמל'],
+ ['מאילו אבנים נבנה המזבח?','אבנים שלמות שלא הונף עליהן ברזל','אבנים מחומת העי','אבנים מסותתות','לבנים'],
+ ['מול אילו הרים עמד העם בזמן הקריאה בתורה?','הר גריזים והר עיבל','הר סיני והר חורב','הר תבור והר הגלבוע','הר הזיתים והר הבית']]
+];
+
+// true/false: [statement, true?, explanation]
+const TF=[
+[['ה׳ אומר ליהושע "חזק ואמץ" כמה פעמים בפרק א.',1,'נכון – זה הביטוי המרכזי בפרק.'],
+ ['שבטי ראובן וגד פטורים מלהשתתף במלחמה.',0,'לא נכון – הלוחמים שלהם עוברים חמושים לפני אחיהם.'],
+ ['העם מבטיח להישמע ליהושע כמו שנשמע למשה.',1,'נכון – "ככל אשר שמענו אל משה כן נשמע אליך".'],
+ ['יהושע מצווה להכין צידה לדרך.',1,'נכון – בעוד שלושה ימים עוברים את הירדן.']],
+[['יהושע שלח שלושה מרגלים.',0,'לא נכון – שני אנשים.'],
+ ['ביתה של רחב היה בקיר החומה.',1,'נכון – ולכן הורידה אותם בחבל מהחלון.'],
+ ['רחב אמרה למלך שהמרגלים עדיין בביתה.',0,'לא נכון – היא אמרה שיצאו עם סגירת השער.'],
+ ['הרודפים חיפשו את המרגלים בדרך לירדן.',1,'נכון – עד המעברות.']],
+[['הירדן היה כמעט יבש כשעברו בו.',0,'לא נכון – הוא היה מלא על כל גדותיו, בימי הקציר.'],
+ ['הכוהנים עמדו בתוך הירדן עד שכל העם עבר.',1,'נכון – עמדו בחרבה בתוך הירדן.'],
+ ['העם עבר את הירדן מול העיר יריחו.',1,'נכון.'],
+ ['העם הלך לפני הארון.',0,'לא נכון – הארון הלך לפני העם, במרחק כאלפיים אמה.']],
+[['יהושע הקים אבנים גם בתוך הירדן עצמו.',1,'נכון – שתים עשרה אבנים נוספות.'],
+ ['המים חזרו לזרום רק שבוע אחרי שהכוהנים יצאו.',0,'לא נכון – הם חזרו מיד כשרגלי הכוהנים עלו לחרבה.'],
+ ['העם ירא את יהושע כמו שירא את משה.',1,'נכון – "וייראו אותו כאשר יראו את משה".'],
+ ['האבנים הוצבו בגלגל.',1,'נכון.']],
+[['במדבר כל הבנים נימולו כרגיל.',0,'לא נכון – הנולדים במדבר לא נימולו.'],
+ ['העם עשה את הפסח בערבות יריחו.',1,'נכון – בארבעה עשר לחודש בערב.'],
+ ['המן המשיך לרדת גם בארץ כנען.',0,'לא נכון – הוא פסק ממחרת הפסח.'],
+ ['שר צבא ה׳ אמר ליהושע שהוא בא לעזור לאויבים.',0,'לא נכון – הוא ענה "לא", אני שר צבא ה׳.']],
+[['במשך ששת הימים הראשונים הקיפו את העיר פעם אחת ביום.',1,'נכון.'],
+ ['רחב נשרפה יחד עם העיר.',0,'לא נכון – היא ומשפחתה ניצלו וישבו בקרב ישראל.'],
+ ['החומה נפלה אחרי תרועה גדולה של העם.',1,'נכון – "ותפול החומה תחתיה".'],
+ ['מותר היה לכל אחד לקחת שלל מיריחו.',0,'לא נכון – העיר הייתה חרם.']],
+[['הפעם הראשונה בעי הסתיימה בניצחון.',0,'לא נכון – ישראל נסו ו־36 איש מתו.'],
+ ['יהושע נפל על פניו לפני ארון ה׳ עד הערב.',1,'נכון – עם זקני ישראל.'],
+ ['עכן טמן את מה שלקח בתוך האדמה באוהלו.',1,'נכון – והכסף תחתיו.'],
+ ['עכן הכחיש עד הסוף את מה שעשה.',0,'לא נכון – הוא הודה: "אמנה אנוכי חטאתי".']],
+[['בכיבוש העי מותר היה לקחת שלל ובהמה.',1,'נכון – בניגוד ליריחו.'],
+ ['אנשי בית אל יצאו גם הם לרדוף אחרי ישראל.',1,'נכון – והשאירו את העיר פתוחה.'],
+ ['יהושע כתב על האבנים משנה תורת משה.',1,'נכון – לעיני בני ישראל.'],
+ ['בקריאת התורה השתתפו רק הגברים.',0,'לא נכון – גם הנשים, הטף והגר.']]
+];
+
+// open questions: [question, answer]
+const OP=[
+[['למה, לדעתך, ה׳ חוזר כל כך הרבה פעמים על "חזק ואמץ"?','יהושע מקבל את מקומו של משה, מנהיג גדול, ומולו משימה קשה – כיבוש הארץ. החזרה מחזקת את ביטחונו ומזכירה שהכוח תלוי גם בשמירת התורה.'],
+ ['מה ביקש יהושע משבטי ראובן, גד וחצי המנשה ולמה זה חשוב?','שהלוחמים שלהם יעברו חמושים לפני אחיהם ויעזרו בכיבוש, ורק אחר כך יחזרו לנחלתם. זה שומר על אחדות העם ועל ההבטחה שנתנו למשה.']],
+[['למה רחב בחרה לעזור למרגלים?','היא שמעה על ניסי ה׳ (ים סוף, סיחון ועוג), הבינה ש"ה׳ אלוהיכם הוא אלוהים בשמים ממעל ועל הארץ מתחת", ורצתה להציל את משפחתה.'],
+ ['מה המשמעות של חוט השני?','סימן מוסכם שהבית של רחב ומי שבתוכו יינצלו כשיכבשו את העיר – אות לברית ולהבטחה של המרגלים.']],
+[['למה לדעתך הכוהנים היו צריכים להיכנס למים לפני שהם נעצרו?','כדי להראות אמונה ומעשה: הנס קרה רק אחרי שעשו צעד ראשון בתוך המים.'],
+ ['מה ה׳ רצה ללמד את העם כשאמר "היום הזה אחל גדלך"?','שיהושע הוא המנהיג החדש שה׳ איתו, כמו שהיה עם משה – הנס מחזק את מעמדו בעיני העם.']],
+[['למה חשוב להקים אבני זיכרון?','כדי שהדורות הבאים ישאלו "מה האבנים האלה" ויספרו להם על הנס – זיכרון חי שעובר מדור לדור.'],
+ ['מה הקשר בין חציית הירדן לקריעת ים סוף?','בשניהם המים נעצרו והעם עבר ביבשה. הפסוק משווה ביניהם כדי להראות שה׳ ממשיך לעשות ניסים לעם.']],
+[['למה דווקא לפני המלחמה העם נימול ועושה פסח?','זו הכנה רוחנית: חידוש הברית עם ה׳ וזיכרון יציאת מצרים לפני שנכנסים לכבוש את הארץ.'],
+ ['מה המשמעות של הפסקת המן?','העם עובר מחיים של ניסים במדבר לחיים רגילים בארץ, ואוכל מתבואת הארץ.']],
+[['למה לדעתך העם התבקש לשתוק בזמן ההקפות?','כדי להראות שהניצחון לא בא מכוח הצבא אלא מה׳, ואולי גם כדי להגביר את המתח ואת המשמעת.'],
+ ['למה יריחו הייתה חרם?','זו העיר הראשונה שנכבשה, והשלל שלה הוקדש לה׳ כמו "ראשית" – כדי להראות שהארץ ניתנת בידי ה׳.']],
+[['למה חטא של אדם אחד גרם למפלה של כל העם?','כי העם נחשב לגוף אחד עם אחריות משותפת: "חטא ישראל". המעילה בחרם פגעה בברית של כל העם.'],
+ ['מה אפשר ללמוד מהתגובה של יהושע אחרי המפלה?','הוא לא מאשים אחרים אלא פונה לה׳, מתאבל ומחפש את הסיבה. ה׳ מלמד אותו שצריך לתקן את החטא.']],
+[['מה ההבדל בין כיבוש העי לבין כיבוש יריחו?','ביריחו החומה נפלה בנס והעיר הייתה חרם. בעי נלחמו בתכסיס מלחמתי (מארב ובריחה מדומה), ומותר היה לקחת שלל.'],
+ ['למה יהושע קרא את התורה לפני כל העם אחרי הניצחון?','כדי לחדש את הברית ולהזכיר שהחיים בארץ תלויים בשמירת התורה – הברכה והקללה – וכולם, גם הנשים, הטף והגר, שומעים.']]
+];
+
+const $=i=>document.getElementById(i);
+$('navlinks').innerHTML=L.map((l,i)=>`<a href="#ch${i+1}">פרק ${l}</a>`).join('')+`<a class="q" href="#quiz">חידון</a>`;
+$('chapters').innerHTML=CH.map((c,i)=>`<section class="ch" id="ch${i+1}">
+ <div class="num">${L[i]}</div>
+ <div><h2>${c.t}</h2><p class="sub">${c.s}</p>
+ <ol>${c.p.map(x=>`<li>${x}</li>`).join('')}</ol>
+ <p class="verse">"${c.v[0]}"<small>יהושע ${c.v[1]}</small></p>
+ <div class="tags">${c.k.map(x=>`<span>${x}</span>`).join('')}</div>
+ <div class="mini"><button class="link" data-only="${i}">חידון על פרק ${L[i]} בלבד ←</button></div>
+ </div></section>`).join('');
+
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let best={};try{best=JSON.parse(localStorage.getItem('yh-best')||'{}')}catch(e){}
+let S={view:'setup',chs:[0,1,2,3,4,5,6,7],type:'mix',count:10,qs:[],i:0,ans:[]};
+
+function build(){
+  let pool=[];
+  for(const c of S.chs){
+    if(S.type==='mc'||S.type==='mix')MC[c].forEach(q=>pool.push({k:'mc',c,q:q[0],a:q[1],o:shuffle(q.slice(1))}));
+    if(S.type==='tf'||S.type==='mix')TF[c].forEach(q=>pool.push({k:'tf',c,q:q[0],a:q[1]?'נכון':'לא נכון',o:['נכון','לא נכון'],e:q[2]}));
+    if(S.type==='open')OP[c].forEach(q=>pool.push({k:'op',c,q:q[0],a:q[1]}));
+  }
+  pool=shuffle(pool);
+  return S.count==='all'?pool:pool.slice(0,+S.count);
+}
+
+function render(){
+  const p=$('qpanel');
+  if(S.view==='setup'){
+    const types=[['mix','מעורב'],['mc','אמריקאיות'],['tf','נכון / לא נכון'],['open','שאלות פתוחות']];
+    const counts=[['5','5'],['10','10'],['20','20'],['all','הכול']];
+    const bk=best[S.type];
+    p.innerHTML=`<div class="set">
+     <div><h3>אילו פרקים?</h3><div class="chips">${L.map((l,i)=>`<label class="chip"><input type="checkbox" data-ch="${i}" ${S.chs.includes(i)?'checked':''}><span>${l}</span></label>`).join('')}</div>
+      <div class="row"><button class="link" id="all">כל הפרקים</button><button class="link" id="none">ניקוי</button></div></div>
+     <div><h3>סוג השאלות</h3><div class="chips">${types.map(t=>`<label class="chip"><input type="radio" name="tp" value="${t[0]}" ${S.type===t[0]?'checked':''}><span>${t[1]}</span></label>`).join('')}</div></div>
+     <div><h3>כמה שאלות?</h3><div class="chips">${counts.map(t=>`<label class="chip"><input type="radio" name="ct" value="${t[0]}" ${String(S.count)===t[0]?'checked':''}><span>${t[1]}</span></label>`).join('')}</div></div>
+    </div>
+    <div class="start"><button class="btn fill" id="go">מתחילים</button>
+     <span class="note" id="msg">${bk!=null?`השיא שלך בסוג הזה: ${bk}%`:''}</span></div>`;
+    p.querySelectorAll('[data-ch]').forEach(e=>e.onchange=()=>{const c=+e.dataset.ch;S.chs=e.checked?[...S.chs,c].sort():S.chs.filter(x=>x!==c);save()});
+    p.querySelectorAll('[name=tp]').forEach(e=>e.onchange=()=>{S.type=e.value;save();render()});
+    p.querySelectorAll('[name=ct]').forEach(e=>e.onchange=()=>{S.count=e.value;save()});
+    $('all').onclick=()=>{S.chs=[0,1,2,3,4,5,6,7];render()};
+    $('none').onclick=()=>{S.chs=[];render()};
+    $('go').onclick=()=>{if(!S.chs.length){$('msg').textContent='צריך לבחור לפחות פרק אחד.';return}
+      S.qs=build();S.i=0;S.ans=[];S.view='q';render();save()};
+    return;
+  }
+  if(S.view==='q'){
+    const q=S.qs[S.i],n=S.qs.length,done=S.ans[S.i]!==undefined;
+    let body='';
+    if(q.k==='op'){
+      body=done?`<div class="ans"><b>תשובה אפשרית:</b> ${q.a}</div>
+       ${S.ans[S.i]===null?`<p class="note">איך ענית? סמן/י לעצמך:</p><div class="selfgrade"><button class="btn" data-sg="1">עניתי נכון</button><button class="btn" data-sg="0">צריך לחזור על זה</button></div>`:''}`
+       :`<p class="note">חשבו על תשובה (אפשר גם לכתוב במחברת), ואז הציגו את התשובה.</p><button class="btn fill" id="reveal">הצגת התשובה</button>`;
+    }else{
+      body=`<div class="opts ${q.k==='tf'?'tf':''}">${q.o.map((o,j)=>{let c='';if(done){if(o===q.a)c='good';else if(S.ans[S.i]===o)c='bad'}
+        return `<button class="opt ${c}" data-o="${j}" ${done?'disabled':''}>${o}</button>`}).join('')}</div>
+       <div class="fb ${done?'on':''}">${done?(S.ans[S.i]===q.a?'<b>נכון!</b> ':'<b>לא בדיוק.</b> התשובה: '+q.a+'. ')+(q.e||''):''}</div>`;
+    }
+    const canNext=done&&!(q.k==='op'&&S.ans[S.i]===null);
+    p.innerHTML=`<div class="qtop"><span>שאלה ${S.i+1} מתוך ${n}</span><span>פרק ${L[q.c]}</span></div>
+     <div class="bar"><i style="width:${(S.i+(done?1:0))/n*100}%"></i></div>
+     <p class="qtext">${q.q}</p>${body}
+     <div class="qnav"><button class="link" id="quit">יציאה להגדרות</button>
+     <button class="btn fill" id="next" ${canNext?'':'disabled style="opacity:.4"'}>${S.i<n-1?'לשאלה הבאה':'לתוצאות'}</button></div>`;
+    p.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{S.ans[S.i]=q.o[+b.dataset.o];render();save()});
+    if($('reveal'))$('reveal').onclick=()=>{S.ans[S.i]=null;render();save()};
+    p.querySelectorAll('[data-sg]').forEach(b=>b.onclick=()=>{S.ans[S.i]=b.dataset.sg==='1'?q.a:'—';render();save()});
+    $('quit').onclick=()=>{S.view='setup';render();save()};
+    $('next').onclick=()=>{if(!canNext)return;if(S.i<n-1)S.i++;else finish();render();save();p.scrollIntoView({block:'start'})};
+    return;
+  }
+  // results
+  const n=S.qs.length,ok=S.qs.filter((q,i)=>S.ans[i]===q.a).length,pc=Math.round(ok/n*100);
+  const msg=pc>=90?'מצוין! שולטים בחומר.':pc>=70?'יפה מאוד, עוד קצת חזרה ותגיעו לשלמות.':pc>=50?'לא רע. כדאי לחזור על הפרקים שבהם טעיתם.':'כדאי לקרוא שוב את הסיכומים ולנסות שוב.';
+  p.innerHTML=`<div class="score"><b>${pc}%</b>${ok} מתוך ${n} נכונות<p>${msg}</p></div>
+   <div class="start" style="justify-content:center"><button class="btn fill" id="again">חידון חדש באותן הגדרות</button><button class="btn" id="back">שינוי הגדרות</button></div>
+   <h3 style="margin-top:26px">סקירת התשובות</h3>
+   <div class="review">${S.qs.map((q,i)=>{const g=S.ans[i]===q.a;return `<div class="${g?'v':'x'}"><small>פרק ${L[q.c]}</small><b>${q.q}</b><br>${g?'✓ ':'✗ '}${q.k==='op'?(g?'סימנת שענית נכון':'סומן לחזרה')+' · '+q.a:(g?q.a:'ענית: '+S.ans[i]+' · התשובה: '+q.a)}</div>`}).join('')}</div>`;
+  $('again').onclick=()=>{S.qs=build();S.i=0;S.ans=[];S.view='q';render();save()};
+  $('back').onclick=()=>{S.view='setup';render();save()};
+}
+function finish(){
+  const n=S.qs.length,pc=Math.round(S.qs.filter((q,i)=>S.ans[i]===q.a).length/n*100);
+  if(best[S.type]==null||pc>best[S.type]){best[S.type]=pc;try{localStorage.setItem('yh-best',JSON.stringify(best))}catch(e){}}
+  S.view='res';
+}
+function save(){}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-only]');if(!b)return;
+  S.chs=[+b.dataset.only];S.type='mix';S.count='all';S.qs=build();S.i=0;S.ans=[];S.view='q';render();$('quiz').scrollIntoView()});
+
+const h=window.claude?.hot;
+h?.snapshot?.(()=>S);
+const start=d=>{if(d&&d.view)S=Object.assign(S,d);render()};
+h?.ready?h.ready(start):start(h?.data??{});
+}
+</script>
+</body>
+</html>
