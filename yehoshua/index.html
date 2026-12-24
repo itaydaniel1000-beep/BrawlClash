@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ספר יהושע פרקים א–ח</title>
-<meta name="claude:search" content="אתר לימוד לספר יהושע, פרקים א עד ח: סיכום של כל פרק, הפסוקים המלאים עם כפתור תרגום לעברית של היום, מילון מילים קשות עם חיפוש, וחידון לפי בחירה – אמריקאיות, נכון/לא נכון, שאלות פתוחות ומילים קשות. עיצוב בגווני ירדן וחול עם איור של חומות יריחו. Bible study site for the Book of Joshua chapters 1–8 with a configurable quiz.">
+<meta name="claude:search" content="אתר לימוד לספר יהושע, פרקים א עד ח: סיכום של כל פרק, הפסוקים המלאים עם כפתור תרגום לעברית של היום, מילון מילים קשות עם חיפוש לפי המילה בתנ״ך, וחידון לפי בחירה – אמריקאיות, נכון/לא נכון, שאלות פתוחות ומילים קשות. עיצוב בגווני ירדן וחול עם איור של חומות יריחו. Bible study site for the Book of Joshua chapters 1–8 with a configurable quiz.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;800&family=Assistant:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -185,7 +185,7 @@ footer{padding:28px 0;color:var(--mute);font-size:14px;text-align:center}
 <section id="milon" class="wrap">
   <h2>מילון מילים קשות</h2>
   <p class="lead">מילים מהפסוקים בלשון המקרא, עם הפירוש שלהן בעברית של היום. לחיצה על פרק ופסוק פותחת את הפסוק.</p>
-  <div class="sbox"><input id="gq" type="search" placeholder="חיפוש מילה או פירוש, למשל: צידה, פחד, שופר" aria-label="חיפוש במילון" autocomplete="off"><span class="note" id="gcount"></span></div>
+  <div class="sbox"><input id="gq" type="search" placeholder="חיפוש מילה מהתנ״ך, למשל: צידה, נמגו, אורב" aria-label="חיפוש במילון" autocomplete="off"><span class="note" id="gcount"></span></div>
   <div class="chips" id="gch"></div>
   <div class="gl" id="glist"></div>
 </section>
@@ -600,10 +600,10 @@ function drawGloss(){
   $('gch').querySelectorAll('input').forEach(e=>e.onchange=()=>{S.gc=+e.value;drawGloss();save()});
   const hit=s=>q?norm(s).includes(q):true;
   const mk=s=>{s=esc(s);if(!q)return s;return s.replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'),'<mark>$&</mark>')};
-  const list=G.map((g,i)=>({g,i,r:REFS[i]})).filter(o=>o.r.length&&(gc<0||o.r.some(k=>+k.split(':')[0]===gc))&&(hit(o.g[0])||hit(o.g[1])||o.g[2].split('|').some(f=>hit(f.split('=')[0]))))
+  const list=G.map((g,i)=>({g,i,r:REFS[i]})).filter(o=>o.r.length&&(gc<0||o.r.some(k=>+k.split(':')[0]===gc))&&(hit(o.g[0])||o.g[2].split('|').some(f=>hit(f.split('=')[0]))))
     .sort((a,b)=>a.g[0].localeCompare(b.g[0],'he'));
   $('gcount').textContent=list.length+' מילים';
-  $('glist').innerHTML=list.length?list.map(o=>`<div class="gc"><b>${mk(o.g[0])}</b><p>${mk(o.g[1])}</p><div class="refs">${o.r.slice(0,6).map(k=>{const[c,v]=k.split(':').map(Number);return `<button data-ref="${c}:${v}">${L[c]}, ${HN(v+1)}</button>`}).join('')}</div></div>`).join(''):'<p>לא נמצאו מילים. נסו מילה אחרת.</p>';
+  $('glist').innerHTML=list.length?list.map(o=>`<div class="gc"><b>${mk(o.g[0])}</b><p>${esc(o.g[1])}</p><div class="refs">${o.r.slice(0,6).map(k=>{const[c,v]=k.split(':').map(Number);return `<button data-ref="${c}:${v}">${L[c]}, ${HN(v+1)}</button>`}).join('')}</div></div>`).join(''):'<p>לא נמצאו מילים. נסו מילה אחרת.</p>';
 }
 $('gq').addEventListener('input',e=>{S.gq=e.target.value;drawGloss();save()});
 $('glist').addEventListener('click',e=>{const b=e.target.closest('[data-ref]');if(!b)return;const[c,v]=b.dataset.ref.split(':').map(Number);openVerse(c,v)});
