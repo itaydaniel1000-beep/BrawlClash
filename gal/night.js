@@ -1,5 +1,5 @@
 // הלילה: ירח שמטפס, קרן אור שפוגעת בארמון שבים, והשערים שנפתחים
-import { mix, theme, fit, loop, calm } from './sea.js?v=5';
+import { mix, theme, fit, loop, calm } from './sea.js?v=6';
 const ez = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
 const rnd = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 // get() -> {p: 0..1 כמה הירח טיפס, q: שניות מרגע הפתיחה או null, hz: גובה האופק}

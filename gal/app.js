@@ -1,8 +1,8 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
-import { sea, tide, confetti, breakWave, rising, poster } from './sea.js?v=5';
-import { night } from './night.js?v=5';
-import { surf } from './surf.js?v=5';
-import * as snd from './sound.js?v=5';
+import { sea, tide, confetti, breakWave, rising, poster } from './sea.js?v=6';
+import { night } from './night.js?v=6';
+import { surf } from './surf.js?v=6';
+import * as snd from './sound.js?v=6';
 
 const LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
 const PV = location.hash === '#pv' && parent !== window; // תצוגה חיה בתוך לשונית העריכה
@@ -26,6 +26,7 @@ const isScreen = () => location.hash.startsWith('#screen'), isDemo = () => !PV &
 function setDemo(on, per = null) { demoOn = on; persona = on ? per : null; ls.set('gal-demo', on ? '1' : null); as = null; S = null; place = per === 'guest' ? 'guest' : 'home'; scrollTo(0, 0); draw(); return act2(); }
 async function demo(act) { try { await call('demo', { act }); } catch (e) { toast(e.known ? e.message : 'אין חיבור כרגע'); return false; } if (act === 'start') ls.set('gal-demo-seen', null); await setDemo(act === 'start'); return true; }
 const now = () => Date.now() + skew;
+let moonShow = false, moonT;
 const shaking = ms => S?.shake && now() < S.shake.until + ms;
 const num = v => parseInt(v, 10) || 0;
 async function call(op, p, extra) {
@@ -40,6 +41,8 @@ function accept(j) {
   const gone = S?.role === null && S.guest && !j.guest && !j.role;
   if (S && num(j.v) < num(S.v) && num(S.v) - num(j.v) < 1000 && num(j.v) > 1) return; // תשובה ישנה שהגיעה באיחור
   if (j.shake && j.shake.id !== S?.shake?.id) for (const x of [100, 6100]) setTimeout(draw, Math.max(0, j.shake.until - now() + x)); // השרת לא שולח עדכון כשהנענוע נגמר
+  if (S && S.opened === false && j.opened && j.role !== 'groom' && !isScreen() && j.cfg.vis.moon) moonShow = true;
+  clearTimeout(moonT); if (j.moonAt && j.moonAt - now() < 864e5) moonT = setTimeout(poll, Math.max(500, j.moonAt - now() + 350)); // כולם רואים את הפתיחה באותו רגע
   S = j; if (gone) { place = 'home'; ls.set('gal-place', 'home'); } paint(); if (j.role === 'groom' && !j.open) setTimeout(() => ls.set(seenKey(), null)); }
 function paint() { const j = S, t = j.cfg.theme, r = document.documentElement.style; r.setProperty('--bg', t.bg); r.setProperty('--gold', t.gold); r.setProperty('--ink', t.ink);
   document.querySelector('meta[name=theme-color]').content = t.bg;
@@ -105,13 +108,17 @@ const Switch = ({ on, set, label, sub }) => html`<button class="switch" role="sw
 const Duck = () => html`<svg class="duck" viewBox="0 0 200 130" aria-hidden="true"><path d="M52 78c-6-30 18-34 30-24 6-26 46-26 48 2 1 14-10 18-8 26 16 4 34-6 42-16 4 34-20 48-56 48-34 0-52-12-56-36z"/><path d="M130 50l20 5-19 8"/><circle cx="114" cy="48" r="3"/><path d="M8 108c14-12 28-12 42 0s28 12 42 0 28-12 42 0 28 12 42 0"/></svg>`;
 
 // ---------- הלילה: ירח, קרן אור וארמון ----------
-const HOURS6 = 21600000, climb = at => (at ? 1 - Math.sqrt(Math.min(HOURS6, Math.max(0, at - now())) / HOURS6) * .94 : .3);
+const HOURS6 = 21600000, climb = at => (at ? 1 - Math.sqrt(Math.min(HOURS6, Math.max(0, at - now())) / HOURS6) * .56 : .44); // תמיד גבוה מספיק כדי שיראו אותו
 function Night({ at, open, hz = .5, cls = 'full' }) { const o = useRef({}), q0 = useRef(null); o.current = { at, open, hz }; if (open && q0.current === null) q0.current = performance.now();
   return html`<${Canvas} cls=${'sea ' + cls} label="ירח מעל ארמון בים" paint=${c => night(c, () => { const v = o.current; return { p: v.open ? lastClimb : (lastClimb = climb(v.at)), q: v.open ? (performance.now() - q0.current) / 1000 : null, hz: v.hz }; })} />`; }
-let lastClimb = .3;
+let lastClimb = .44;
 // הרגע עצמו: הירח בשיא, הקרן פוגעת בכוכב, השערים נפתחים, וגל זהב יוצא מהם
-function Moon({ done, hz = .66 }) { const [w, setW] = useState(false); useEffect(() => { snd.play('moon', S.cfg.vis.sound); const t = setTimeout(() => setW(true), matchMedia('(prefers-reduced-motion: reduce)').matches ? 400 : 5600); return () => clearTimeout(t); }, []);
+function Moon({ done, hz = .66, mute }) { const [w, setW] = useState(false); useEffect(() => { if (!mute) snd.play('moon', S.cfg.vis.sound); const t = setTimeout(() => setW(true), matchMedia('(prefers-reduced-motion: reduce)').matches ? 400 : 5600); return () => clearTimeout(t); }, []);
   return html`<${Night} open hz=${hz} />${w && html`<${Canvas} cls="fx" paint=${c => { let d = false; const go = () => { if (!d) { d = true; done(); } }; return breakWave(c, go, go); }} />`}`; }
+
+// הפתיחה מעל כל מסך: אצל אורחים ומנהלים ברגע האמת, או בצפייה מוקדמת של מנהל
+function MoonPeek({ close, auto, mute }) { const [st, setSt] = useState('moon'); useEffect(() => { const o = document.body.style.overflow; document.body.style.overflow = 'hidden'; if (!mute) snd.unlock(); return () => { document.body.style.overflow = o; }; }, []); useEffect(() => { if (st === 'hello' && auto) { const t = setTimeout(close, 6500); return () => clearTimeout(t); } }, [st]);
+  return html`<div class="peek unlock">${st === 'moon' ? html`<${Moon} mute=${mute} done=${() => setSt('hello')} />` : html`<${Sea} word=${S.cfg.texts.heroName} size=${.52} cy=${.36} cls="full" /><div class="lockbox"><h1>${S.cfg.texts.unlockTitle}</h1></div><${Canvas} cls="fx" paint=${c => confetti(c, 180, 'top')} />`}<button class="btn line shut" onClick=${close}>סגירה</button></div>`; }
 
 // ---------- גל של כולם ----------
 function Shake() { // בטלפון
@@ -155,7 +162,7 @@ function Home() {
     details: () => cfg.vis.details && html`<div data-el="event"><${Rule} /><dl class="when">
         <div class="date"><dt class="vh">תאריך</dt><dd>${dayText(E.date)}</dd></div><div><dt class="vh">שעה</dt><dd class="hour">${E.time}</dd></div><div><dt class="vh">מקום</dt><dd>${E.place}</dd></div>
         ${E.note && html`<div><dt class="vh">הערה</dt><dd class="note">${E.note}</dd></div>`}</dl></div>`,
-    countdown: () => cfg.vis.countdown && html`<div class="count"><h2 ...${tx(at > now() ? 'countTitle' : 'countDone')}>${at > now() ? T.countTitle : T.countDone}</h2>${at > now() && html`<${Tide} to=${at} />`}</div>` };
+    countdown: () => cfg.vis.countdown && html`<div class="count">${cfg.vis.moon && html`<div class="nightbox"><${Night} at=${S.moonAt} hz=${.8} /></div>`}<h2 ...${tx(at > now() ? 'countTitle' : 'countDone')}>${at > now() ? T.countTitle : T.countDone}</h2>${at > now() && html`<${Tide} to=${at} />`}</div>` };
   return html`<main class="home">
     <section class="hero" data-k="heroName"><${Sea} word=${T.heroName} size=${.62} cy=${.5} /><h1><span ...${txc('heroKicker', 'kicker')}>${T.heroKicker}</span><span class="vh">${T.heroName}</span></h1></section>
     <section class="invite">${cfg.ui.home.map(b => html`<div class="blk" key=${b.id}>${blocks[b.id]?.()}</div>`)}
@@ -413,9 +420,9 @@ function pvState(r, scr) { const G = r.admin.games, b = { ...r, pv: scr, shake: 
 // ---------- מדריך ----------
 const GUIDE = [
   ['מסך הפתיחה', [['אורח', 'נכנסים עם שם ומשחקים. פתוח תמיד לכולם.'], ['חתן הבר מצווה', 'רק למכשיר אחד, של גל. הכפתור נעלם אצל כולם אחרי שנתפס.'], ['מנהל', 'רק לשני מכשירים. גם הוא נעלם אחרי ששניהם נתפסו.'], ['קוד שחזור', 'מעביר תפקיד למכשיר חדש ומנתק את הישן. הקוד מתחלף אחרי כל שימוש.'], ['ספירה לאחור', 'סופרת עד שעת האירוע. מפלס הזהב יורד עם הזמן.']]],
-  ['מה אורח יכול לעשות', [['חידון', 'מנחשים מה גל יענה. מקבלים נקודה על כל ניחוש נכון.'], ['בעוד עשר שנים', 'כותבים איפה גל יהיה ומה הוא יעשה. נשמר לבד.'], ['כיתוב', 'כותבים כיתוב לתמונת הילדות. ההצבעה נפתחת אחרי שפותחים לגל.'], ['ברכה בקול', 'הקלטה של עד 15 שניות, שמתנגנת במצגת.'], ['תמונות מהערב', 'עד 12 תמונות לאורח. הן עולות לטלוויזיה רק אחרי שמנהל מאשר.'], ['גלישה של גל', 'קופצים מעל סלעים ואוספים שניצלים. כל שניצל שווה 10 נקודות, והשיאים מופיעים בטלוויזיה.'], ['גל של כולם', 'כשמנהל מתחיל, כולם מנענעים את הטלפון והגל בטלוויזיה גדל ונשבר.'], ['התעודה שלי', 'אחרי שהתוצאות נפתחות, כל אורח מקבל תמונה לשמירה עם השם, הניקוד והמקום שלו.']]],
-  ['מה גל רואה', [['לפני הפתיחה', 'מסך נעול עם "בקרוב", או ספירה לאחור אם קבעתם שעה.'], ['הירח', 'מטפס בשמיים בשש השעות שלפני הפתיחה.'], ['ברגע הפתיחה', 'הירח מגיע לאמצע השמיים, הקרן שלו פוגעת בכוכב של הארמון, השערים נפתחים וגל זהב יוצא מהם. גם הטלוויזיה מראה את זה.'], ['אחרי הפתיחה', 'עונה על החידון, מצביע לכיתובים וצופה במצגת.']]],
-  ['ראשי', [['פתח לחתן', 'פותח את האתר אצל גל מיד.'], ['לנעול בחזרה', 'מחזיר את גל למסך הנעול. התשובות נשמרות.'], ['פתיחה אוטומטית', 'האתר נפתח לגל לבד בשעה שקבעתם.'], ['קודי שחזור', 'הקוד של המכשיר הזה והקוד של גל. כדאי לצלם.'], ['להוריד להדפסה', 'מוריד את הברקוד הגלי באיכות להדפסה.'], ['מצב חזרה', 'מתרגלים את כל הערב בעותק נפרד. בפס למעלה עוברים בין מנהל, גל, אורח וטלוויזיה, ו"לסיים ולנקות" מוחק את החזרה.']]],
+  ['מה אורח יכול לעשות', [['חידון', 'מנחשים מה גל יענה. מקבלים נקודה על כל ניחוש נכון.'], ['בעוד עשר שנים', 'כותבים איפה גל יהיה ומה הוא יעשה. נשמר לבד.'], ['כיתוב', 'כותבים כיתוב לתמונת הילדות. ההצבעה נפתחת אחרי שפותחים לגל.'], ['ברכה בקול', 'הקלטה של עד 15 שניות, שמתנגנת במצגת.'], ['תמונות מהערב', 'עד 12 תמונות לאורח. הן עולות לטלוויזיה רק אחרי שמנהל מאשר.'], ['גלישה של דורון', 'קופצים מעל סלעים ואוספים שניצלים. כל שניצל שווה 10 נקודות, והשיאים מופיעים בטלוויזיה.'], ['גל של כולם', 'כשמנהל מתחיל, כולם מנענעים את הטלפון והגל בטלוויזיה גדל ונשבר.'], ['התעודה שלי', 'אחרי שהתוצאות נפתחות, כל אורח מקבל תמונה לשמירה עם השם, הניקוד והמקום שלו.']]],
+  ['מה גל רואה', [['לפני הפתיחה', 'מסך נעול עם "בקרוב", או ספירה לאחור אם קבעתם שעה.'], ['הירח', 'נמצא בשמיים כל הזמן, אצל גל וגם במסך הפתיחה של כולם, ומטפס לאמצע בשש השעות שלפני הפתיחה.'], ['ברגע הפתיחה', 'הירח מגיע לאמצע השמיים, הקרן שלו פוגעת בכוכב של הארמון, השערים נפתחים וגל זהב יוצא מהם. רואים את זה גל, הטלוויזיה, וכל אורח ומנהל שהאתר פתוח אצלו.'], ['אחרי הפתיחה', 'עונה על החידון, מצביע לכיתובים וצופה במצגת.']]],
+  ['ראשי', [['פתח לחתן', 'פותח את האתר אצל גל מיד.'], ['לנעול בחזרה', 'מחזיר את גל למסך הנעול. התשובות נשמרות.'], ['פתיחה אוטומטית', 'האתר נפתח לגל לבד בשעה שקבעתם.'], ['לראות את הפתיחה עכשיו', 'מראה למנהל את הירח והארמון, בלי לפתוח לגל.'], ['קודי שחזור', 'הקוד של המכשיר הזה והקוד של גל. כדאי לצלם.'], ['להוריד להדפסה', 'מוריד את הברקוד הגלי באיכות להדפסה.'], ['מצב חזרה', 'מתרגלים את כל הערב בעותק נפרד. בפס למעלה עוברים בין מנהל, גל, אורח וטלוויזיה, ו"לסיים ולנקות" מוחק את החזרה.']]],
   ['מצגת', [['להתחיל', 'מתחיל את החשיפה. מכאן האורחים לא יכולים לשנות תשובות.'], ['הבאה והקודמת', 'מעביר שקופית בכל המסכים. עובד מהטלפון כמו שלט, ובמחשב גם עם החצים.'], ['המסך הגדול', 'פותח את המסך לטלוויזיה. לוחצים עליו פעם אחת כדי להפעיל צלילים ומסך מלא.'], ['גל של כולם', 'עשר שניות להתכונן, ואז 22 שניות של נענוע.'], ['לעצור', 'מסתיר את המצגת. אפשר להמשיך מאותו מקום.'], ['לאפס מצגת', 'חוזר להתחלה ופותח שוב את התשובות.'], ['תוצאות גלויות', 'כולם רואים מה כולם ענו. נדלק לבד בשקופית הסיום.']]],
   ['משחקים', [['המשחק פעיל', 'מדליק או מכבה משחק אצל כולם.'], ['שאלות', 'מוסיפים, עורכים, מוחקים ומשנים סדר.'], ['תמונת הילדות', 'בלי תמונה אי אפשר לכתוב כיתובים.']]],
   ['תשובות', [['להיכנס בתור', 'פותח את האתר בשם האורח, ואפשר לשנות לו הכול.'], ['למחוק משתמש', 'מוחק בכפתור אחד את האורח, התשובות, הברכה והתמונות. אי אפשר לשחזר.'], ['מחיקה', 'מוחק רק תשובה אחת.']]],
@@ -427,15 +434,16 @@ const GUIDE = [
 const AGuide = () => html`<h1>מה כל דבר עושה</h1><div class="cols">${GUIDE.map(([t, l]) => html`<${Sec} t=${t}><dl class="guide">${l.map(([a, b]) => html`<dt>${a}</dt><dd>${b}</dd>`)}</dl><//>`)}</div>`;
 const Sec = ({ t, sub, children, cls = '' }) => html`<section class=${'sec ' + cls}><header><h2>${t}</h2>${sub && html`<p>${sub}</p>`}</header>${children}</section>`;
 function AMain({ a, pick }) {
-  useTick(); const gs = Object.values(a.guests), [d, setD] = useState(S.cfg.event.date), [h, setH] = useState('20:00'), [codes, setCodes] = useState(false);
+  useTick(); const gs = Object.values(a.guests), [d, setD] = useState(S.cfg.event.date), [h, setH] = useState('20:00'), [codes, setCodes] = useState(false), [peek, setPeek] = useState(false);
   const pub = location.href.split('#')[0];
   const open = async () => { if (await ask('לפתוח לגל עכשיו?', 'האתר ייפתח אצלו מיד, עם הגל הגדול.', 'לפתוח לחתן')) adm('open'); };
   const lock = async () => { if (await ask('לנעול בחזרה?', 'גל יחזור למסך הנעול. התשובות נשמרות.', 'לנעול')) adm('lock'); };
   const sched = async () => { const at = ilToMs(d, h); if (!(at > now())) return toast('צריך לבחור זמן בעתיד'); if (await ask('לקבוע פתיחה אוטומטית?', `האתר ייפתח לגל ב${dayText(d)}, בשעה ${h}. עד אז הוא יראה ספירה לאחור.`, 'לקבוע')) adm('schedule', { at }); };
-  return html`<h1>שלום, מנהל</h1>
+  return html`${peek && html`<${MoonPeek} close=${() => setPeek(false)} />`}<h1>שלום, מנהל</h1>
     <section class=${'gate ' + (a.open ? 'op' : '')}><div><h2>${a.open ? 'האתר פתוח לגל' : a.openAt ? 'נפתח לגל אוטומטית' : 'האתר נעול לגל'}</h2><p>${a.open ? 'גל יכול לענות על החידון ולצפות במצגת.' : a.openAt ? `${fmt(a.openAt, { weekday: 'long', day: 'numeric', month: 'long' })}, ${fmt(a.openAt, { hour: '2-digit', minute: '2-digit' })}` : 'גל רואה "' + S.cfg.texts.lockedTitle + '". האורחים ממשיכים לשחק כרגיל.'}</p></div>${a.open ? html`<button class="btn line" onClick=${lock}>לנעול בחזרה</button>` : html`<button class="btn gold big" onClick=${open}>פתח לחתן</button>`}</section>
     <div class="cols">
     ${!a.open && html`<${Sec} t="פתיחה אוטומטית" sub="לפי שעון ישראל">${a.openAt ? html`<button class="btn line" onClick=${() => adm('schedule', { at: null })}>לבטל את הפתיחה האוטומטית</button>` : html`<div class="row"><label class="field"><span class="lab">תאריך</span><input type="date" value=${d} onInput=${e => setD(e.target.value)} /></label><label class="field"><span class="lab">שעה</span><input type="time" value=${h} onInput=${e => setH(e.target.value)} /></label></div><button class="btn line" onClick=${sched}>לקבוע פתיחה</button>`}<//>`}
+    ${S.cfg.vis.moon && html`<${Sec} t="פתיחת הירח" sub="רק אתם רואים את זה. גל לא ישים לב והאתר לא ייפתח."><button class="btn line" onClick=${() => setPeek(true)}>לראות את הפתיחה עכשיו</button><//>`}
     ${isDemo() ? html`<${Sec} t="בחזרה" sub="16 אורחים מומצאים נכנסים אחד אחרי השני"><div class="row wrap"><button class="btn line" onClick=${() => adm('schedule', { at: now() + 30000 })}>לפתוח לגל עוד 30 שניות</button><a class="btn line" href="#screen-demo" target="_blank" rel="noopener">הטלוויזיה של החזרה</a></div><//>`
       : html`<${Sec} t="מצב חזרה" sub="עותק נפרד עם 16 אורחים מומצאים. האורחים והתשובות האמיתיים לא משתנים."><button class="btn line" onClick=${() => demo('start')}>להתחיל חזרה</button><button class="link" onClick=${() => setDemo(true)}>להצטרף לחזרה שכבר רצה</button><//>`}
     <${Sec} t="מי בפנים"><ul class="stats"><li><b>${gs.length}</b> אורחים נכנסו</li><li><b>${gs.filter(g => Object.keys(g.quiz).length).length}</b> שיחקו בחידון</li><li><b>${gs.filter(g => Object.keys(g.future).length).length}</b> ניחשו את העתיד</li><li><b>${gs.filter(g => g.caption).length}</b> כתבו כיתוב</li><li><b>${Object.keys(a.groom.quiz).length}/${a.games.quiz.questions.length}</b> תשובות של גל</li></ul><button class="link" onClick=${() => pick('answers')}>לכל התשובות</button><//>
@@ -487,7 +495,7 @@ ${g.surf && html`<p><small>${S.cfg.texts.surfTitle}</small><span>${g.surf}</span
 }
 const TX = [['מסך הפתיחה', [['heroKicker', 'מעל השם'], ['heroName', 'השם הגדול'], ['invite', 'טקסט ההזמנה'], ['countTitle', 'מעל הספירה לאחור'], ['countDone', 'כשהאירוע מתחיל'], ['btnGuest', 'כפתור אורח'], ['btnGroom', 'כפתור חתן'], ['btnAdmin', 'כפתור מנהל']]],
   ['אורחים ומשחקים', [['nameTitle', 'בקשת השם'], ['nameHint', 'הסבר לשם'], ['gamesTitle', 'כותרת המשחקים'], ['gamesHint', 'הסבר המשחקים'], ['quizTitle', 'שם החידון'], ['quizHint', 'הסבר החידון'], ['futureTitle', 'שם משחק העתיד'], ['futureHint', 'הסבר משחק העתיד'], ['captionTitle', 'שם משחק הכיתוב'], ['captionHint', 'הסבר הכיתוב'], ['extraTitle', 'כותרת החלק השני'], ['greetTitle', 'שם הברכה'], ['greetHint', 'הסבר הברכה'], ['photosTitle', 'שם התמונות'], ['photosHint', 'הסבר התמונות'], ['surfTitle', 'שם הגלישה'], ['surfHint', 'הסבר הגלישה'], ['shakeTitle', 'שם הגל של כולם'], ['shakeHint', 'הסבר הנענוע'], ['certTitle', 'שם התעודה'], ['certText', 'המשפט בתעודה']]],
-  ['גל', [['lockedTitle', 'מסך נעול, כותרת'], ['lockedText', 'מסך נעול, טקסט'], ['lockedCount', 'מעל הספירה לפתיחה'], ['unlockTitle', 'ברגע הפתיחה'], ['unlockBtn', 'כפתור הכניסה'], ['groomTitle', 'אחרי הפתיחה, כותרת'], ['groomHint', 'אחרי הפתיחה, טקסט']]],
+  ['גל', [['lockedTitle', 'מסך נעול, כותרת'], ['lockedText', 'מסך נעול, טקסט'], ['lockedCount', 'מעל הספירה לפתיחה'], ['unlockTitle', 'ברגע הפתיחה'], ['unlockBtn', 'כפתור הכניסה'], ['nick', 'הכינוי של גל'], ['groomTitle', 'אחרי הפתיחה, כותרת'], ['groomHint', 'אחרי הפתיחה, טקסט']]],
   ['מצגת', [['showTitle', 'שקופית פתיחה'], ['showSub', 'מתחת לכותרת'], ['greetShow', 'שקופית הברכות'], ['greetShowSub', 'מתחת לברכות'], ['showEnd', 'שקופית סיום'], ['showEndSub', 'מתחת לסיום']]]];
 const PAL = [['ליל זהב', '#081a33', '#e3b75f', '#f7efdd'], ['ים עמוק', '#06282d', '#e8c37a', '#f2f3e4'], ['יין', '#2b0b1c', '#e2b56a', '#f8ecdf'], ['כסף', '#10151f', '#c9d3df', '#f3f5f8']];
 const EventF = () => { const E = S.cfg.event, set = (what, key, value) => adm('set', { what, key, value }); return html`<div class="row"><${Field} label="תאריך" type="date" value=${E.date} save=${x => set('event', 'date', x)} /><${Field} label="שעה" type="time" value=${E.time} save=${x => set('event', 'time', x)} /></div><${Field} label="מקום" value=${E.place} save=${x => set('event', 'place', x)} /><${Field} label="הערה" ph="לא חובה" value=${E.note} save=${x => set('event', 'note', x)} />`; };
@@ -499,7 +507,7 @@ function ADesign({ a }) {
     <${Sec} t="פרטי האירוע" sub="האתר פתוח לכל מי שיש לו קישור, אז בלי כתובת מדויקת"><${EventF} /><//>
     <${Sec} t="צבעים"><${Colors} /><//>
     <${Sec} t="תמונה בהזמנה"><${Upload} k="hero" label="תמונה של גל, לא חובה" /><//>
-    <${Sec} t="מה רואים">${v('details', 'פרטי האירוע במסך הפתיחה')}${v('countdown', 'ספירה לאחור לאירוע')}${v('moon', 'פתיחת הירח', 'הירח מאיר על הארמון ברגע הפתיחה')}${v('storm', 'הים משתנה', 'נהיה סוער ככל שיותר אורחים נכנסים ועונים')}${vis.storm && html`<${Field} label="כמה אורחים צפויים" type="number" value=${String(S.cfg.goal)} save=${x => set('goal', null, x)} />`}${v('arrivals', 'שמות צפים', 'השם של כל אורח שנכנס מופיע בטלוויזיה')}${v('sound', 'צלילים', 'גלים, תופים וחצוצרות במסך הגדול ואצל גל')}${v('names', 'שמות הכותבים')}${v('board', 'טבלת מובילים')}${v('guestResults', 'אורחים רואים את התשובות של כולם', 'אחרי המצגת')}${v('groomResults', 'גל רואה את התשובות של כולם', 'אחרי המצגת')}<//></div>
+    <${Sec} t="מה רואים">${v('details', 'פרטי האירוע במסך הפתיחה')}${v('countdown', 'ספירה לאחור לאירוע')}${v('moon', 'פתיחת הירח', 'הירח והארמון במסך הפתיחה, וברגע הפתיחה אצל כולם')}${v('storm', 'הים משתנה', 'נהיה סוער ככל שיותר אורחים נכנסים ועונים')}${vis.storm && html`<${Field} label="כמה אורחים צפויים" type="number" value=${String(S.cfg.goal)} save=${x => set('goal', null, x)} />`}${v('arrivals', 'שמות צפים', 'השם של כל אורח שנכנס מופיע בטלוויזיה')}${v('sound', 'צלילים', 'גלים, תופים וחצוצרות במסך הגדול ואצל גל')}${v('names', 'שמות הכותבים')}${v('board', 'טבלת מובילים')}${v('guestResults', 'אורחים רואים את התשובות של כולם', 'אחרי המצגת')}${v('groomResults', 'גל רואה את התשובות של כולם', 'אחרי המצגת')}<//></div>
     ${TX.map(([t, l]) => html`<details class="sec txt"><summary><h2>טקסטים: ${t}</h2></summary><div class="tgrid">${l.map(([k, n]) => html`<${Field} key=${k} label=${n} value=${texts[k]} save=${x => set('text', k, x)} />`)}</div></details>`)}`;
 }
 
@@ -513,7 +521,7 @@ function App() {
   let v; if (!S) v = html`<main class="boot"><${Rule} />${!net && html`<p>מתחברים… בודקים שיש אינטרנט</p>`}</main>`;
   else if (isScreen()) v = html`<${Screen} />`; else if (S.role === 'groom') v = S.open ? html`<${Groom} key="g" />` : html`<${Locked} key="l" />`;
   else if (S.role === 'admin') v = html`<${Admin} />`; else v = place === 'guest' ? html`<${Guest} />` : html`<${Home} />`;
-  return html`${isDemo() && !isScreen() && html`<${DemoBar} />`}${v}<${Dialog} />${(toastMsg || (S && !net)) && html`<div class="toast" role="status">${toastMsg || 'אין חיבור. מנסים שוב…'}</div>`}`;
+  return html`${isDemo() && !isScreen() && html`<${DemoBar} />`}${v}${moonShow && S && S.role !== 'groom' && !isScreen() && html`<${MoonPeek} auto mute=${S.role !== 'admin'} close=${() => { moonShow = false; draw(); }} />`}<${Dialog} />${(toastMsg || (S && !net)) && html`<div class="toast" role="status">${toastMsg || 'אין חיבור. מנסים שוב…'}</div>`}`;
 }
 for (const f of ['400 20px "Suez One"', '600 15px Assistant']) document.fonts.load(f, 'גל 0123').catch(() => {});
 render(PV ? html`<${Preview} />` : html`<${App} />`, document.getElementById('app')); poll();

@@ -1,5 +1,5 @@
 // גלישה של גל: קופצים מעל סלעים ואוספים שניצלים
-import { mix, theme, fit, loop } from './sea.js?v=5';
+import { mix, theme, fit, loop } from './sea.js?v=6';
 export function surf(canvas, { score, end, hop, eat }) {
   let G = null, W = 0, H = 0, acc = 0, last = 0, hold = false;
   const wy = (X, t) => H * .66 + Math.sin(X * .0062) * H * .045 + Math.sin(X * .0021 + 1) * H * .035;

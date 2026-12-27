@@ -99,3 +99,5 @@ dialog{margin:auto;border:1.5px solid var(--gold);border-radius:20px;background:
 .amain .unlock,.amain .locked,.amain .shake{height:78dvh}
 @media(prefers-reduced-motion:reduce){.arrive,.arrive b{animation-duration:5.6s;animation-name:none}}
 .demobar~.locked,.demobar~.unlock,.demobar~.shake{height:calc(100dvh - 46px)}
+.peek.unlock{position:fixed;inset:0;z-index:30;height:100dvh;background:var(--bg)}.peek .shut{position:absolute;top:1rem;inset-inline-start:1rem;z-index:25;background:var(--bg)}
+.nightbox{position:relative;height:clamp(260px,68vw,380px);margin:0 -1.5rem 1.4rem;-webkit-mask:linear-gradient(#0000,#000 12% 82%,#0000);mask:linear-gradient(#0000,#000 12% 82%,#0000)}@media(min-width:640px){.nightbox{border-radius:24px;margin-inline:0}}
