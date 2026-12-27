@@ -75,3 +75,4 @@ dialog{margin:auto;border:1.5px solid var(--gold);border-radius:20px;background:
 .play .phead{margin-bottom:1rem}.play .phead h1{font-size:1.35rem;color:var(--gold)}.play .phead>p{margin-top:.1rem;font-size:1rem}.play .rule{display:none}.play .qbox h2{font-size:clamp(1.8rem,7.4vw,2.5rem)}
 @media(min-width:1000px){.home .invite .lead{font-size:1.35rem}}
 .proph b,.capgrid li,.capgrid h1,.opt,.sopts b,.rq{overflow-wrap:anywhere}
+.slide .capgrid,.slide .sopts{max-width:100%}@media(min-width:761px){.screen .capgrid ul:has(li:nth-child(9)){grid-template-columns:1fr 1fr 1fr}.screen .capgrid:has(li:nth-child(9)) .photo img{max-width:26vw}}
