@@ -1,8 +1,8 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
-import { sea, tide, confetti, breakWave, rising, poster } from './sea.js?v=6';
-import { night } from './night.js?v=6';
-import { surf } from './surf.js?v=6';
-import * as snd from './sound.js?v=6';
+import { sea, tide, confetti, breakWave, rising, poster } from './sea.js?v=7';
+import { night } from './night.js?v=7';
+import { surf } from './surf.js?v=7';
+import * as snd from './sound.js?v=7';
 
 const LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
 const PV = location.hash === '#pv' && parent !== window; // תצוגה חיה בתוך לשונית העריכה
@@ -12,7 +12,7 @@ let token = ls.get('gal-token');
 if (!token) { token = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join(''); ls.set('gal-token', token); }
 try { navigator.storage?.persist?.(); } catch {}
 const imgUrl = id => id ? `${API}/img/${id}` : null, audUrl = id => `${API}/aud/${id}`;
-let as = null, pending = null, tab = ls.get('gal-tab') || 'main', mark = null;
+let as = null, pending = null, tab = ls.get('gal-tab') || 'main', mark = null, lobby = true; // lobby: מנהל בתור שחקן מתחיל ממסך הפתיחה, כמו השחקן עצמו
 // חזרה: עותק נפרד, רק למנהל. persona: מנהל שמסתכל בעיניים של גל או של אורח
 let demoOn = ls.get('gal-demo') === '1', persona = null;
 // טקסט שאפשר לערוך בלחיצה, עם גודל וצבע שהמנהל בחר
@@ -23,7 +23,7 @@ const txc = (k, c) => { const o = tx(k); return { ...o, class: c + (o.class ? ' 
 let S = null, skew = 0, net = true, toastMsg = null, dialog = null, place = ls.get('gal-place') || 'home', timer, busy = false, lastTouch = Date.now();
 const subs = new Set(), draw = () => subs.forEach(f => f({}));
 const isScreen = () => location.hash.startsWith('#screen'), isDemo = () => !PV && (isScreen() ? location.hash === '#screen-demo' : demoOn), seenKey = () => (isDemo() ? 'gal-demo-seen' : 'gal-seen');
-function setDemo(on, per = null) { demoOn = on; persona = on ? per : null; ls.set('gal-demo', on ? '1' : null); as = null; S = null; place = per === 'guest' ? 'guest' : 'home'; scrollTo(0, 0); draw(); return act2(); }
+function setDemo(on, per = null) { demoOn = on; persona = on ? per : null; ls.set('gal-demo', on ? '1' : null); as = null; S = null; place = 'home'; lobby = true; scrollTo(0, 0); draw(); return act2(); }
 async function demo(act) { try { await call('demo', { act }); } catch (e) { toast(e.known ? e.message : 'אין חיבור כרגע'); return false; } if (act === 'start') ls.set('gal-demo-seen', null); await setDemo(act === 'start'); return true; }
 const now = () => Date.now() + skew;
 let moonShow = false, moonT;
@@ -74,10 +74,11 @@ function act(op, p) {
 const adm = (op, p) => act('admin.' + op, p);
 let tt; function toast(m) { toastMsg = m; clearTimeout(tt); tt = setTimeout(() => { toastMsg = null; draw(); }, 4200); draw(); }
 const ask = (title, text, yes, no = 'ביטול') => new Promise(r => { dialog = { title, text, yes, no, r }; draw(); });
-const setAs = v => { as = v; S = { ...S, v: '0', guest: undefined }; draw(); return act2(); };
+const setAs = v => { as = v; lobby = true; S = { ...S, v: '0', guest: undefined }; draw(); return act2(); };
 async function act2() { try { accept(await call('poll', {})); } catch { toast('אין חיבור כרגע'); } draw(); }
-const setTab = k => { ls.set('gal-tab', k); tab = k; scrollTo(0, 0); if (k !== 'guest' && as) setAs(null); else draw(); };
-const go = p => { place = p; ls.set('gal-place', p); scrollTo(0, 0); draw(); };
+const setTab = k => { ls.set('gal-tab', k); tab = k; lobby = true; scrollTo(0, 0); if (k !== 'guest' && as) setAs(null); else draw(); };
+const setLobby = on => { lobby = on; scrollTo(0, 0); draw(); };
+const go = p => { if (S?.role === 'admin') return setLobby(p === 'home'); place = p; ls.set('gal-place', p); scrollTo(0, 0); draw(); };
 const device = () => { const u = navigator.userAgent; return /iPhone|Android.*Mobile/i.test(u) ? 'טלפון' : /iPad|Android/i.test(u) ? 'טאבלט' : 'מחשב'; };
 
 // ---------- זמן ישראל ----------
@@ -148,7 +149,7 @@ function Cert({ g, back }) { const T = S.cfg.texts, c = useRef(), [url, setUrl] 
 
 // ---------- מסך פתיחה ----------
 function Home() {
-  useTick(); const { cfg, free } = S, T = cfg.texts, E = cfg.event, at = ilToMs(E.date, E.time);
+  useTick(); const { cfg } = S, admin = S.role === 'admin', free = admin ? {} : S.free, T = cfg.texts, E = cfg.event, at = ilToMs(E.date, E.time);
   const [rec, setRec] = useState(false), [code, setCode] = useState('');
   const claim = async role => {
     const ok = await ask(role === 'groom' ? 'להיות חתן הבר מצווה?' : 'להיות מנהל?', role === 'groom' ? 'רק לגל! יש מקום למכשיר אחד, ואי אפשר להחזיר את התפקיד.' : 'יש מקום לשני מכשירי מנהל בלבד, ואי אפשר להחזיר את התפקיד.', role === 'groom' ? 'כן, אני גל' : 'כן, אני המנהל');
@@ -166,9 +167,9 @@ function Home() {
   return html`<main class="home">
     <section class="hero" data-k="heroName"><${Sea} word=${T.heroName} size=${.62} cy=${.5} /><h1><span ...${txc('heroKicker', 'kicker')}>${T.heroKicker}</span><span class="vh">${T.heroName}</span></h1></section>
     <section class="invite">${cfg.ui.home.map(b => html`<div class="blk" key=${b.id}>${blocks[b.id]?.()}</div>`)}
-      <div class="recover">${rec ? html`<form onSubmit=${async e => { e.preventDefault(); await act('recover', { code, label: device() }); }}>
+      ${!admin && html`<div class="recover">${rec ? html`<form onSubmit=${async e => { e.preventDefault(); await act('recover', { code, label: device() }); }}>
         <label class="field"><span class="lab">קוד שחזור</span><input value=${code} onInput=${e => setCode(e.target.value)} placeholder="XXXX-XXXX-XXXX" dir="ltr" autocomplete="off" autocapitalize="characters" /></label><button class="btn line">שחזור התפקיד</button></form>`
-        : html`<button class="link" onClick=${() => setRec(true)}>החלפתם מכשיר? יש לי קוד שחזור</button>`}</div>
+        : html`<button class="link" onClick=${() => setRec(true)}>החלפתם מכשיר? יש לי קוד שחזור</button>`}</div>`}
     </section></main>`;
 }
 // לאן כפתור מוביל, לפי מה שהמנהל בחר
@@ -197,7 +198,7 @@ const VoteList = ({ caps, mine, own }) => caps.length ? html`<div class="opts vo
 // ---------- אורח ----------
 function Guest() {
   const T = S.cfg.texts, g = S.guest, [name, setName] = useState(''), [game, setGame] = useState(() => { const p = pending; pending = null; return p; }), [hideLive, setHide] = useState(false);
-  const admin = S.role === 'admin', home = admin ? () => setTab('main') : () => go('home');
+  const admin = S.role === 'admin', home = () => go('home');
   useEffect(() => { if (!g?.live) setHide(false); }, [!!g?.live]);
   if (!g) return html`<main class="page join"><div class="joinsea"><${Sea} word=${T.heroName} size=${.7} /></div><h1 ...${tx('nameTitle')}>${T.nameTitle}</h1><p ...${tx('nameHint')}>${T.nameHint}</p>
     <form onSubmit=${e => { e.preventDefault(); act('join', { name }); }}><input class="bigin" aria-label="השם שלי" value=${name} maxlength="24" onInput=${e => setName(e.target.value)} placeholder="השם שלי" autocomplete="given-name" /><button class="btn gold big" disabled=${name.trim().length < 2}>יאללה, נכנסים</button></form><button class="link" onClick=${home}>חזרה</button></main>`;
@@ -226,7 +227,7 @@ function Guest() {
     ${g.results && html`<button class="btn gold big wide" onClick=${() => { setGame('results'); scrollTo(0, 0); }}>לתוצאות ולתשובות של כולם</button>`}${g.cert && html`<button class="btn line big wide" onClick=${() => { setGame('cert'); scrollTo(0, 0); }}><span ...${tx('certTitle')}>${T.certTitle}</span></button>`}
     <nav class="games">${main.map(row)}</nav>${rest.length > 0 && html`<h2 ...${txc('extraTitle', 'mid')}>${T.extraTitle}</h2><nav class="games">${rest.map(row)}</nav>`}
     ${!rows.length && html`<p class="lead">המשחקים סגורים כרגע. חזרו עוד מעט.</p>`}
-    ${!admin && html`<button class="link" onClick=${home}>למסך הפתיחה</button>`}</main>`;
+    <button class="link" onClick=${home}>למסך הפתיחה</button></main>`;
 }
 
 // ---------- ברכה מוקלטת ----------
@@ -266,9 +267,9 @@ function Results({ r, back }) {
 const Board = ({ rows, of }) => rows.length ? html`<ol class="board">${rows.map((r, i) => html`<li key=${r.name} style=${`--i:${i}`} class=${r.score === rows[0].score && r.score ? 'top' : ''}><span>${r.name}</span><b>${r.score}${of ? html`<small>/${of}</small>` : ''}</b></li>`)}</ol>` : html`<p class="lead">עוד אין ניחושים.</p>`;
 
 // ---------- חתן ----------
-function Locked() { const T = S.cfg.texts, at = S.openAt; useTick();
-  useEffect(() => { ls.set(seenKey(), null); const u = () => snd.unlock(); addEventListener('pointerdown', u); return () => removeEventListener('pointerdown', u); }, []); useEffect(() => { if (at && at <= now()) poll(); });
-  return html`<main class="locked">${S.cfg.vis.moon ? html`<${Night} at=${at} hz=${at ? .5 : .6} />` : html`<${Sea} word=${T.heroName} size=${.4} cy=${at ? .3 : .38} cls="full" />`}<div class="lockbox">${at ? html`<h1 ...${tx('lockedCount')}>${T.lockedCount}</h1><${Tide} to=${at} /><p>${fmt(at, { weekday: 'long', day: 'numeric', month: 'long' })}, ${fmt(at, { hour: '2-digit', minute: '2-digit' })}</p>` : html`<h1 ...${txc('lockedTitle', 'soon')}>${T.lockedTitle}</h1>`}<p ...${txc('lockedText', 'lead')}>${T.lockedText}</p></div></main>`; }
+function Locked() { const T = S.cfg.texts, admin = S.role === 'admin', at = admin ? S.admin.openAt : S.openAt; useTick();
+  useEffect(() => { if (admin) return; ls.set(seenKey(), null); const u = () => snd.unlock(); addEventListener('pointerdown', u); return () => removeEventListener('pointerdown', u); }, []); useEffect(() => { if (!admin && at && at <= now()) poll(); });
+  return html`<main class="locked">${S.cfg.vis.moon ? html`<${Night} at=${at} hz=${at ? .5 : .6} />` : html`<${Sea} word=${T.heroName} size=${.4} cy=${at ? .3 : .38} cls="full" />`}<div class="lockbox">${at ? html`<h1 ...${tx('lockedCount')}>${T.lockedCount}</h1><${Tide} to=${at} /><p>${fmt(at, { weekday: 'long', day: 'numeric', month: 'long' })}, ${fmt(at, { hour: '2-digit', minute: '2-digit' })}</p>` : html`<h1 ...${txc('lockedTitle', 'soon')}>${T.lockedTitle}</h1>`}<p ...${txc('lockedText', 'lead')}>${T.lockedText}</p>${admin && html`<button class="btn gold" onClick=${() => setLobby(false)}>למשחקים של גל</button>`}</div></main>`; }
 function Groom() {
   const T = S.cfg.texts, [stage, setStage] = useState(PV ? (S.pv === 'unlock' ? 'hello' : 'in') : S.role === 'admin' || ls.get(seenKey()) ? 'in' : S.cfg.vis.moon ? 'moon' : 'wave'), [v, setV] = useState(null), [hide, setHide] = useState(false);
   useEffect(() => { if (!S.live) setHide(false); }, [!!S.live]);
@@ -357,8 +358,9 @@ function Admin() {
 function AGuest({ a }) {
   const l = Object.entries(a.guests), nm = as === 'groom' ? 'גל' : a.guests[as]?.name;
   return html`<div class="asbar"><label class="field"><span class="lab">נכנסת בתור</span><select value=${as || ''} onChange=${e => setAs(e.target.value || null)}><option value="">עצמי</option><option value="groom">גל, חתן הבר מצווה</option>${l.map(([u, g]) => html`<option value=${u}>${g.name}</option>`)}</select></label>
+    <div class="seg" role="group" aria-label="איזה מסך"><button aria-pressed=${lobby ? 'true' : 'false'} onClick=${() => setLobby(true)}>לובי</button><button aria-pressed=${lobby ? 'false' : 'true'} onClick=${() => setLobby(false)}>המשחקים</button></div>
     ${as && html`<p>כל שינוי כאן נשמר בשם ${nm}.</p>`}${as && as !== 'groom' && html`<${KillGuest} uid=${as} g=${a.guests[as]} />`}</div>
-    ${as && S.as !== as ? html`<p class="lead">נכנסים…</p>` : as === 'groom' ? html`<${Groom} key="groom" />` : html`<${Guest} key=${as || 'me'} />`}`;
+    ${as && S.as !== as ? html`<p class="lead">נכנסים…</p>` : lobby ? (as === 'groom' && !a.open ? html`<${Locked} key="lk" />` : html`<${Home} key="hm" />`) : as === 'groom' ? html`<${Groom} key="groom" />` : html`<${Guest} key=${as || 'me'} />`}`;
 }
 const KillGuest = ({ uid, g }) => html`<button class="btn danger" onClick=${async () => { if (await ask(`למחוק את ${g?.name}?`, 'המשתמש, התשובות, הברכה והתמונות יימחקו לתמיד. אצלו האתר יתחיל מחדש, כאילו לא נכנס.', 'למחוק הכול')) { if (as === uid) { as = null; } if (await adm('guest', { uid, act: 'del' })) toast('נמחק'); } }}>למחוק משתמש</button>`;
 function AMedia({ a }) {
@@ -428,7 +430,7 @@ const GUIDE = [
   ['תשובות', [['להיכנס בתור', 'פותח את האתר בשם האורח, ואפשר לשנות לו הכול.'], ['למחוק משתמש', 'מוחק בכפתור אחד את האורח, התשובות, הברכה והתמונות. אי אפשר לשחזר.'], ['מחיקה', 'מוחק רק תשובה אחת.']]],
   ['תמונות', [['לאשר', 'התמונה עולה לקיר בטלוויזיה.'], ['להסתיר', 'יורדת מהקיר ונשארת אצלכם.'], ['ברכות', 'שומעים ומוחקים ברכות מוקלטות לפני המצגת.']]],
   ['עיצוב', [['פרטי האירוע וצבעים', 'משתנים מיד אצל כולם.'], ['מה רואים', 'מדליק ומכבה חלקים, צלילים, ירח, שמות צפים ושמות כותבים.'], ['הים משתנה', 'הים בטלוויזיה נהיה סוער ככל שיותר אורחים נכנסים ועונים. בשיא מגיע גל ענק עם קונפטי.'], ['טקסטים', 'כל הטקסטים ברשימה אחת.']]],
-  ['אורח', [['נכנסת בתור', 'משחקים בעצמכם, או בשם כל אורח או בשם גל. התפריט נשאר, וחוזרים בלחיצה על כל לשונית.']]],
+  ['אורח', [['נכנסת בתור', 'משחקים בעצמכם, או בשם כל אורח או בשם גל. התפריט נשאר, וחוזרים בלחיצה על כל לשונית.'], ['לובי', 'מסך הפתיחה של השחקן שבחרתם: הגל, הירח והספירה לאחור. אצל גל, עד שנפתח לו, זה המסך הנעול שלו.'], ['המשחקים', 'מדלג ישר למשחקים של אותו שחקן.']]],
   ['עריכה חיה', [['לחיצה על התצוגה', 'בוחרים מסך, לוחצים על טקסט, כפתור, תמונה או שאלה, ומשנים במקום.'], ['מה קורה בלחיצה', 'בוחרים לאן כל כפתור מוביל: משחק, קישור, הודעה או כלום.'], ['כפתור חדש', 'מוסיף כפתור משלכם.'], ['למעלה ולמטה', 'משנה את הסדר במסך.']]],
 ];
 const AGuide = () => html`<h1>מה כל דבר עושה</h1><div class="cols">${GUIDE.map(([t, l]) => html`<${Sec} t=${t}><dl class="guide">${l.map(([a, b]) => html`<dt>${a}</dt><dd>${b}</dd>`)}</dl><//>`)}</div>`;
