@@ -2,10 +2,10 @@
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 export const mix = (a, b, k) => { const x = hex(a), y = hex(b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * k)).join()})`; };
 export const theme = () => { const s = getComputedStyle(document.documentElement), g = k => s.getPropertyValue(k).trim(); return { bg: g('--bg'), gold: g('--gold'), ink: g('--ink') }; };
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const fit = c => { const r = c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); const w = Math.round(r.width * d), h = Math.round(r.height * d); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); return [x, r.width, r.height]; };
+export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const fit = c => { const r = c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); const w = Math.round(r.width * d), h = Math.round(r.height * d); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); return [x, r.width, r.height]; };
 
-function loop(canvas, draw, fps = 30) {
+export function loop(canvas, draw, fps = 30) {
   let raf, last = 0, seen = true, dead = false; const t0 = performance.now();
   const io = new IntersectionObserver(e => { seen = e[e.length - 1].isIntersecting; }); io.observe(canvas);
   const step = n => { if (dead) return; raf = requestAnimationFrame(step); if (!seen || document.hidden || n - last < 1000 / fps - 2) return; last = n; draw((n - t0) / 1000); };
@@ -26,11 +26,11 @@ export function sea(canvas, opt) {
   const at = (x, y) => { const i = Math.round(x / 2), j = Math.round(y / 2); return i < 0 || j < 0 || i >= mask.mw || j >= mask.mh ? 0 : mask.a[j * mask.mw + i]; };
   const mv = e => { const r = canvas.getBoundingClientRect(); ptr.x = e.clientX - r.left; ptr.y = e.clientY - r.top; ptr.f = 1; };
   addEventListener('pointermove', mv, { passive: true }); addEventListener('pointerdown', mv, { passive: true });
-  const still = calm();
+  const still = calm(); let ph = 0, pt = 0, sm = 0; // storm: כמה הים סוער, 0 עד 1
   const stop = loop(canvas, t => {
     const [x, w, h] = fit(canvas), o = opt(), th = theme(), k = [w, h, o.word, o.size, o.cy, document.fonts.check('20px "Suez One"')].join();
     if (k !== key) { mask = build(w, h, o.word || '', o.size || .5, o.cy || .5); key = k; }
-    if (still) t = 9; ptr.f *= .965;
+    if (still) t = 9; ptr.f *= .965; sm += ((o.storm || 0) - sm) * .03; ph += Math.min(.1, t - pt) * (1 + sm * 1.1); pt = t; if (still) ph = 9; const big = sm * sm * h * .055 + sm * h * .012;
     const gap = w < 600 ? 5.6 : Math.max(6.6, h / 108), n = Math.ceil(h / gap) + 1, dx = w < 600 ? 2.5 : 3.5;
     x.clearRect(0, 0, w, h);
     const s = ((t * .09) % 1.6) - .3, g = x.createLinearGradient(0, 0, w, h * .35), dark = mix(th.gold, '#5a3410', .42), lite = mix(th.gold, '#fffbe8', .72);
@@ -45,15 +45,15 @@ export function sea(canvas, opt) {
         const m = (at(X, y0) * 2 + at(X - 2, y0) + at(X + 2, y0) + at(X, y0 - 2) + at(X, y0 + 2)) / 6 * e; if (m > any) any = m;
         const D = Math.hypot(X - ptr.x, y0 - ptr.y), rip = ptr.f * Math.exp(-D * D / 9000) * Math.sin(D * .09 - t * 6) * 5;
         const swell = Math.exp(-(((X / w) - (1.2 - ((t * .16) % 1.5))) ** 2) * 40) * 5;
-        up[j] = y0 + Math.sin(X * .0085 + t * .55 + i * .33) * gap * .42 + Math.sin(X * .021 - t * .8 + i * .21) * gap * .2 + rip - swell * (1 - m * .7);
-        ww[j] = .32 + m * gap * .4;
+        up[j] = y0 + Math.sin(X * .0085 + t * .55 + i * .33) * gap * .42 + Math.sin(X * .021 - t * .8 + i * .21) * gap * .2 + rip - swell * (1 - m * .7) + (big ? (Math.sin(X / w * 7.5 + ph * .95 + i * .05) + .5 * Math.sin(X / w * 15 - ph * 1.3 + i * .09)) * big * (o.word ? .22 + .78 * Math.min(1, Math.max(0, Math.abs(y0 / h - (o.cy || .5)) - (o.size || .5) * .55) / .4) : 1) : 0);
+        ww[j] = .32 + sm * .42 + m * gap * .4;
       }
-      x.globalAlpha = any > .05 ? 1 : .5; x.beginPath(); let j = 0, X;
+      x.globalAlpha = any > .05 ? 1 : .5 + sm * .3; x.beginPath(); let j = 0, X;
       for (X = -dx; X <= w + dx; X += dx, j++) j ? x.lineTo(X, up[j] - ww[j]) : x.moveTo(X, up[j] - ww[j]);
       for (j--, X -= dx; j >= 0; j--, X -= dx) x.lineTo(X, up[j] + ww[j]);
       x.closePath(); x.fill();
     }
-    x.globalAlpha = 1;
+    x.globalAlpha = 1; if (sm > .45 && !still) { x.fillStyle = lite; const c = Math.round((sm - .4) * 90); for (let i = 0; i < c; i++) { const a = (t * (.35 + (i % 7) * .05) + i * .377) % 1, X = ((i * 137.5) % 100) / 100 * w + Math.sin(i) * 40 * a, Y = h * (.35 + ((i * 61.8) % 60) / 100) - Math.sin(a * Math.PI) * h * .1 * sm; x.globalAlpha = (1 - a) * .8; x.beginPath(); x.arc(X, Y, 1 + (i % 3) * .8, 0, 7); x.fill(); } x.globalAlpha = 1; }
   });
   return () => { stop(); removeEventListener('pointermove', mv); removeEventListener('pointerdown', mv); };
 }
@@ -106,4 +106,19 @@ export function breakWave(canvas, cover, done) {
     if (up === 1 && !hit) { hit = true; cover(); }
     if (fall === 1) { stop(); x.clearRect(0, 0, w, h); conf = confetti(canvas, w < 600 ? 170 : 300, 'burst'); timer = setTimeout(done, 5200); } }, 60);
   return () => { stop(); conf && conf(); clearTimeout(timer); };
+}
+
+// מפלס זהב שעולה עם הנענוע של כולם. get() -> 0..1
+export function rising(canvas, get) { let lv = 0; return loop(canvas, t => { const [x, w, h] = fit(canvas), th = theme(); lv += (get() - lv) * .05; x.clearRect(0, 0, w, h);
+  for (let l = 0; l < 5; l++) { const y = h * (1.02 - lv * .86) + l * h * .022; x.beginPath(); for (let a = 0; a <= w + 8; a += 8) x.lineTo(a, y + Math.sin(a / w * (6 + l) + t * (1.6 + l * .25 + lv) + l * 1.7) * h * (.012 + lv * .03)); x.lineTo(w, h); x.lineTo(0, h); x.closePath(); x.fillStyle = l % 2 ? mix(th.gold, th.bg, .3) : mix(th.gold, '#fffbe8', .4 - l * .1); x.globalAlpha = l < 2 ? .55 : 1; x.fill(); } x.globalAlpha = 1; }, 40); }
+// תעודה לאורח: תמונה אחת לשמירה, השם מצויר בגלי זהב
+export async function poster(c, { name, title, line, items, foot }) {
+  await Promise.all(['400 80px "Suez One"', '700 60px "Bona Nova"', '600 30px Assistant'].map(f => document.fonts.load(f, 'גל 0123')));
+  const W = c.width = 1080, H = c.height = 1350, x = c.getContext('2d'), th = theme(), k = document.createElement('canvas'); k.width = W; k.height = H; const m = k.getContext('2d', { willReadFrequently: true }); m.textAlign = 'center'; m.direction = 'rtl'; let fs = 330; do { m.font = `400 ${fs}px "Suez One"`; fs -= 6; } while (m.measureText(name).width > W * .82 && fs > 60); m.fillText(name, W / 2, 545 + fs * .32);
+  const d = m.getImageData(0, 0, W, H).data, at = (X, Y) => X < 0 || Y < 0 || X >= W || Y >= H ? 0 : d[(Math.round(Y) * W + Math.round(X)) * 4 + 3] / 255; x.fillStyle = th.bg; x.fillRect(0, 0, W, H);
+  const g = x.createLinearGradient(0, 0, W, 300); [[0, mix(th.gold, '#5a3410', .3)], [.3, th.gold], [.5, mix(th.gold, '#fffbe8', .8)], [.7, th.gold], [1, mix(th.gold, '#5a3410', .3)]].forEach(([p, q]) => g.addColorStop(p, q)); x.fillStyle = g;
+  for (let y0 = 250; y0 < 800; y0 += 8.4) { const e = Math.sin((y0 - 250) / 550 * Math.PI), up = [], dn = []; for (let X = 0; X <= W; X += 3) { const M = (at(X, y0) + at(X - 2, y0) + at(X + 2, y0)) / 3, y = y0 + Math.sin(X * .009 + y0 * .04) * 5, q = .4 + M * 3.5; up.push([X, y - q]); dn.push([X, y + q]); } x.globalAlpha = .35 + .65 * e; x.beginPath(); for (const [a, b] of up) x.lineTo(a, b); for (const [a, b] of dn.reverse()) x.lineTo(a, b); x.fill(); } x.globalAlpha = 1;
+  x.textAlign = 'center'; x.direction = 'rtl'; const T = (t, y, f, col, mw = 900) => { let s = f; do { x.font = `700 ${s}px "Bona Nova"`; s -= 2; } while (x.measureText(t).width > mw && s > 20); x.fillStyle = col; x.fillText(t, W / 2, y); }; T(title, 170, 74, th.ink); T(line, 895, 58, th.ink);
+  const cw = 900 / Math.max(1, items.length); items.forEach(([big, small], i) => { const X = W / 2 + ((items.length - 1) / 2 - i) * cw; x.fillStyle = th.gold; x.font = '400 92px "Suez One"'; x.fillText(big, X, 1065); x.fillStyle = th.ink; x.font = '600 33px Assistant'; x.fillText(small, X, 1120); });
+  x.strokeStyle = th.gold; x.lineWidth = 3; x.beginPath(); for (let X = 330; X <= 750; X += 4) x.lineTo(X, 1195 + Math.sin((X - 330) / 420 * Math.PI * 8) * 9); x.stroke(); x.font = '600 36px Assistant'; x.fillStyle = th.ink; x.fillText(foot, W / 2, 1275);
 }
