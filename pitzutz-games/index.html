@@ -168,15 +168,13 @@ function gate(){
  function draw(){
   if(!live)return;
   if(ADM&&ADM.st==="in"){if(shown.indexOf("wait")===0)toast("🎉 אישרו אתכם!");return home()}
-  var k=ADM?ADM.st+(ADM.open?"+":""):"off";if(k===shown)return;
+  var k=ADM?ADM.st:"off";if(k===shown)return;
   var g=document.getElementById("gt"),i=document.getElementById("nm");if(i)name=i.value;shown=k;
   if(k==="off"){g.innerHTML='<div class="big">📡</div><h2>אין חיבור</h2><button class="btn" id="rt">נסו שוב</button>';document.getElementById("rt").onclick=load;return}
   var h=ADM.st==="wait"?'<div class="big">⏳</div><h2 role="status">הבקשה נשלחה. מחכים לאישור</h2>'
    :'<div class="big">'+(ADM.st==="no"?"🚫":"🚪")+'</div><h2 role="status">'+(ADM.st==="no"?"הבקשה נדחתה":"בקשת כניסה")+'</h2><form id="fm"><input id="nm" maxlength="20" autocomplete="off" placeholder="השם שלכם" aria-label="השם שלכם"><button class="btn" id="sd">'+(ADM.st==="no"?"שלחו שוב":"שלחו בקשה")+'</button></form>';
-  if(ADM.open)h+='<button class="btn ghost" id="ab">👑 מנהל</button>';
   g.innerHTML=h;
-  var f=document.getElementById("fm"),ab=document.getElementById("ab");
-  if(ab)ab.onclick=function(){claimAdmin(ab,draw)};
+  var f=document.getElementById("fm");
   if(f){document.getElementById("nm").value=name;f.onsubmit=function(e){
    e.preventDefault();var n=document.getElementById("nm"),b=document.getElementById("sd");
    if(!n.value.trim())return n.focus();
