@@ -1,5 +1,5 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
-import { sea, tide, confetti, breakWave } from './sea.js?v=1';
+import { sea, tide, confetti, breakWave } from './sea.js?v=2';
 
 const LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
 const API = LOCAL ? '' : 'https://gal-bar-mitzva.netlify.app';
@@ -203,6 +203,10 @@ function LivePhone({ live, vote, mine, own, groom, close }) {
     <button class="link" onClick=${close}>לצאת מהמצגת</button></main>`;
 }
 function Slide({ s, still }) {
+  const T0 = useRef(); // טקסט ארוך מוקטן עד שהוא נכנס לשקופית
+  useEffect(() => { const el = T0.current; if (!el || ['title', 'end'].includes(s.k)) return; const fitIt = () => { const box = el.getBoundingClientRect(), kids = [...el.children].filter(c => !c.classList.contains('fx')); if (!kids.length || !box.height) return;
+      for (let k = 1; k >= .35; k -= .06) { el.style.fontSize = `calc(var(--u,1rem)*${k})`; const need = kids.reduce((h, c) => h + c.offsetHeight, 0) + parseFloat(getComputedStyle(el).rowGap) * (kids.length - 1); if (need <= box.height * .9 && el.scrollWidth <= el.clientWidth + 1) break; } };
+    fitIt(); document.fonts.ready.then(fitIt); el.querySelectorAll('img').forEach(i => i.addEventListener('load', fitIt)); addEventListener('resize', fitIt); return () => removeEventListener('resize', fitIt); }, [JSON.stringify(s)]);
   const T = S.cfg.texts, fx = !still && (['title', 'board', 'winner', 'end'].includes(s.k) || (s.k === 'a' && s.right));
   let b;
   if (s.k === 'title' || s.k === 'end') b = html`${!still && html`<${Sea} word=${T.heroName} size=${.44} cy=${.32} cls="full" />`}<div class="low"><h1>${s.k === 'title' ? T.showTitle : T.showEnd}</h1><p>${s.k === 'title' ? T.showSub : T.showEndSub}</p></div>`;
@@ -212,7 +216,7 @@ function Slide({ s, still }) {
   else if (s.k === 'f') b = html`<p class="tag">${T.futureTitle}</p><div class="proph">${s.items.map((x, i) => html`<div style=${`--i:${i}`}><small>${x.q}</small><b>${x.a}</b></div>`)}</div><p class="by">${s.name}</p>`;
   else if (s.k === 'caption') b = html`<h1>${T.captionTitle}</h1><div class="capgrid"><${Photo} id=${s.img} /><ul>${s.caps.slice(0, 16).map((c, i) => html`<li style=${`--i:${i}`}>${c.text}</li>`)}</ul></div><p class="foot">${s.voting ? `מצביעים בטלפון. ${s.votes === 1 ? 'קול אחד' : s.votes + ' קולות'} עד עכשיו` : 'ההצבעה נסגרה'}</p>`;
   else if (s.k === 'winner') b = html`<div class="capgrid win"><${Photo} id=${s.img} /><div>${s.wins.length ? s.wins.map(w => html`<h1>${w.text}</h1><p class="by">${w.name}, ${w.votes === 1 ? 'קול אחד' : w.votes + ' קולות'}</p>`) : html`<h1>עוד אין הצבעות</h1>`}${s.rest.length > 0 && html`<ul>${s.rest.slice(0, 3).map((r, i) => html`<li style=${`--i:${i + 2}`}>${r.text} <small>${r.name}${r.votes ? ', ' + r.votes : ''}</small></li>`)}</ul>`}</div></div>`;
-  return html`<div class=${'slide k-' + s.k + (still ? ' still' : '')} key=${(s.key || s.k) + (s.right || '')}>${b}${fx && html`<${Canvas} cls="fx" paint=${c => confetti(c, s.k === 'a' ? 70 : 190, s.k === 'winner' || s.k === 'end' ? 'burst' : 'top')} />`}</div>`;
+  return html`<div ref=${T0} class=${'slide k-' + s.k + (still ? ' still' : '')} key=${(s.key || s.k) + (s.right || '')}>${b}${fx && html`<${Canvas} cls="fx" paint=${c => confetti(c, s.k === 'a' ? 70 : 190, s.k === 'winner' || s.k === 'end' ? 'burst' : 'top')} />`}</div>`;
 }
 function Screen() {
   const T = S.cfg.texts, E = S.cfg.event, at = ilToMs(E.date, E.time); useTick();
