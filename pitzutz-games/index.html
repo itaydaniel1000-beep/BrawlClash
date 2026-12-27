@@ -48,6 +48,28 @@ canvas{display:block;width:100%;max-width:360px;margin:8px auto;border:3px solid
 .big{font-size:3rem;text-align:center}
 .center{text-align:center}
 footer{margin-top:28px;text-align:center;font-size:.85rem}
+#adm:empty{display:none}
+#adm{margin-bottom:22px}
+#adm .btn{width:100%;margin:0}
+.crown{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.crown h2{margin:0;font-size:1.3rem}
+.crown p{margin:0;font-weight:600}
+#rq:empty{display:none}
+#rq{margin-bottom:22px}
+#rq h2{margin:0 0 8px;font-size:1.3rem}
+.ask{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:3px solid var(--ink)}
+.ask b{flex:1;min-width:0;overflow-wrap:anywhere;font-size:1.1rem}
+.ask .btn{margin:0;padding:8px 14px;color:#14213d;background:var(--mint)}
+.ask .btn.no{background:var(--pink)}
+.ask .btn:disabled{opacity:.4;cursor:default}
+.gate{margin-top:24px;text-align:center}
+.gate h2{margin:6px 0 16px}
+.gate input{width:100%;font:inherit;font-size:1.2rem;padding:12px;margin-bottom:12px;border:3px solid var(--ink);border-radius:14px;text-align:center;background:var(--card);color:var(--ink)}
+.gate .btn{width:100%;margin:0 0 10px}
+.step{display:flex;align-items:center;gap:10px}
+#adm .step .btn{width:48px;height:48px;padding:0;font-size:1.5rem;line-height:1}
+#adm .step .btn:disabled{opacity:.35;cursor:default}
+.step output{min-width:2ch;text-align:center;font-size:1.7rem;font-weight:800}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -91,6 +113,7 @@ function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(M
 var app=document.getElementById("app"),R=null,stop=function(){};
 
 function home(){
+ if(ADM&&ADM.st!=="in")return gate();
  stop();stop=function(){};
  var p=S.pts,li=Math.floor(p/50);
  var pct=(p-li*50)/50*100,M=mission(),md=S.md===today();
@@ -99,18 +122,119 @@ function home(){
  h+='<p class="hint">משימה יומית שווה עכשיו '+fmt(10*mult(p))+' נקודות. פרס כל 50 נקודות, ואחרי כל פרס כל נקודה שווה פחות. שבירת שיא במשחק נותנת בונוס. חידה נכונה תמיד שווה 2.</p>';
  h+='<section class="card mission"><h2>🎯 המשימה היומית</h2><p>'+(md?'✅ הושלמה! מחר תחכה לך משימה חדשה.':mtext(M))+'</p>';
  if(!md)h+='<button class="btn" id="bm">יאללה למשימה</button>';
- h+='</section><h3>משחקים</h3><div class="grid">';
+ h+='</section><div id="rq"></div><div id="adm"></div><h3>משחקים</h3><div class="grid">';
  Object.keys(GM).forEach(function(k){var g=GM[k];h+='<button class="card unit" style="background:'+g.c+'" data-t="'+k+'"><span class="e">'+(g.p?'<img src="'+SP[g.p]+'" alt="" style="height:2.6rem;width:auto;vertical-align:middle">':g.e)+'</span><b>'+g.n+'</b>שיא: '+(S.best[g.i]||0)+'</button>'});
  h+='<button class="card unit" style="background:var(--sun)" data-t="riddle"><span class="e">🧩</span><b>חידות הגיון</b>5 חידות בכל סבב</button></div>';
  h+='<div class="center" style="margin-top:28px"><div id="qr" style="display:inline-block;background:#fff;padding:8px;border:3px solid var(--ink);border-radius:14px;min-width:60px;min-height:60px"></div><p class="hint">סרקו כדי להיכנס לאתר<br>pitzutz-games-itay.netlify.app</p></div>';
  h+='<footer><button class="btn ghost" id="rs">התחל מחדש</button></footer>';
  app.innerHTML=h;
  try{var qd=document.getElementById("qr"),q=qrcode(0,"M");q.addData("https://pitzutz-games-itay.netlify.app/");q.make();qd.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});var sv=qd.firstChild;sv.style.width="160px";sv.style.height="160px";sv.style.display="block"}catch(e){}
- function go(t){if(t==="riddle")riddles();else if(t==="tower")tower(0);else if(t==="timing")timing();else if(t==="claw")claw();else if(t==="pusher")pusher();else if(t==="wheel")wheel();else arcade(t)}
+ function go(t){stop();stop=function(){};if(t==="riddle")riddles();else if(t==="tower")tower(0);else if(t==="timing")timing();else if(t==="claw")claw();else if(t==="pusher")pusher();else if(t==="wheel")wheel();else arcade(t)}
  var bm=document.getElementById("bm");if(bm)bm.onclick=function(){go(M.k)};
  app.querySelectorAll(".unit").forEach(function(b){b.onclick=function(){go(b.getAttribute("data-t"))}});
  var rs=document.getElementById("rs"),sure=false;
  rs.onclick=function(){if(sure){S={pts:0,done:{},md:"",best:[0,0],rc:{d:"",n:0}};save();home()}else{sure=true;rs.textContent="בטוח? לחצו שוב לאיפוס"}};
+ stop=adminBox();
+}
+// כניסה ומנהלים: המפתח נשמר בטלפון, והשרת זוכר מי אושר, מי מנהל וכמה מנהלים עוד אפשר להוסיף
+var ADM=null,admQ=Promise.resolve(),NOKEY="הדפדפן הזה לא שומר נתונים, אז אי אפשר להיכנס ממנו",NONET="לא הצלחנו להתחבר. נסו שוב.";
+function admKey(make){
+ var t=null;try{t=localStorage.getItem("pitzutzAdmin")}catch(e){}
+ if(!t&&make){t=Array.from(crypto.getRandomValues(new Uint8Array(16)),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+  try{localStorage.setItem("pitzutzAdmin",t);if(localStorage.getItem("pitzutzAdmin")!==t)t=null}catch(e){t=null}}
+ return t;
+}
+function inside(v){try{if(v===undefined)return localStorage.getItem("pitzutzIn")==="1";if(v)localStorage.setItem("pitzutzIn","1");else localStorage.removeItem("pitzutzIn")}catch(e){}return false}
+// הבקשות נשלחות אחת אחרי השנייה, כדי שתשובה ישנה לא תדרוס חדשה
+function admCall(op,more){
+ var p=admQ.then(function(){
+  var host=/\.github\.io$/.test(location.hostname)||location.protocol==="file:"?"https://pitzutz-games-itay.netlify.app":"",b=Object.assign({op:op},more),t=admKey(false),ac=new AbortController(),to=setTimeout(function(){ac.abort()},12000);
+  if(t)b.token=t;
+  return fetch(host+"/api/admin",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b),signal:ac.signal})
+   .then(function(r){return r.json().then(function(j){if(!r.ok){var e=new Error(j.error);e.say=j.error;throw e}ADM=j;inside(j.st==="in");return j})})
+   .finally(function(){clearTimeout(to)});
+ });
+ admQ=p.catch(function(){});return p;
+}
+function claimAdmin(b,done){
+ if(!admKey(true))return toast(NOKEY);
+ b.disabled=true;
+ admCall("claim").then(function(j){toast(j.me?"👑 עכשיו אתם מנהלים!":"מישהו הקדים אתכם");done()},function(e){b.disabled=false;toast(e.say||NONET)});
+}
+function gate(){
+ stop();
+ var live=true,shown="",name="",tm=0;
+ app.innerHTML='<div class="center" style="margin-top:32px"><h1>פיצוץ משחקים 💥</h1></div><section class="card gate" id="gt"><div class="big">⏳</div></section>';
+ function draw(){
+  if(!live)return;
+  if(ADM&&ADM.st==="in"){if(shown.indexOf("wait")===0)toast("🎉 אישרו אתכם!");return home()}
+  var k=ADM?ADM.st+(ADM.open?"+":""):"off";if(k===shown)return;
+  var g=document.getElementById("gt"),i=document.getElementById("nm");if(i)name=i.value;shown=k;
+  if(k==="off"){g.innerHTML='<div class="big">📡</div><h2>אין חיבור</h2><button class="btn" id="rt">נסו שוב</button>';document.getElementById("rt").onclick=load;return}
+  var h=ADM.st==="wait"?'<div class="big">⏳</div><h2 role="status">הבקשה נשלחה. מחכים לאישור</h2>'
+   :'<div class="big">'+(ADM.st==="no"?"🚫":"🚪")+'</div><h2 role="status">'+(ADM.st==="no"?"הבקשה נדחתה":"בקשת כניסה")+'</h2><form id="fm"><input id="nm" maxlength="20" autocomplete="off" placeholder="השם שלכם" aria-label="השם שלכם"><button class="btn" id="sd">'+(ADM.st==="no"?"שלחו שוב":"שלחו בקשה")+'</button></form>';
+  if(ADM.open)h+='<button class="btn ghost" id="ab">👑 מנהל</button>';
+  g.innerHTML=h;
+  var f=document.getElementById("fm"),ab=document.getElementById("ab");
+  if(ab)ab.onclick=function(){claimAdmin(ab,draw)};
+  if(f){document.getElementById("nm").value=name;f.onsubmit=function(e){
+   e.preventDefault();var n=document.getElementById("nm"),b=document.getElementById("sd");
+   if(!n.value.trim())return n.focus();
+   if(!admKey(true))return toast(NOKEY);
+   b.disabled=true;admCall("ask",{name:n.value}).then(draw,function(e){b.disabled=false;toast(e.say||NONET)});
+  }}
+ }
+ function next(){clearTimeout(tm);if(live)tm=setTimeout(load,ADM&&ADM.st==="wait"?5000:15000)}
+ function load(){if(!live)return;if(document.hidden)return next();clearTimeout(tm);admCall("state").then(draw,function(){if(!ADM)draw()}).then(next)}
+ function back(){if(!document.hidden)load()}
+ document.addEventListener("visibilitychange",back);
+ stop=function(){live=false;clearTimeout(tm);document.removeEventListener("visibilitychange",back)};
+ load();
+}
+function adminBox(){
+ var live=true,busy=false,pend=0,tm=0,box=document.getElementById("adm"),rq=document.getElementById("rq"),shown="",list="[]";
+ function draw(){
+  if(!live)return;
+  if(ADM&&ADM.st!=="in")return gate();
+  var k=!ADM?"":ADM.me?"me":ADM.open?"open":"";
+  if(k!==shown){shown=k;
+   if(k==="me"){
+    box.innerHTML='<section class="card crown"><div><h2>👑 אתם מנהלים</h2><p id="al">עוד מנהלים שאפשר להוסיף</p></div><div class="step"><button class="btn" id="ap" aria-label="עוד אחד">+</button><output id="an" aria-labelledby="al"></output><button class="btn" id="am" aria-label="אחד פחות">−</button></div></section>';
+    document.getElementById("ap").onclick=function(){bump(1)};document.getElementById("am").onclick=function(){bump(-1)};
+   }else if(k==="open"){
+    box.innerHTML='<button class="btn" id="ab">👑 מנהל</button>';var ab=document.getElementById("ab");ab.onclick=function(){claimAdmin(ab,draw)};
+   }else box.innerHTML="";
+  }
+  if(k==="me"){var n=Math.max(0,Math.min(99,ADM.slots+pend));document.getElementById("an").textContent=n;document.getElementById("am").disabled=n<1;document.getElementById("ap").disabled=n>98}
+  asks(k==="me"?ADM.reqs:[]);
+ }
+ function asks(a){
+  var j=JSON.stringify(a);if(j===list)return;list=j;rq.innerHTML="";if(!a.length)return;
+  var c=document.createElement("section");c.className="card";c.innerHTML='<h2 role="status">🔔 בקשות כניסה ('+a.length+')</h2>';
+  a.forEach(function(q){
+   var d=document.createElement("div"),b=document.createElement("b");d.className="ask";b.textContent=q.name;d.appendChild(b);
+   [["אשרו",true],["דחו",false]].forEach(function(o){
+    var x=document.createElement("button");x.className="btn"+(o[1]?"":" no");x.textContent=o[0];x.setAttribute("aria-label",o[0]+" את "+q.name);
+    x.onclick=function(){
+     var bs=d.querySelectorAll("button");bs.forEach(function(y){y.disabled=true});
+     admCall("answer",{id:q.id,ok:o[1]}).then(draw,function(e){bs.forEach(function(y){y.disabled=false});toast(e.say||NONET)});
+    };d.appendChild(x);
+   });
+   c.appendChild(d);
+  });
+  rq.appendChild(c);
+ }
+ function load(){if(pend||document.hidden)return;admCall("state").then(draw,function(){})}
+ // כמה לחיצות מהירות נשלחות יחד, כשינוי יחסי, כדי לא לדרוס מישהו שהפך למנהל באותו רגע
+ function bump(d){pend+=d;draw();clearTimeout(tm);tm=setTimeout(send,400)}
+ function send(){
+  clearTimeout(tm);if(busy||!pend)return;var d=pend;busy=true;
+  admCall("add",{by:d}).then(function(){pend-=d},function(){pend=0;toast("השינוי לא נשמר. נסו שוב.")}).then(function(){busy=false;draw();if(pend)send()});
+ }
+ var iv=setInterval(load,10000);
+ document.addEventListener("visibilitychange",load);
+ draw();load();
+ return function(){live=false;clearInterval(iv);document.removeEventListener("visibilitychange",load);if(pend)send()};
 }
 function bar(){return '<div class="top"><button class="btn ghost" id="bk">חזרה</button><div class="pts">'+fmt(S.pts)+' נקודות</div></div>'}
 
@@ -950,16 +1074,7 @@ function wheel(){
  }
  reset();requestAnimationFrame(frame);
 }
-function hs(t){var h=5381;for(var i=0;i<t.length;i++)h=((h*33)^t.charCodeAt(i))>>>0;return h}
-function gate(){
- app.innerHTML='<section class="card center" style="margin-top:40px"><div class="big">🔒</div><h2>הכניסו קוד כניסה</h2><input id="cd" type="password" autocomplete="off" aria-label="קוד כניסה" style="width:100%;font:inherit;font-size:1.2rem;padding:12px;border:3px solid var(--ink);border-radius:14px;text-align:center;background:var(--card);color:var(--ink)"><div class="fb" id="er" aria-live="polite"></div><button class="btn" id="en">כניסה</button></section>';
- var cd=document.getElementById("cd");
- function go(){var h=hs(cd.value.trim().toLowerCase());if(h===324827757||h===3489178860)home();else{document.getElementById("er").textContent="הקוד לא נכון. נסו שוב.";cd.value="";cd.focus()}}
- document.getElementById("en").onclick=go;
- cd.onkeydown=function(e){if(e.key==="Enter")go()};
- cd.focus();
-}
-gate();
+if(inside())home();else gate();
 </script>
 </body>
 </html>
