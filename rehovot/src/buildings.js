@@ -9,21 +9,21 @@ const PAINT = {
 export function wallMaterial(aniso) {
   const L = new THREE.TextureLoader(), t = (n, s) => { const x = L.load(`tex/${n}.webp`); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = aniso; if (s) x.colorSpace = THREE.SRGBColorSpace; return x; };
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: .9 });
-  const un = { tP: { value: t('plaster_d', 1) }, tPN: { value: t('plaster_n') }, tR: { value: t('roof_d', 1) }, tRN: { value: t('roof_n') }, tZ: { value: noiseTex }, uNight: U.night, uWet: U.wet, uPast: U.past };
+  const un = { tP: { value: t('plaster_d', 1) }, tPN: { value: t('plaster_n') }, tR: { value: t('roof_d', 1) }, tRN: { value: t('roof_n') }, tZ: { value: noiseTex }, uNight: U.night, uWet: U.wet, uPast: U.past, uFut: U.fut };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, un);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 fuv; attribute vec4 fs; varying vec2 vF; varying vec4 vS; varying vec3 vWN; varying vec3 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvF=fuv; vS=fs; vWN=normal; vWP=(modelMatrix*vec4(position,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D tP,tPN,tR,tRN,tZ; uniform float uNight,uWet,uPast; varying vec2 vF; varying vec4 vS; varying vec3 vWN; varying vec3 vWP;
+      uniform sampler2D tP,tPN,tR,tRN,tZ; uniform float uNight,uWet,uPast,uFut; varying vec2 vF; varying vec4 vS; varying vec3 vWN; varying vec3 vWP;
       float h1(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
       float vn2(vec2 p){ return texture2D(tZ,p/32.).g; }
       float bx(vec2 p, vec2 c, vec2 h, vec2 w){ vec2 d=h-abs(p-c); vec2 a=smoothstep(-w,w,d); return a.x*a.y; }
       vec3 wCol,wEm,wN; float wR,wM;
       void facade(vec3 base){
         vec3 N=normalize(vWN), T=normalize(vec3(-N.z,0.,N.x)+vec3(1e-5,0,0)); float K=floor(vS.z+.5), sd=vS.w; sd=floor(sd*4096.+.5)/4096.; vec2 f=vF; wEm=vec3(0); wM=0.; wR=.9; vec3 tn; vec2 w=max(fwidth(f),vec2(.004)); float dist=length(cameraPosition-vWP), nk=clamp(1.-dist/60.,0.,1.);
-        if(K>7.5){ wCol=texture2D(tR,f/2.6).rgb*1.12*(.85+.3*vn2(f*.6)); tn=texture2D(tRN,f/2.6).xyz*2.-1.; vec3 X=normalize(cross(vec3(0,1,0),N)+vec3(1e-5,0,0)),Y=cross(N,X); wN=normalize(N+(X*tn.x+Y*tn.y)*nk); wR=.8; return; }
-        if(K>6.5){ float g=texture2D(tP,f/5.).g; wCol=base*(.72+.35*vn2(f*.35))*(.55+g*.7); wN=N; wR=.95; return; }
+        if(K>7.5){ wCol=texture2D(tR,f/2.6).rgb*1.12*(.85+.3*vn2(f*.6)); tn=texture2D(tRN,f/2.6).xyz*2.-1.; vec3 X=normalize(cross(vec3(0,1,0),N)+vec3(1e-5,0,0)),Y=cross(N,X); wN=normalize(N+(X*tn.x+Y*tn.y)*nk); wR=.8; if(uFut>.5){ vec2 g=abs(fract(f/vec2(1.1,.8))-.5); float e=smoothstep(.47,.45,max(g.x,g.y)); wCol=mix(vec3(.6,.64,.68),vec3(.02,.05,.13)+.03*vn2(f*3.),e); wR=mix(.5,.46,e); } return; }
+        if(K>6.5){ float g=texture2D(tP,f/5.).g; wCol=base*(.72+.35*vn2(f*.35))*(.55+g*.7); wN=N; wR=.95; if(uFut>.5){ float n=vn2(f*1.7), k=smoothstep(.3,.42,vn2(f*.16+sd*9.)); wCol=mix(vec3(.7,.72,.72),mix(vec3(.07,.17,.04),vec3(.2,.34,.09),n)*(.7+g*.8),k); } return; }
         vec3 P=texture2D(tP,f/3.4).rgb; float g=dot(P,vec3(.4,.4,.2)); tn=texture2D(tPN,f/3.4).xyz*2.-1.;
         bool stone=(K>.5&&K<5.5)&&fract(sd*7.31)<.3;
         vec3 wall=base*(.62+g*.62);
@@ -31,6 +31,8 @@ export function wallMaterial(aniso) {
           float r=h1(vec3(floor(q),sd*91.)); wall=mix(vec3(.80,.69,.50),vec3(.87,.80,.66),fract(sd*3.7))*(.84+.2*r)*(.7+.3*jo)*(.7+g*.45); wR=.75; }
         else wall*=1.-.16*smoothstep(.45,.9,vn2(vec2(f.x*2.2,f.y*.22+sd*50.)))*smoothstep(0.,1.5,mod(f.y,3.1));
         wall*=mix(.72,1.,smoothstep(0.,.9,f.y+.35*vn2(f*3.)));
+        bool fut=uFut>.5; vec3 nc=fract(sd*19.)<.45?vec3(.1,.8,1.):fract(sd*19.)<.75?vec3(1.,.5,.12):vec3(.62,.35,1.);
+        if(fut){ stone=false; if(fract(sd*41.)<.2){ float n=vn2(f*2.3); wall=mix(vec3(.05,.13,.03),vec3(.2,.36,.1),n)*(.6+g); wR=.95; } else { wall=mix(vec3(.84,.87,.9),vec3(.42,.48,.55),step(.62,fract(sd*13.)))*(.8+.25*g); wR=.5; } }
         wCol=wall; float cut=0.; vec3 em=vec3(0);
         float W=vS.x,H=vS.y; bool win=K>.5&&W>2.1&&f.y<H-.25;
         if(win){
@@ -44,13 +46,14 @@ export function wallMaterial(aniso) {
           else { hs=vec2(bw*.36,.4); ct=vec2(0.,3.2); dep=.1; if(fl>.5&&mod(fl,2.)<.5) hs=vec2(0.); }
           bool old=uPast>.5, dr=old&&W>6.&&fl<.5&&abs(c.x-floor(nb*.5))<.5; vec3 wood=fract(sd*29.)<.4?vec3(.10,.23,.15):fract(sd*29.)<.7?vec3(.13,.26,.36):vec3(.30,.19,.11);
           if(old){ shut=true; hs=dr?vec2(.52,1.08):K>4.5&&K<5.5?vec2(.5,1.15):vec2(.4,.62); ct=vec2(0.,dr?1.1:1.6); dep=.12; r2=dr?.1:.5; }
+          if(fut&&!(K>2.5&&K<3.5&&fl<.5)){ glassy=true; shut=false; hs=vec2(bw*.47,fh*.36); ct=vec2(0.,fh*.52); dep=.05; }
           if(f.y+fh-q.y>H+.3) hs=vec2(0.);
           if(old&&!dr&&hs.x>0.){ vec2 k=vec2(abs(q.x)-hs.x-.23,q.y-ct.y); float s=bx(k,vec2(0.),vec2(.2,.64),w*.7); float st=fract(q.y/.09); wCol=mix(wCol,wood*(.62+.6*mix(st,.5,clamp(w.y*8.,0.,1.)))*step(.02,abs(abs(k.x)-.17)+.012),s); }
           float m=hs.x>0.?bx(q,ct,hs,w*.7):0.;
           if(m>.002){
             vec3 V=cameraPosition-vWP; vec3 vt=vec3(dot(V,T),V.y,dot(V,N)); vec2 o=clamp(vt.xy/max(abs(vt.z),.25*length(V)),-3.,3.)*dep*smoothstep(150.,40.,dist); vec2 p=q-o;
             float gl=bx(p,ct,hs,w*.7); vec2 l=(p-ct);
-            vec3 gc=vec3(.10,.13,.155)*(.7+.5*r2); float gr=.06,gm=.55; vec3 ge=vec3(0);
+            vec3 gc=(fut?vec3(.05,.14,.2):vec3(.10,.13,.155))*(.7+.5*r2); float gr=.06,gm=.55; vec3 ge=vec3(0);
             // curtains / inside
             float cur=smoothstep(.5,.54,abs(l.x/hs.x))*step(.45,r2)*(shut?1.:0.); gc=mix(gc,vec3(.42,.39,.34),cur*.5); gm*=1.-cur*.5;
             float lit=step(1.-(K<2.5&&K>1.5?.3:K<3.5&&K>2.5?.8:.52),h1(vec3(c+21.,sd*317.+floor(N.z*7.+.37)*1.7))); vec3 wc=mix(vec3(1.,.66,.34),vec3(1.,.86,.66),fract(r*9.)); if(fract(r2*13.)<.12) wc=vec3(.45,.62,1.);
@@ -77,6 +80,7 @@ export function wallMaterial(aniso) {
           if(hs.x>0.&&dep>.1&&!stone){ float si=bx(q,vec2(0.,ct.y-hs.y-.05),vec2(hs.x+.08,.04),w); wCol=mix(wCol,vec3(.78,.76,.72),si*.8*(1.-m)); }
           if(K>1.5&&K<2.5&&!glassy){ float bnd=smoothstep(.12+w.y,.12,abs(q.y)); wCol*=1.-.12*bnd; }
         }
+        if(fut&&W>3.&&H>2.6){ float sl=1.-smoothstep(.05,.05+w.y,abs(mod(f.y+1.55,6.2)-3.1)), co=1.-smoothstep(.07,.07+w.x,min(f.x,W-f.x)), tp=1.-smoothstep(.08,.08+w.y,abs(f.y-H+.12)); float k=max(max(sl*.7,co),tp)*(1.-cut); wCol=mix(wCol,nc*.7,k); em+=nc*k*(.3+1.5*uNight); }
         wEm=em; if(stone) tn*=.4; vec3 nn=N+(T*tn.x+vec3(0,1,0)*tn.y)*.7*nk*(1.-cut); wN=normalize(nn);
         wCol*=1.-.2*uWet;
       }`)
@@ -188,7 +192,7 @@ export function buildBuildings(scene, C, solids, mat) {
 }
 // make one building bigger or smaller (0 = gone) around its own middle
 const BM = new THREE.Matrix4(), BS = new THREE.Matrix4();
-export const canSize = b => !!(b && b.v1 > b.v0 && b.t.m);
+export const canSize = b => !!(b && !b.tower?.ok && !(b.tower === 1) && b.v1 > b.v0 && b.t.m);
 export function sizeBuilding(b, s) {
   const { t, x, z } = b; if (!canSize(b)) return; const a = t.m.geometry.attributes.position, n = b.v1 - b.v0, cx = x - t.x, cz = z - t.z; b.o ||= a.array.slice(b.v0 * 3, b.v1 * 3); b.s = s;
   for (let i = 0; i < n; i++) { const j = (b.v0 + i) * 3; a.array[j] = cx + (b.o[i * 3] - cx) * s; a.array[j + 1] = b.o[i * 3 + 1] * s; a.array[j + 2] = cz + (b.o[i * 3 + 2] - cz) * s; } a.addUpdateRange(b.v0 * 3, n * 3); a.needsUpdate = true;

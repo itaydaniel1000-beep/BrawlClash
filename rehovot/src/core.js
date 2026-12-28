@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 export { THREE, mergeGeometries };
 
-export const U = { past: { value: 0 }, night: { value: 0 }, wet: { value: 0 }, time: { value: 0 } };   // shared shader uniforms
+export const U = { fut: { value: 0 }, past: { value: 0 }, night: { value: 0 }, wet: { value: 0 }, time: { value: 0 } };   // shared shader uniforms
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };

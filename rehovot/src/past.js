@@ -57,10 +57,11 @@ export function makePast(X) {
     // the people who hold the reins
     T.men = ['man', 'elder', 'man'].map((k, i) => { const h = new Human(src[k], { hue: i * 2, white: '#c9b48a' }); h.g.visible = false; scene.add(h.g); h.play('idle', 0); return h; });
   };
-  T.set = on => {
-    if (on && !T.ready) T.build(); T.on = on; U.past.value = on ? 1 : 0; const old = o => o.tag === 'past' || !!(o.tag && o.tag.past); solids.era(on ? o => !(old(o) || o.tag === 'both') : old); solids.tag = on ? 'past' : 'new';
-    for (const m of T.city) if (!m.isInstancedMesh || T.fixed.has(m)) m.visible = !on; for (const f of T.modern) { f.hide = on; f.last = null; } for (const m of own) m.visible = on; for (const [f] of fields) { f.hide = !on; f.last = null; } cars.parked.cart.hide = !on; cars.parked.cart.last = null;
-    for (const c of [...cars.dyn]) { if (c.mine && c.type !== 'bus' && c.type !== 'cart') { c.y = 0; c.free = null; c.pitch = c.roll = 0; cars.leave(c); } } cars.dyn.length = 0; cars.loose = []; cars.era = on; peds.era = on ? 'p' : ''; for (const p of peds.l) { p.off = 1; p.ko = p.go = p.esc = null; p.talk = 0; p.g.visible = false; } peds.first = false; peds.hats(on); for (const m of T.men || []) m.g.visible = false; document.body.classList.toggle('past', on);
+  T.set = (e, F) => {
+    const on = e === 'p', fut = e === 'f'; cars.loose = []; for (const c of [...cars.dyn]) if (c.mine && c.type !== 'bus' && c.type !== 'cart' && c.type !== 'hover') { c.y = 0; c.free = null; c.pitch = c.roll = 0; cars.leave(c); } cars.dyn.length = 0;
+    if (on && !T.ready) T.build(); if (F.on || fut) F.show(fut); for (const k of ['hatch', 'suv', 'bus']) if (cars.parked[k]) { cars.parked[k].hide = !!e; cars.parked[k].last = null; } T.on = on; T.era = e; U.past.value = on ? 1 : 0; const old = o => o.tag === 'past' || !!(o.tag && o.tag.past); solids.era(on ? o => !(old(o) || o.tag === 'both') : fut ? o => old(o) || !!o.car && o.tag !== 'fut' : o => old(o) || o.tag === 'fut'); solids.tag = on ? 'past' : fut ? 'fut' : 'new';
+    for (const m of T.city) if (!m.isInstancedMesh || T.fixed.has(m)) m.visible = !on; for (const f of T.modern) { f.hide = on || fut && (f === cars.parked.hatch || f === cars.parked.suv); f.last = null; } for (const m of own) m.visible = on; for (const [f] of fields) { f.hide = !on; f.last = null; } if (cars.parked.cart) { cars.parked.cart.hide = !on; cars.parked.cart.last = null; }
+    cars.era = peds.era = e; if (F.ready) peds.robots(fut, F.robot); for (const p of peds.l) { p.off = 1; p.ko = p.go = p.esc = null; p.talk = 0; p.g.visible = false; } peds.first = false; peds.hats(on); for (const m of T.men || []) m.g.visible = false; document.body.classList.toggle('past', on); document.body.classList.toggle('fut', fut);
   };
   // drivers sit on the three nearest carts
   T.tick = (dt, P) => { if (!T.on) return; const l = cars.dyn.filter(c => c.type === 'cart' && c !== P.car && !c.free && c.e).map(c => [Math.hypot(c.x - P.x, c.z - P.z), c]).sort((a, b) => a[0] - b[0]); T.men.forEach((h, i) => { const c = l[i] && l[i][0] < 70 ? l[i][1] : null; h.g.visible = !!c; if (!c) return; T.seat(h.g, c, .9); h.mx.update(dt); }); };
