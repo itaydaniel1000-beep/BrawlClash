@@ -42,7 +42,7 @@ function crown(t, R, n, blobs, size, cell, tint, lod, sway = 1) {
     t.quad(c, x, y, n1, s, s, cell, tint.map(v => v * k * (.88 + R() * .24)), sway);
   }
 }
-function species(sp, lod) {
+export function species(sp, lod) {
   const t = new TreeGeo(), R = rng(sp * 31 + 9);
   const br = (h, r, blobs) => { t.tube([[0, 0, 0, r * 1.5], [.02, .4, .02, r], [.06, h * .55, -.04, r * .85], [0, h, 0, r * .7]], lod ? 5 : 9); if (!lod) blobs.forEach(([x, y, z]) => { if (Math.hypot(x, z) > .3) t.tube([[0, h * .8, 0, r * .6], [x * .5, (h + y) / 2, z * .5, r * .42], [x, y, z, r * .15]], 6); }); };
   if (sp === 0) { const b = [[0, 5, 0, 2.1, 1.7], [1.4, 4.5, .5, 1.6, 1.3], [-1.3, 4.6, .6, 1.6, 1.3], [.2, 4.5, -1.5, 1.6, 1.3], [-.3, 4.3, 1.4, 1.5, 1.2]]; br(3.2, .2, b); crown(t, R, 330, b, .62, 0, [.85, .95, .75], lod); }
@@ -76,9 +76,10 @@ export function treeMaterial() {
   return m;
 }
 export function buildTrees(scene, C, solids, mat, planted = []) {
+  solids.tag = 'tree';
   C.fTree = []; const by = Array.from({ length: 9 }, () => []), T = C.trees, R = rng(3);
   for (let i = 0; i < T.length; i += 4) { const s = T[i + 3]; by[T[i + 2]].push({ x: T[i], z: T[i + 1], y: .1, yaw: R() * 6.28, s, sy: s * (.9 + R() * .25), color: new THREE.Color().setHSL(.2 + R() * .08, .12 + R() * .2, .8 + R() * .14).getHex(), sp: T[i + 2] }); if (T[i + 2] !== 8 && T[i + 2] !== 6) solids.round(T[i], T[i + 1], .26 * s, 5); }
-  by.forEach((it, sp) => { const f = new Field(scene, it, [{ r: 42, max: 700, parts: [{ geo: species(sp, 0), mat }] }, { r: 130, max: 3000, parts: [{ geo: species(sp, 1), mat }] }, { r: 720, max: 14000, parts: [{ geo: species(sp, 2), mat }] }], { shadow: [true, true, false], cell: 60 }); C.fTree.push(f); });
+  by.forEach((it, sp) => { const f = new Field(scene, it, [{ r: 42, max: 700, parts: [{ geo: species(sp, 0), mat }] }, { r: 130, max: 3000, parts: [{ geo: species(sp, 1), mat }] }, { r: 720, max: 14000, parts: [{ geo: species(sp, 2), mat }] }], { shadow: [true, true, false], cell: 60 }); C.fTree.push(f); }); solids.tag = 'new';
 }
 // ---------------------------------------------------------------- street furniture
 export function buildStreet(scene, C, solids, wallMat) {
@@ -121,7 +122,7 @@ export function buildStreet(scene, C, solids, wallMat) {
 const hashPhase = (x, z, yaw) => { const a = Math.abs(Math.sin(yaw)) > .7 ? 0 : 1; return { off: Math.floor(x / 60) * 7 + Math.floor(z / 60) * 3, a }; };
 export const sigState = (s, t) => { const c = ((t + s.ph.off) % 24 + 24) % 24, k = s.ph.a ? (c + 12) % 24 : c; return k < 9 ? 2 : k < 11 ? 1 : 0; };   // 2 green 1 yellow 0 red
 export function tickSignals(C, t) {
-  const c = new THREE.Color(); C.sig.forEach((s, i) => { const st = sigState(s, t); if (s.st === st) return; s.st = st; for (let k = 0; k < 3; k++) C.bulbs.setColorAt(i * 3 + k, c.set(2 - k === st ? ['#ff2a1a', '#ffb000', '#1dff6a'][st] : '#191b1c')); C.bulbs.instanceColor.needsUpdate = true; });
+  if (C.fSig.hide) return; const c = new THREE.Color(); C.sig.forEach((s, i) => { const st = sigState(s, t); if (s.st === st) return; s.st = st; for (let k = 0; k < 3; k++) C.bulbs.setColorAt(i * 3 + k, c.set(2 - k === st ? ['#ff2a1a', '#ffb000', '#1dff6a'][st] : '#191b1c')); C.bulbs.instanceColor.needsUpdate = true; });
 }
 // ---------------------------------------------------------------- sky
 export class Sky {

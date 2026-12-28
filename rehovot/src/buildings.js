@@ -9,13 +9,13 @@ const PAINT = {
 export function wallMaterial(aniso) {
   const L = new THREE.TextureLoader(), t = (n, s) => { const x = L.load(`tex/${n}.webp`); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = aniso; if (s) x.colorSpace = THREE.SRGBColorSpace; return x; };
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: .9 });
-  const un = { tP: { value: t('plaster_d', 1) }, tPN: { value: t('plaster_n') }, tR: { value: t('roof_d', 1) }, tRN: { value: t('roof_n') }, tZ: { value: noiseTex }, uNight: U.night, uWet: U.wet };
+  const un = { tP: { value: t('plaster_d', 1) }, tPN: { value: t('plaster_n') }, tR: { value: t('roof_d', 1) }, tRN: { value: t('roof_n') }, tZ: { value: noiseTex }, uNight: U.night, uWet: U.wet, uPast: U.past };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, un);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 fuv; attribute vec4 fs; varying vec2 vF; varying vec4 vS; varying vec3 vWN; varying vec3 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvF=fuv; vS=fs; vWN=normal; vWP=(modelMatrix*vec4(position,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D tP,tPN,tR,tRN,tZ; uniform float uNight,uWet; varying vec2 vF; varying vec4 vS; varying vec3 vWN; varying vec3 vWP;
+      uniform sampler2D tP,tPN,tR,tRN,tZ; uniform float uNight,uWet,uPast; varying vec2 vF; varying vec4 vS; varying vec3 vWN; varying vec3 vWP;
       float h1(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
       float vn2(vec2 p){ return texture2D(tZ,p/32.).g; }
       float bx(vec2 p, vec2 c, vec2 h, vec2 w){ vec2 d=h-abs(p-c); vec2 a=smoothstep(-w,w,d); return a.x*a.y; }
@@ -42,7 +42,10 @@ export function wallMaterial(aniso) {
           else if(K<3.5){ hs=vec2(bw*.42,fl<.5?1.5:.8); ct=vec2(0.,fl<.5?1.6:2.4); dep=.14; }
           else if(K<5.5){ hs=vec2(bw*.36,.8); ct=vec2(0.,2.); dep=.25; }
           else { hs=vec2(bw*.36,.4); ct=vec2(0.,3.2); dep=.1; if(fl>.5&&mod(fl,2.)<.5) hs=vec2(0.); }
+          bool old=uPast>.5, dr=old&&W>6.&&fl<.5&&abs(c.x-floor(nb*.5))<.5; vec3 wood=fract(sd*29.)<.4?vec3(.10,.23,.15):fract(sd*29.)<.7?vec3(.13,.26,.36):vec3(.30,.19,.11);
+          if(old){ shut=true; hs=dr?vec2(.52,1.08):K>4.5&&K<5.5?vec2(.5,1.15):vec2(.4,.62); ct=vec2(0.,dr?1.1:1.6); dep=.12; r2=dr?.1:.5; }
           if(f.y+fh-q.y>H+.3) hs=vec2(0.);
+          if(old&&!dr&&hs.x>0.){ vec2 k=vec2(abs(q.x)-hs.x-.23,q.y-ct.y); float s=bx(k,vec2(0.),vec2(.2,.64),w*.7); float st=fract(q.y/.09); wCol=mix(wCol,wood*(.62+.6*mix(st,.5,clamp(w.y*8.,0.,1.)))*step(.02,abs(abs(k.x)-.17)+.012),s); }
           float m=hs.x>0.?bx(q,ct,hs,w*.7):0.;
           if(m>.002){
             vec3 V=cameraPosition-vWP; vec3 vt=vec3(dot(V,T),V.y,dot(V,N)); vec2 o=clamp(vt.xy/max(abs(vt.z),.25*length(V)),-3.,3.)*dep*smoothstep(150.,40.,dist); vec2 p=q-o;
@@ -61,10 +64,10 @@ export function wallMaterial(aniso) {
             // aluminium frame
             float fw=.045; vec2 ed=hs-abs(l); float fr=1.-smoothstep(fw,fw+w.x,min(ed.x,ed.y)); fr=max(fr,1.-smoothstep(fw*.6,fw*.6+w.x,abs(l.x)));
             if(glassy) fr=max(fr,1.-smoothstep(.03,.03+w.y,abs(l.y+.6)));
-            vec3 fc=glassy?vec3(.2,.21,.22):fract(sd*17.)<.3?vec3(.33,.27,.22):vec3(.8,.8,.78);
+            vec3 fc=glassy?vec3(.2,.21,.22):old?wood*1.5:fract(sd*17.)<.3?vec3(.33,.27,.22):vec3(.8,.8,.78);
             gc=mix(gc,fc,fr); gr=mix(gr,.45,fr); gm*=1.-fr; ge*=1.-fr;
             // rolling shutter
-            if(shut){ float cl=r2<.22?1.:r2<.6?0.:(r2-.6)*1.9; float sy=ct.y+hs.y-cl*hs.y*2.; float sh=smoothstep(-w.y,w.y,p.y-sy)*step(.01,cl); float st=fract(p.y/.055); vec3 sc=mix(vec3(.82,.8,.74),vec3(.62,.56,.47),step(.6,fract(sd*23.)))*mix(.72+.3*st,.86,clamp(w.y*12.,0.,1.)); gc=mix(gc,sc,sh); gr=mix(gr,.6,sh); gm*=1.-sh; ge*=1.-sh*.92; }
+            if(shut){ float cl=r2<.22?1.:r2<.6?0.:(r2-.6)*1.9; float sy=ct.y+hs.y-cl*hs.y*2.; float sh=smoothstep(-w.y,w.y,p.y-sy)*step(.01,cl); float st=fract(p.y/.055); vec3 sc=mix(vec3(.82,.8,.74),vec3(.62,.56,.47),step(.6,fract(sd*23.)))*mix(.72+.3*st,.86,clamp(w.y*12.,0.,1.)); if(old) sc=wood*1.15*(.75+.35*smoothstep(.02,.06,abs(fract(l.x/.21)-.5)))*(1.-.35*bx(l,vec2(0.,.0),vec2(.5,.03),w)); gc=mix(gc,sc,sh); gr=mix(gr,.6,sh); gm*=1.-sh; ge*=1.-sh*.92; }
             vec3 rev=wall*.78; vec3 ic=mix(rev,gc,gl); float sill=0.;
             wCol=mix(wCol,ic,m); cut=m*gl; wR=mix(wR,gr,cut); wM=gm*cut; em=ge*cut;
             // soft shade at the top of the recess
@@ -103,7 +106,7 @@ export function buildBuildings(scene, C, solids, mat) {
   const doorAt = {}; C.poi.forEach(p => { if (p[5]) (doorAt[p[6]] ||= []).push(p); });
   C.B.forEach(([k, lv, h, name, rings], bi) => {
     const R = rng(bi * 7919 + 13), sd = R(), p = rings[0], ob = obb(p), A = Math.abs(area(p)), t = tile(ob.x, ob.z), n = p.length / 2;
-    const b = { i: bi, k, lv, h, n: name, p, x: ob.x, z: ob.z, A, ob }; out.push(b);
+    const b = { i: bi, k, lv, h, n: name, p, x: ob.x, z: ob.z, A, ob, t, C, v0: t.P.length / 3, q0: t.box.length, sol: [], du: duds.length, ac: acs.length }; out.push(b); solids.tag = b;
     if (/קופלר|Koffler/.test(name) || (h === 64 && k === 'off' && A < 400 && ob.z < -850 && ob.x > 200 && ob.x < 330)) { b.special = 'koffler'; solids.round(ob.x, ob.z, 7); if (!C.kof) landmarkKoffler(scene, C.kof = ob); return; }
     if (/מגדל ה?מים/.test(name)) { b.special = 'water'; solids.round(ob.x, ob.z, 5); landmarkWater(scene, ob); return; }
     const pal = PAINT[k] || PAINT.shed; col.set(pal[R() * pal.length | 0]); const cr = [col.r, col.g, col.b], K = KIND[k] ?? 0;
@@ -116,7 +119,7 @@ export function buildBuildings(scene, C, solids, mat) {
         const j = (i + 1) % m, ax = r[i * 2], az = r[i * 2 + 1], bx = r[j * 2], bz = r[j * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < .05) continue; const nx = (bz - az) / L, nz = -(bx - ax) / L, H = h + par;
         const a = vert(ax, y0, az, nx, 0, nz, 0, y0, L, h, K), c = vert(ax, H, az, nx, 0, nz, 0, H, L, h, K), d = vert(bx, y0, bz, nx, 0, nz, L, y0, L, h, K), e = vert(bx, H, bz, nx, 0, nz, L, H, L, h, K);
         t.I.push(a, c, d, d, c, e); u += L;
-        if (!pil) solids.seg(ax, az, bx, bz, h);
+        if (!pil) b.sol.push(solids.seg(ax, az, bx, bz, h));
         if (k === 'apt' && r === p && L > 5.2) {       // balconies in vertical stacks, air conditioners
           const nb = Math.max(1, Math.floor(L / 3.2)), bw = L / nb, yaw = Math.atan2(nx, nz), solid = sd > .62, tint = sd > .8 ? '#cdb894' : null;
           for (let q = 0; q < nb; q++) {
@@ -158,21 +161,22 @@ export function buildBuildings(scene, C, solids, mat) {
     if (pil) {
       cap(y0, -1); const c1 = '#' + col.getHexString();
       const core = [], q = .5; for (let i = 0; i < n; i++) { const x = ob.x + (p[i * 2] - ob.x) * q, z = ob.z + (p[i * 2 + 1] - ob.z) * q; core.push(x, z); }
-      for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = core[i * 2], az = core[i * 2 + 1], bx = core[j * 2], bz = core[j * 2 + 1], L = Math.hypot(bx - ax, bz - az) || 1, nx = (bz - az) / L, nz = -(bx - ax) / L; const a = vert(ax, 0, az, nx, 0, nz, 0, 0, L, 3, 0), c = vert(ax, y0, az, nx, 0, nz, 0, y0, L, 3, 0), d = vert(bx, 0, bz, nx, 0, nz, L, 0, L, 3, 0), e = vert(bx, y0, bz, nx, 0, nz, L, y0, L, 3, 0); t.I.push(a, c, d, d, c, e); solids.seg(ax, az, bx, bz, h); }
-      for (let i = 0; i < n; i++) { const x = ob.x + (p[i * 2] - ob.x) * .95, z = ob.z + (p[i * 2 + 1] - ob.z) * .95; t.box.push([x, 0, z, .38, y0, .38, -ob.a, c1]); solids.round(x, z, .25); }
-      solids.poly(core, 99, b);
-    } else solids.poly(p, h, b);
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = core[i * 2], az = core[i * 2 + 1], bx = core[j * 2], bz = core[j * 2 + 1], L = Math.hypot(bx - ax, bz - az) || 1, nx = (bz - az) / L, nz = -(bx - ax) / L; const a = vert(ax, 0, az, nx, 0, nz, 0, 0, L, 3, 0), c = vert(ax, y0, az, nx, 0, nz, 0, y0, L, 3, 0), d = vert(bx, 0, bz, nx, 0, nz, L, 0, L, 3, 0), e = vert(bx, y0, bz, nx, 0, nz, L, y0, L, 3, 0); t.I.push(a, c, d, d, c, e); b.sol.push(solids.seg(ax, az, bx, bz, h)); }
+      for (let i = 0; i < n; i++) { const x = ob.x + (p[i * 2] - ob.x) * .95, z = ob.z + (p[i * 2 + 1] - ob.z) * .95; t.box.push([x, 0, z, .38, y0, .38, -ob.a, c1]); b.sol.push(solids.round(x, z, .25)); }
+      b.sol.push(solids.poly(core, 99, b));
+    } else b.sol.push(solids.poly(p, h, b));
     if (k === 'syn') { const w = Math.min(3, ob.w * .3); t.box.push([ob.x, h, ob.z, w, 1.6, w, -ob.a, '#d8c394']); }
-  });
+    b.v1 = t.P.length / 3; b.q1 = t.box.length; b.du = duds.slice(b.du); b.ac = acs.slice(b.ac); b.pitched = pitched;
+  }); solids.tag = 'new';
   const meshes = [], M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), s = new THREE.Vector3();
   for (const t of tiles.values()) {
     if (t.P.length) {
       const g = new THREE.BufferGeometry(), f = (n, a, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); f('position', t.P, 3); f('normal', t.N, 3); f('fuv', t.F, 2); f('fs', t.S, 4); f('color', t.K, 3); g.setIndex(t.I);
-      const m = new THREE.Mesh(g, mat); m.position.set(t.x, 0, t.z); m.castShadow = m.receiveShadow = true; scene.add(m); m.updateMatrix(); m.matrixAutoUpdate = false;
+      const m = new THREE.Mesh(g, mat); m.position.set(t.x, 0, t.z); m.castShadow = m.receiveShadow = true; scene.add(m); m.updateMatrix(); m.matrixAutoUpdate = false; t.m = m; m.userData.city = 1;
     }
     if (t.box.length) {
       const m = new THREE.InstancedMesh(boxGeo, boxMat, t.box.length); t.box.forEach((b, i) => { M.compose(v.set(b[0], b[1], b[2]), q.setFromAxisAngle(up, b[6]), s.set(b[3], b[4], b[5])); m.setMatrixAt(i, M); m.setColorAt(i, col.set(b[7])); });
-      m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); meshes.push({ m, x: t.x + T / 2, z: t.z + T / 2 });
+      m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); t.bm = m; meshes.push({ m, x: t.x + T / 2, z: t.z + T / 2 });
     }
   }
   const dud = new Prop().cyl(.27, .27, 1.25, 0, 1.55, -.35, '#eceeed', 14, 0, Math.PI / 2).box(1.05, .06, 1.7, 0, .72, .42, '#141a26', 0, .75).box(1.12, .05, 1.76, 0, .69, .42, '#9aa0a2', 0, .75).box(.05, 1.5, .05, -.5, .75, -.35, '#888').box(.05, 1.5, .05, .5, .75, -.35, '#888').build();
@@ -181,6 +185,22 @@ export function buildBuildings(scene, C, solids, mat) {
   C.fDud = new Field(scene, duds, [{ r: 70, max: 1500, parts: [{ geo: dud, mat: propMat }] }, { r: 360, max: 6000, parts: [{ geo: dud2, mat: propMat }] }], { shadow: [true, false] });
   C.fAc = new Field(scene, acs, [{ r: 90, max: 2000, parts: [{ geo: ac, mat: propMat }] }], { shadow: [false] });
   C.boxTiles = meshes; return out;
+}
+// make one building bigger or smaller (0 = gone) around its own middle
+const BM = new THREE.Matrix4(), BS = new THREE.Matrix4();
+export const canSize = b => !!(b && b.v1 > b.v0 && b.t.m);
+export function sizeBuilding(b, s) {
+  const { t, x, z } = b; if (!canSize(b)) return; const a = t.m.geometry.attributes.position, n = b.v1 - b.v0, cx = x - t.x, cz = z - t.z; b.o ||= a.array.slice(b.v0 * 3, b.v1 * 3); b.s = s;
+  for (let i = 0; i < n; i++) { const j = (b.v0 + i) * 3; a.array[j] = cx + (b.o[i * 3] - cx) * s; a.array[j + 1] = b.o[i * 3 + 1] * s; a.array[j + 2] = cz + (b.o[i * 3 + 2] - cz) * s; } a.addUpdateRange(b.v0 * 3, n * 3); a.needsUpdate = true;
+  if (b.q1 > b.q0 && t.bm) { const I = t.bm.instanceMatrix; b.bo ||= I.array.slice(b.q0 * 16, b.q1 * 16); BS.makeScale(s, s, s); BS.setPosition(x - x * s, 0, z - z * s); for (let i = 0; i < b.q1 - b.q0; i++) { BM.fromArray(b.bo, i * 16).premultiply(BS); BM.toArray(I.array, (b.q0 + i) * 16); } I.addUpdateRange(b.q0 * 16, (b.q1 - b.q0) * 16); I.needsUpdate = true; }
+}
+// after the size is final: new walls to bump into, roof things follow
+export function settleBuilding(b, solids, C) {
+  const s = b.s, { x, z } = b, tag = solids.tag, f = (v, c) => c + (v - c) * s; b.so ||= b.sol; for (const o of b.sol) o.off = true; solids.tag = b; b.sol = b.so.map(o => o.p ? solids.poly(o.p.map((v, i) => f(v, i % 2 ? z : x)), o.h > 90 ? 99 : o.h * s, b) : o.c ? solids.round(f(o.x, x), f(o.z, z), o.r * s, o.h) : solids.seg(f(o.ax, x), f(o.az, z), f(o.bx, x), f(o.bz, z), o.h * s)); solids.tag = tag;
+  for (const [l, F] of [[b.du, C.fDud], [b.ac, C.fAc]]) for (const i of l) { i.o ||= [i.x, i.y, i.z, i.s ?? 1]; i.x = f(i.o[0], x); i.y = i.o[1] * s; i.z = f(i.o[2], z); i.s = i.o[3] * s; if (F) F.last = null; }
+  b.t.m.geometry.computeBoundingSphere(); b.t.bm && b.t.bm.computeBoundingSphere();
+  // its shop fronts and doors
+  for (const q of C.front || []) if (q.b === b.i) { for (const [g, v0, v1] of q.g) { const a = g.attributes.position; q[v0] ||= a.array.slice(v0 * 3, v1 * 3); const o = q[v0]; for (let i = 0; i < v1 - v0; i++) { a.array[(v0 + i) * 3] = f(o[i * 3], x); a.array[(v0 + i) * 3 + 1] = o[i * 3 + 1] * s; a.array[(v0 + i) * 3 + 2] = f(o[i * 3 + 2], z); } a.addUpdateRange(v0 * 3, (v1 - v0) * 3); a.needsUpdate = true; } q.o ||= [q.p[1], q.p[2]]; q.p[1] = f(q.o[0], x); q.p[2] = f(q.o[1], z); }
 }
 function landmarkKoffler(scene, o) {      // the Koffler accelerator: tall tower + egg tower joined by a bridge
   const p = new Prop(), c = '#d8d3c8'; p.cyl(6, 6, 57, 0, 28.5, 0, c, 40).cyl(6.3, 6.3, 1.6, 0, 57.6, 0, '#c4bfb3', 40);
@@ -210,18 +230,19 @@ export function buildSigns(scene, C, solids) {
     });
   });
   const P = [], N = [], UV = [], I = [], fr = new Prop(), aw = ['#c0392b', '#2471a3', '#1e8449', '#d68910', '#6c3483'];
+  let fv = 0, fg = 0; const fronts = C.front = []; const count = () => { for (; fg < fr.g.length; fg++) fv += fr.g[fg].attributes.position.count; return fv; };
   shops.forEach((p, i) => {
-    const [k, x, z, a] = p, s = Math.sin(a), c = Math.cos(a), at = (u, y, d) => [x + c * u + s * d, y, z - s * u + c * d], w = 4.2;
+    const f0 = count(), s0 = P.length / 3; fronts.push({ p, b: p[6], f0, s0 }); const [k, x, z, a] = p, s = Math.sin(a), c = Math.cos(a), at = (u, y, d) => [x + c * u + s * d, y, z - s * u + c * d], w = 4.2;
     const put = (bw, h, d, u, y, dd, col, rx = 0, glow = 0) => { const q = at(u, y, dd); const g = new THREE.BoxGeometry(bw, h, d); if (rx) g.rotateX(rx); g.rotateY(a); g.translate(...q); fr.add(g, col, glow); };
     put(w, 2.5, .06, 0, 1.38, .06, '#20303a'); put(1.05, 2.25, .05, .1, 1.25, .1, '#3d5563', 0, .5); put(w - 1.5, 1.5, .04, 0, 1.5, .085, '#ffdca0', 0, .8);
     for (const u of [-w / 2, -.45, .65, w / 2]) put(.08, 2.55, .12, u, 1.38, .08, '#d9dcdc'); put(w, .08, .12, 0, 2.62, .08, '#d9dcdc'); put(.05, .4, .06, .5, 1.2, .16, '#eee');
     const q = i * 4 / 4 | 0; if (i % 2 && k !== 'syn' && k !== 'bank') for (let j = 0; j < 7; j++) put(w / 7, .03, 1.5, (j - 3) * w / 7, 2.68, .8, j % 2 ? '#f4f1ea' : aw[i % 5], .28);
     put(w + .1, .84, .14, 0, 3.24, .1, '#2a2a2a');
-    const n = P.length / 3, cx = i % cols, cy = i / cols | 0; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(...at(u * w / 2, 3.24 + v * .4, .185)); N.push(s, 0, c); UV.push((cx + .5 + u * .495) / cols, 1 - (cy + .5 - v * .49) / rows); } I.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    const n = P.length / 3, cx = i % cols, cy = i / cols | 0; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(...at(u * w / 2, 3.24 + v * .4, .185)); N.push(s, 0, c); UV.push((cx + .5 + u * .495) / cols, 1 - (cy + .5 - v * .49) / rows); } I.push(n, n + 1, n + 2, n, n + 2, n + 3); fronts[i].f1 = count(); fronts[i].s1 = P.length / 3;
   });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I);
   const sm = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#fff', emissiveIntensity: 0, roughness: .5 }); C.signMat = sm; scene.add(new THREE.Mesh(g, sm));
-  const fm = new THREE.Mesh(fr.build(), propMat); fm.castShadow = fm.receiveShadow = true; scene.add(fm);
+  const fm = new THREE.Mesh(fr.build(), propMat); fm.castShadow = fm.receiveShadow = true; scene.add(fm); for (const q of fronts) q.g = [[g, q.s0, q.s1], [fm.geometry, q.f0, q.f1]];
   // street names
   const nw = 256, nh = 64, nc = 8, nr = Math.ceil(C.names.length / nc), nt = canvasTex(nw * nc, nh * nr, g => {
     g.textAlign = 'center'; g.textBaseline = 'middle'; C.names.forEach(([he, en], i) => { const x = i % nc * nw, y = (i / nc | 0) * nh; g.fillStyle = '#12489c'; g.fillRect(x, y, nw, nh); g.strokeStyle = '#fff'; g.lineWidth = 3; g.strokeRect(x + 4, y + 4, nw - 8, nh - 8); g.fillStyle = '#fff'; g.direction = 'rtl'; let f = 28; do { g.font = `700 ${f}px "Segoe UI",Arial`; f -= 2; } while (g.measureText(he).width > nw - 20 && f > 9); g.fillText(he, x + nw / 2, y + (en ? 25 : 33)); g.direction = 'ltr'; f = 15; do { g.font = `600 ${f}px "Segoe UI",Arial`; f--; } while (g.measureText(en).width > nw - 20 && f > 7); g.fillText(en, x + nw / 2, y + 48); });

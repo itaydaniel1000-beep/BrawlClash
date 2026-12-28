@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 export { THREE, mergeGeometries };
 
-export const U = { night: { value: 0 }, wet: { value: 0 }, time: { value: 0 } };   // shared shader uniforms
+export const U = { past: { value: 0 }, night: { value: 0 }, wet: { value: 0 }, time: { value: 0 } };   // shared shader uniforms
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
@@ -52,15 +52,15 @@ propMat.onBeforeCompile = s => {
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), SC = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), COL = new THREE.Color();
 export class Field {
   // lods: [{mesh parts:[{geo,mat}], r}], items: {x,z,y,yaw,s,sy,color}
-  constructor(scene, items, lods, { cell = 60, shadow = [true], max = 6000 } = {}) {
+  constructor(scene, items, lods, { cell = 60, shadow = [true], max = 6000, grow = false } = {}) {
     this.items = items; this.cell = cell; this.grid = new Map(); this.lods = lods; this.last = null; this.scene = scene;
     items.forEach((it, i) => this.link(it, i));
     lods.forEach((l, k) => {
-      const cap = Math.min(items.length + 16, l.max || max);
+      const cap = grow ? l.max || max : Math.min(items.length + 16, l.max || max);
       l.mesh = l.parts.map(p => {
         const m = new THREE.InstancedMesh(p.geo, p.mat, cap); m.frustumCulled = false; m.count = 0;
         m.castShadow = !!(shadow[k]) && p.shadow !== false; m.receiveShadow = p.receive !== false; m.cap = cap;
-        if (items.some(i => i.color !== undefined)) m.setColorAt(0, COL.set('#fff'));
+        if (grow || items.some(i => i.color !== undefined)) m.setColorAt(0, COL.set('#fff'));
         if (p.setup) p.setup(m); scene.add(m); return m;
       });
     });
@@ -68,7 +68,7 @@ export class Field {
   link(it, i) { const k = Math.floor(it.x / this.cell) + ',' + Math.floor(it.z / this.cell); (this.grid.get(k) || this.grid.set(k, []).get(k)).push(it); }
   add(it) { this.items.push(it); this.link(it); this.last = null; }
   near(x, z, r, f) {
-    const c = this.cell;
+    if (this.hide) return; const c = this.cell;
     for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) {
       const a = this.grid.get(i + ',' + j); if (a) for (const it of a) { const d = Math.hypot(it.x - x, it.z - z); if (d < r && !it.off) f(it, d); }
     }
@@ -78,13 +78,18 @@ export class Field {
     if (this.stale(x, z, step) < 0) return false;
     this.last = [x, z]; const L = this.lods, n = L.map(() => 0), R = L.map(l => l.r * scale), col = L.some(l => l.mesh.some(m => m.instanceColor));
     this.near(x, z, R[R.length - 1], (it, d) => {
-      let k = 0; while (d > R[k]) k++;
-      const ms = L[k].mesh, i = n[k]; if (i >= ms[0].cap) return; n[k]++;
+      if (it.nd) return; let k = 0; while (d > R[k]) k++;
+      const ms = L[k].mesh, i = n[k]; if (i >= ms[0].cap) return; n[k]++; it._i = i; it._k = k;
       if (!it._m || it._y !== it.yaw || it._x !== it.x) { const s = it.s ?? 1; M.compose(V.set(it.x, it.y || 0, it.z), Q.setFromAxisAngle(UP, it.yaw || 0), SC.set(s, it.sy ?? s, s)); it._m = new Float32Array(M.elements); it._y = it.yaw; it._x = it.x; }
       if (col && !it._c) { COL.set(it.color ?? '#fff'); it._c = [COL.r, COL.g, COL.b]; }
       for (const m of ms) { m.instanceMatrix.array.set(it._m, i * 16); if (m.instanceColor) m.instanceColor.array.set(it._c, i * 3); }
     });
     L.forEach((l, k) => l.mesh.forEach(m => { m.count = n[k]; m.visible = n[k] > 0; if (!n[k]) return; for (const [q, w] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) if (q) { q.clearUpdateRanges(); q.addUpdateRange(0, n[k] * w); q.needsUpdate = true; } })); return true;
+  }
+  // one thing changed its size: only its own matrix is sent, not the whole field
+  touch(it) {
+    const s = it.s ?? 1; if (!it._m || it._k === undefined || !this.last) { it._m = null; this.last = null; return; } M.compose(V.set(it.x, it.y || 0, it.z), Q.setFromAxisAngle(UP, it.yaw || 0), SC.set(s, it.sy ?? s, s)); it._m.set(M.elements);
+    for (const m of this.lods[it._k].mesh) if (it._i < m.count) { m.instanceMatrix.array.set(it._m, it._i * 16); m.instanceMatrix.addUpdateRange(it._i * 16, 16); m.instanceMatrix.needsUpdate = true; }
   }
   set visible(v) { this.lods.forEach(l => l.mesh.forEach(m => m.material.visible = v)); }
 }
@@ -98,24 +103,27 @@ export class Solids {
       const k = i * 100003 + j; (m.get(k) || m.set(k, []).get(k)).push(o);
     }
   }
-  seg(ax, az, bx, bz, h = 99) { const o = { ax, az, bx, bz, h }; this._put(this.g, ax, az, bx, bz, o); return o; }
-  round(x, z, r, h = 99) { const o = { x, z, r, h, c: 1 }; this._put(this.g, x - r, z - r, x + r, z + r, o); return o; }
+  seg(ax, az, bx, bz, h = 99) { const o = { ax, az, bx, bz, h, tag: this.tag }; this._put(this.g, ax, az, bx, bz, o); return o; }
+  round(x, z, r, h = 99) { const o = { x, z, r, h, c: 1, tag: this.tag }; this._put(this.g, x - r, z - r, x + r, z + r, o); return o; }
   poly(p, h, ref) {   // flat [x,z,...]
     let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); c = Math.max(c, p[i]); b = Math.min(b, p[i + 1]); d = Math.max(d, p[i + 1]); }
-    this._put(this.polys, a, b, c, d, { p, h, ref }, 24);
+    const o = { p, h, ref, tag: this.tag }; this._put(this.polys, a, b, c, d, o, 24); return o;
   }
+  at(x, z) { for (const o of this.g.get(Math.floor(x / CS) * 100003 + Math.floor(z / CS)) || []) if (o.c && !o.off && !o.gone && Math.abs(o.x - x) < .02 && Math.abs(o.z - z) < .02) return o; return null; }
+  // time travel: things that do not exist in this year are not solid
+  era(f) { for (const m of [this.g, this.polys]) for (const l of m.values()) for (const o of l) o.gone = f ? f(o) : false; }
   inside(x, z, y = 0) {
     const l = this.polys.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)); if (!l) return null;
     for (const o of l) {
-      if (o.h < y) continue; const p = o.p; let c = false;
+      if (o.h < y || o.off || o.gone) continue; const p = o.p; let c = false;
       for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c;
       if (c) return o;
     } return null;
   }
   // highest thing under the feet: a roof or the top of a car
   floor(x, z, y) {
-    let h = 0; for (const o of this.polys.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)) || []) { if (o.h > y + .45 || o.h <= h) continue; const p = o.p; let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; if (c) h = o.h; }
-    for (const o of this.g.get(Math.floor(x / CS) * 100003 + Math.floor(z / CS)) || []) if (o.c && !o.off && o.h < 3 && o.h <= y + .3 && o.h > h && Math.hypot(o.x - x, o.z - z) < o.r + .1) h = o.h;
+    let h = 0; for (const o of this.polys.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)) || []) { if (o.h > y + .45 || o.h <= h || o.off || o.gone) continue; const p = o.p; let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; if (c) h = o.h; }
+    for (const o of this.g.get(Math.floor(x / CS) * 100003 + Math.floor(z / CS)) || []) if (o.c && !o.off && !o.gone && o.h < 3 && o.h <= y + .3 && o.h > h && Math.hypot(o.x - x, o.z - z) < o.r + .1) h = o.h;
     return h;
   }
   // push a circle out of everything; returns true when something was hit
@@ -126,7 +134,7 @@ export class Solids {
       for (let i = Math.floor((P.x - r) / CS); i <= Math.floor((P.x + r) / CS); i++) for (let j = Math.floor((P.z - r) / CS); j <= Math.floor((P.z + r) / CS); j++) {
         const l = this.g.get(i * 100003 + j); if (!l) continue;
         for (const o of l) {
-          if (o.off || o.h <= y || (skip && o === skip)) continue;
+          if (o.off || o.gone || o.h <= y || (skip && o === skip)) continue;
           let cx, cz, R = r;
           if (o.c) { cx = o.x; cz = o.z; R += o.r; }
           else { const dx = o.bx - o.ax, dz = o.bz - o.az, t = clamp(((P.x - o.ax) * dx + (P.z - o.az) * dz) / (dx * dx + dz * dz || 1), 0, 1); cx = o.ax + dx * t; cz = o.az + dz * t; }

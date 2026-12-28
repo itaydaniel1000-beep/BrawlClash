@@ -15,11 +15,11 @@ export async function groundMaterial(aniso) {
   const [d, n] = await Promise.all([texArray('d', true, aniso), texArray('n', false, aniso)]);
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { tD: { value: d }, tN: { value: n }, tZ: { value: noiseTex }, uWet: U.wet });
+    Object.assign(s.uniforms, { tD: { value: d }, tN: { value: n }, tZ: { value: noiseTex }, uWet: U.wet, uPast: U.past });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 lay; varying vec2 vLay; varying vec3 vW; varying vec3 vGN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLay = lay; vW = (modelMatrix * vec4(position,1.)).xyz; vGN = normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      precision highp sampler2DArray; uniform sampler2DArray tD, tN; uniform sampler2D tZ; uniform float uWet; varying vec2 vLay; varying vec3 vW; varying vec3 vGN;
+      precision highp sampler2DArray; uniform sampler2DArray tD, tN; uniform sampler2D tZ; uniform float uWet,uPast; varying vec2 vLay; varying vec3 vW; varying vec3 vGN;
       float h2(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x*37.7); }
       float fb(vec2 p){ return texture2D(tZ,p/32.).r; }
       vec4 tx(float l, vec2 p, float s){ return texture(tD, vec3(p/s, l)); }
@@ -40,8 +40,11 @@ export async function groundMaterial(aniso) {
         else { float k=L-8., u=mod(floor(vLay.y/1.0),2.); vec3 c=vec3(.56,.55,.52); float w=smoothstep(.28,.5,fb(p*1.7));
           if(k>1.5) c=mix(c,u<.5?vec3(.05,.2,.52):vec3(.8),.45+.5*w); else if(k>.5) c=mix(c,u<.5?vec3(.55,.04,.03):vec3(.85,.72,.06),.45+.5*w);
           c*=1.-.5*smoothstep(.96,1.,fract(vLay.y+.02)); gCol=c*(.8+mid*.3); gR=.85; nk=.3; }
+        if(uPast>.5){ float soft=smoothstep(.35,.65,fb(p*.13)), road=L<.5?1.:0.; vec3 sand=tx(3.,p,3.4).rgb*vec3(2.1,1.62,1.12)*(.8+big*.35); 
+          if(L<.5||L>7.5){ gCol=sand*mix(1.,.8,smoothstep(.5,.7,fb(p*.5))); nl=3.; ns=3.4; if(L>7.5) gCol*=.8; } else if(L<1.5) { gCol=mix(sand*.92,grassC(p)*vec3(1.35,1.1,.8),soft*.7); nl=3.; ns=3.4; } else gCol=mix(gCol,mix(grassC(p)*vec3(1.4,1.12,.75),sand*.8,soft*.6),.75);
+          gR=.96; nk=1.; }
         vec3 t=texture(tN,vec3(p/ns,nl)).xyz*2.-1.; float far=clamp(1.-length(vViewPosition)/70.,0.,1.); gNor=vec3(t.x,1.4/max(.25,nk),-t.y); gNor.xz*=far;
-        if(vGN.y<.5) gNor=vGN;
+        if(uPast>.5&&L>7.5) gNor=vec3(0.,1.,0.); else if(vGN.y<.5) gNor=vGN;
         float pud=uWet*(L<1.5?smoothstep(.52,.6,fb(p*.16)):0.); gCol*=1.-.45*uWet; gR=mix(gR,.42,uWet*.7); gR=mix(gR,.04,pud); gNor=normalize(mix(normalize(gNor),vec3(0,1,0),pud));
       }`)
       .replace('#include <map_fragment>', 'ground(); diffuseColor.rgb = gCol;')
@@ -119,7 +122,7 @@ function markings(scene, C) {
   }
   for (let i = 0; i < C.cross.length; i += 4) { const [x, z, y, w] = C.cross.slice(i, i + 4), fx = Math.sin(y), fz = Math.cos(y), n = Math.floor(w / 1); for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * 1; quad(x - fz * o, z + fx * o, fx, fz, 3.4, .5); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(I);
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide })); m.receiveShadow = true; scene.add(m);
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide })); m.receiveShadow = true; m.userData.mod = 1; scene.add(m);
 }
 function rails(scene, C) {
   const p = new Prop(), items = [];
