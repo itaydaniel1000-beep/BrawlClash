@@ -19,6 +19,7 @@ export class Roads {
       return e;
     });
     for (const e of this.E) if (e.ok) { this.out[e.a].push({ e, d: 1 }); if (!e.one) this.out[e.b].push({ e, d: -1 }); }
+    this.adj = C.nodes.map(() => []); for (const e of this.E) { this.adj[e.a].push([e.b, e, 1]); this.adj[e.b].push([e.a, e, -1]); }
   }
   at(e, s, off = 0, d = 1, o = {}) {        // point on an edge, off = metres to the right of travel
     if (d < 0) s = e.L - s; s = clamp(s, 0, e.L); let k = 0; while (k < e.cum.length - 2 && e.cum[k + 1] < s) k++; const g = e.g, l = e.cum[k + 1] - e.cum[k] || 1, t = (s - e.cum[k]) / l; let dx = (g[k * 2 + 2] - g[k * 2]) / l, dz = (g[k * 2 + 3] - g[k * 2 + 1]) / l; const x = lerp(g[k * 2], g[k * 2 + 2], t), z = lerp(g[k * 2 + 1], g[k * 2 + 3], t); if (d < 0) { dx = -dx; dz = -dz; }
@@ -61,7 +62,7 @@ export class Cars {
   block(it) { const s = Math.sin(it.yaw), c = Math.cos(it.yaw); it.sol = [-1.25, 0, 1.25].map(o => this.solids.round(it.x + s * o, it.z + c * o, .88, 1.35)); }
   nearest(x, z, r = 3) { let b = null, bd = r; for (const k in this.parked) this.parked[k].near(x, z, r, (it, d) => { if (d < bd) { bd = d; b = it; } }); return b; }
   take(it) { it.off = true; it.sol.forEach(s => s.off = true); this.parked[it.type].last = null; const c = this.make(it.type, it.x, it.z, it.yaw, it.color); c.mine = true; c.own = it.own; this.dyn.push(c); return c; }
-  leave(c) { this.dyn.splice(this.dyn.indexOf(c), 1); const it = { x: c.x, z: c.z, yaw: c.yaw, color: c.color, type: c.type, own: c.own }; this.parked[c.type].add(it); this.block(it); return it; }
+  leave(c) { this.dyn.splice(this.dyn.indexOf(c), 1); const it = { x: c.x, z: c.z, yaw: c.yaw, color: c.color, type: c.type, own: c.own }; this.parked[c.type].add(it); this.block(it); if (this.onRoad?.(it.x, it.z)) (this.loose ||= []).push(it); return it; }
   make(type, x, z, yaw, color) { return { type, x, z, yaw, color, v: 0, spin: 0, steer: 0, y: 0, stuck: 0 }; }
   drive(c, inp, dt, onHit) {        // the player's car
     const top = c.type === 'bus' ? 16 : 31, g = inp.gas; if (g > 0) c.v += (c.v < 0 ? 14 : 6.8 * (1 - c.v / top)) * g * dt; else if (g < 0) c.v += (c.v > .3 ? -15 : -4 * (1 + c.v / 7)) * -g * dt; if (inp.brake) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 19 * dt); c.v -= c.v * (Math.abs(g) > .05 ? .02 : .35) * dt; c.braking = g < 0 && c.v > .3 || inp.brake;
@@ -76,10 +77,20 @@ export class Cars {
     }
     if (hit > 2.5) onHit(hit); const [x0, z0, x1, z1] = this.C.b; if (c.x < x0 + 5 || c.x > x1 - 5 || c.z < z0 + 5 || c.z > z1 - 5) c.v *= -.3; c.x = clamp(c.x, x0 + 5, x1 - 5); c.z = clamp(c.z, z0 + 5, z1 - 5); c.spin += c.v * dt / this.T[c.type].r;
   }
+  launch(c, vx, vy, vz, spin = 0) { if (c.off === undefined && !this.dyn.includes(c)) c = this.take(c); else if (c.sol && !c.off) c = this.take(c); if (!c.e) c.mine = true; c.v = 0; c.free = { vx, vy, vz, wy: spin, wp: vy > 3 ? (Math.random() - .5) * 4 : 0, wr: vy > 3 ? (Math.random() - .5) * 6 : 0, rest: 0, t: 0 }; return c; }
+  freeTick(dt, hit) {
+    for (let i = this.dyn.length - 1; i >= 0; i--) {
+      const c = this.dyn[i], f = c.free; if (!f) continue; if (f.held) { c.roll = lerp(c.roll || 0, .12, dt * 3); c.yaw += dt * .6; continue; } f.t += dt; const fl = this.solids.floor(c.x, c.z, c.y || 0); f.vy -= 13 * dt; c.y = (c.y || 0) + f.vy * dt; c.x += f.vx * dt; c.z += f.vz * dt; c.yaw += f.wy * dt; let sp = Math.hypot(f.vx, f.vz);
+      if (c.y <= fl) { c.y = fl; if (f.vy < -4) { hit('land', c, -f.vy); f.vy *= -.28; f.wp *= .4; f.wr *= .4; } else f.vy = 0; const k = Math.max(0, sp - 8 * dt) / (sp || 1); f.vx *= k; f.vz *= k; f.wy *= Math.exp(-dt * 2.2); sp *= k; const T = 6.2832, up = a => Math.round((a || 0) / T) * T; c.pitch = lerp(c.pitch || 0, up(c.pitch), Math.min(1, dt * 5)); c.roll = lerp(c.roll || 0, up(c.roll), Math.min(1, dt * 5)); f.rest = sp < .4 && Math.abs(f.vy) < .5 ? f.rest + dt : 0; } else { c.pitch = (c.pitch || 0) + f.wp * dt; c.roll = (c.roll || 0) + f.wr * dt; }
+      const [x0, z0, x1, z1] = this.C.b; c.x = clamp(c.x, x0 + 6, x1 - 6); c.z = clamp(c.z, z0 + 6, z1 - 6); for (const k of [1.2, -1.2]) { const p = { x: c.x + Math.sin(c.yaw) * k, z: c.z + Math.cos(c.yaw) * k }, ox = p.x, oz = p.z; if (this.solids.resolve(p, .95, c.y + .3)) { const dx = p.x - ox, dz = p.z - oz, m = Math.hypot(dx, dz) || 1, n = (f.vx * dx + f.vz * dz) / m; c.x += dx; c.z += dz; if (n < 0) { f.vx -= 1.35 * n * dx / m; f.vz -= 1.35 * n * dz / m; if (n < -3) hit('wall', c, -n); f.wy += (Math.random() - .5) * .8; } } }
+      if (sp > 2.5 || f.vy < -4) hit('sweep', c, sp); if (f.rest > .5) { c.pitch = c.roll = 0; c.free = null; if (c.e && this.onRoad?.(c.x, c.z)) { c.mine = false; c.y = 0; c.halt = 1.5; } else if ((c.y || 0) < 1.2) this.leave(c); }
+    }
+  }
   side(e) {        // which side of the street the parked cars use
     if (e.pk !== undefined) return e.pk; let s = 0; const p = {}; if (e.cls === 3 || e.cls === 2) for (let k = 9; k < e.L; k += 6) { this.roads.at(e, k, 0, 1, p); for (const f of Object.values(this.parked)) f.near(p.x, p.z, e.w / 2 + .6, it => { s += Math.sign((it.x - p.x) * -Math.cos(p.yaw) + (it.z - p.z) * Math.sin(p.yaw)); }); } return e.pk = Math.sign(s);
   }
-  offset(c) { const { e, d } = c, pk = this.side(e) * d * (e.cls >= 2 ? 1 : 0); if (e.one && e.ln > 1) { const k = c.lane % e.ln; return -e.w / 2 + e.w * (k + .5) / e.ln - (pk ? pk * .6 : 0); } if (e.one) return -pk * 1.05; const w = e.w - (pk ? 2.2 : 0); return w / 4 - pk * 1.1; }
+  offset(c) { return this.lane(c) + (c.dg || 0); }
+  lane(c) { const { e, d } = c, pk = this.side(e) * d * (e.cls >= 2 ? 1 : 0); if (e.one && e.ln > 1) { const k = c.lane % e.ln; return -e.w / 2 + e.w * (k + .5) / e.ln - (pk ? pk * .6 : 0); } if (e.one) return -pk * 1.05; const w = e.w - (pk ? 2.2 : 0); return w / 4 - pk * 1.1; }
   spawn(px, pz, bus) {
     for (let q = 0; q < 12; q++) {
       const a = Math.random() * 6.28, r = 110 + Math.random() * 130, n = this.roads.near(px + Math.cos(a) * r, pz + Math.sin(a) * r, 40, bus ? 1 : 3); if (!n || !n.e.ok || n.e.L < 14) continue; const c = this.make(bus ? 'bus' : Math.random() < .55 ? 'hatch' : 'suv', 0, 0, 0, bus ? '#ffffff' : pick(PAINTS)); c.e = n.e; c.d = n.e.one || Math.random() < .5 ? 1 : -1; c.s = Math.random() * n.e.L; c.lane = Math.random() * 3 | 0; const p = this.roads.at(c.e, c.s, this.offset(c), c.d); c.x = p.x; c.z = p.z; c.yaw = p.yaw; c.v = 5;
@@ -87,16 +98,16 @@ export class Cars {
     }
   }
   tick(dt, P, peds, want, onHonk) {
-    this.t += dt; const n = this.dyn.filter(c => !c.mine).length; if (n < want) this.spawn(P.x, P.z, this.dyn.filter(c => c.type === 'bus' && !c.mine).length < 2); const o = {};
+    this.t += dt; const n = this.dyn.filter(c => !c.mine).length; if (this.loose) this.loose = this.loose.filter(i => !i.off); if (n < want) this.spawn(P.x, P.z, this.dyn.filter(c => c.type === 'bus' && !c.mine).length < 2); const o = {};
     for (let i = this.dyn.length - 1; i >= 0; i--) {
-      const c = this.dyn[i]; if (c.mine) continue; const far = Math.hypot(c.x - P.x, c.z - P.z); if (far > 300) { this.dyn.splice(i, 1); continue; }
-      const lim = [14, 13, 11, 8, 5][c.e.cls]; let tv = lim, left = c.e.L - c.s; if (left < 14) tv = Math.min(tv, 5.5); const f = Math.sin(c.yaw), q = Math.cos(c.yaw), hl = this.T[c.type].len, sd = 1.0;
+      const c = this.dyn[i]; if (c.mine || c.free) continue; const far0 = Math.hypot(c.x - P.x, c.z - P.z); if (far0 > 300) { this.dyn.splice(i, 1); continue; }
+      const lim = [14, 13, 11, 8, 5][c.e.cls]; let dg = 0, tv = lim, left = c.e.L - c.s; if (left < 14) tv = Math.min(tv, 5.5); const f = Math.sin(c.yaw), q = Math.cos(c.yaw), hl = this.T[c.type].len, sd = 1.0;
       const ahead = (x, z, w, gap) => { const dx = x - c.x, dz = z - c.z, a = dx * f + dz * q - hl, b = Math.abs(-dx * q + dz * f); if (a > -.5 && a < 4 + c.v * 1.5 && b < sd + w) { tv = Math.min(tv, Math.max(0, (a - gap) * .9)); return a; } };
       let blk = false; if (c.stuck < 9) for (const d of this.dyn) if (d !== c) { const h = this.T[d.type].len, co = Math.cos(d.yaw - c.yaw); if (co < -.6 && !d.mine) continue; for (const k of [-h * .8, h * .8]) if (ahead(d.x + Math.sin(d.yaw) * k, d.z + Math.cos(d.yaw) * k, .85, 1.6) !== undefined) blk = true; }
-      if (P.walk && ahead(P.x, P.z, .7, 2) < 6 && c.v < 1 && Math.random() < dt * .25) onHonk(c); for (const p of peds) if (p.cross) ahead(p.x, p.z, .4, 1.5);
+      for (const it of this.loose || []) { const dx = it.x - c.x, dz = it.z - c.z, a = dx * f + dz * q, b = -dx * q + dz * f; if (a > -4 && a < 20 && Math.abs(b + (c.dg || 0)) < 2.4) { dg = -2.8; tv = Math.min(tv, 4.5); } } if (c.halt > 0) { c.halt -= dt; tv = 0; } c.dg = lerp(c.dg || 0, dg, Math.min(1, dt * 1.6)); if (P.walk && P.y < 2.5 && ahead(P.x, P.z, .7, 2) < 6 && c.v < 1 && Math.random() < dt * .25) onHonk(c); for (const p of peds) if (p.cross) ahead(p.x, p.z, .4, 1.5);
       for (const s of this.C.sig) { const dx = s.nx - c.x, dz = s.nz - c.z; if (Math.abs(dx) + Math.abs(dz) > 28) continue; const a = dx * f + dz * q - hl; if (a > -1 && a < 16 && Math.abs(-dx * q + dz * f) < 5 && Math.abs(Math.cos(s.yaw - c.yaw)) > .8 && sigState(s, this.t) !== 2) tv = Math.min(tv, Math.max(0, (a - 1) * .8)); }
       c.braking = tv < c.v - .5; c.v += clamp(tv - c.v, -11 * dt, 3.2 * dt); if (c.v < .15) { c.v = Math.max(0, c.v); c.stuck += dt; } else c.stuck = c.stuck > 9 && c.stuck < 13 ? c.stuck + dt : 0;
-      c.s += c.v * dt; if (c.s >= c.e.L) { const nd = c.d > 0 ? c.e.b : c.e.a, opt = this.roads.out[nd].filter(x => x.e !== c.e && (c.type !== 'bus' || x.e.cls < 3) && x.e.cls < 4 && x.e.L > 1); const nx = opt.length ? pick(opt) : this.roads.out[nd].find(x => x.e === c.e && c.type !== 'bus'); if (!nx) { this.dyn.splice(i, 1); continue; } c.s -= c.e.L; c.e = nx.e; c.d = nx.d; }
+      c.s += c.v * dt; if (c.s >= c.e.L) { const nd = c.d > 0 ? c.e.b : c.e.a, all = this.roads.out[nd].filter(x => x.e !== c.e && (c.type !== 'bus' || x.e.cls < 3) && x.e.cls < 4 && x.e.L > 1), far = x => x.d > 0 ? x.e.b : x.e.a, live = all.filter(x => this.roads.out[far(x)].some(y => y.e !== x.e && y.e.cls < 4)), opt = live.length ? live : all, H = c.hist ||= [], N = this.C.nodes; H.push(c.e); if (H.length > 40) H.shift(); c.hd ??= c.yaw; let nx = null, sum = 0; const W = opt.map(x => { const n = N[far(x)], a = Math.atan2(n[0] - N[nd][0], n[1] - N[nd][1]), k = Math.max(0, Math.cos(a - c.hd)); const w = (.12 + k * k) * (H.includes(x.e) ? .02 : 1) * [1.5, 1.3, 1, .6][x.e.cls]; sum += w; return w; }); let k = Math.random() * sum; opt.some((x, i) => (k -= W[i]) <= 0 && (nx = x)); if (live.length && Math.max(...W) < .1) c.hd = Math.random() * 6.28; if (!nx && far0 > 70) { this.dyn.splice(i, 1); continue; } nx ||= this.roads.out[nd].find(x => x.e === c.e && c.type !== 'bus'); if (!nx) { this.dyn.splice(i, 1); continue; } c.s -= c.e.L; c.e = nx.e; c.d = nx.d; }
       const la = 3.2 + c.v * .35; this.roads.at(c.e, c.s + la, this.offset(c), c.d, o); let tx = o.x, tz = o.z; if (c.s + la > c.e.L) { tx += Math.sin(o.yaw) * (c.s + la - c.e.L); tz += Math.cos(o.yaw) * (c.s + la - c.e.L); }
       const ty = Math.atan2(tx - c.x, tz - c.z), dy = clamp(angDiff(c.yaw, ty), -1.2, 1.2); c.steer = lerp(c.steer, clamp(dy, -.6, .6), dt * 8); c.yaw += clamp(dy, -1, 1) * Math.min(1, dt * (1 + c.v * .5)); c.x += Math.sin(c.yaw) * c.v * dt; c.z += Math.cos(c.yaw) * c.v * dt; c.spin += c.v * dt / this.T[c.type].r;
       this.roads.at(c.e, c.s, this.offset(c), c.d, o); const er = Math.hypot(o.x - c.x, o.z - c.z); if (er > .3) { const k = Math.min(1, dt * (er > 5 ? 2.5 : .9)) * Math.min(1, c.v / 2); c.x += (o.x - c.x) * k; c.z += (o.z - c.z) * k; }
@@ -108,7 +119,7 @@ export class Cars {
     for (const n in this.T) {
       const t = this.T[n]; let i = 0, f = 0;
       for (const c of this.dyn) {
-        if (c.type !== n || i > 68) continue; const near = c.mine || Math.hypot(c.x - P.x, c.z - P.z) < 45; M.compose(v.set(c.x, c.y || 0, c.z), q.setFromEuler(E.set(c.pitch || 0, c.yaw, c.roll || 0, 'YXZ')), one); col.set(c.color);
+        if (c.type !== n || i > 68) continue; const near = c.mine || Math.hypot(c.x - P.x, c.z - P.z) < 45; M.compose(v.set(c.x, (c.y || 0) + (c.free ? Math.abs(Math.sin(c.roll || 0)) * .85 + (1 - Math.cos(c.roll || 0)) * .7 + Math.abs(Math.sin(c.pitch || 0)) * 1.6 : 0), c.z), q.setFromEuler(E.set(c.pitch || 0, c.yaw, c.roll || 0, 'YXZ')), one); col.set(c.color);
         if (near) { t.iBody.setMatrixAt(i, M); t.iBody.setColorAt(i, col); t.iPl.forEach(p => p.setMatrixAt(i, M)); t.iWheel.forEach((w, k) => { X.compose(t.wp[k], q.setFromEuler(E.set(c.spin % 6.2832, k < 2 ? c.steer * 1 : 0, 0, 'YXZ')), one); W.multiplyMatrices(M, X); w.setMatrixAt(i, W); }); i++; } else { t.iFar.setMatrixAt(f, M); t.iFar.setColorAt(f++, col); }
         for (const [sx, z, y, r, G, B, on] of [[.62, t.len * .97, .78, 1, .93, .8, night], [-.62, t.len * .97, .78, 1, .93, .8, night], [.66, -t.len, .95, 1, .06, .03, c.braking ? 1 : night * .4], [-.66, -t.len, .95, 1, .06, .03, c.braking ? 1 : night * .4]]) if (on > .05 && g < 298) { v.set(sx * (n === 'bus' ? 1.6 : 1), y * (n === 'suv' ? 1.1 : 1), z).applyMatrix4(M); gp.setXYZ(g, v.x, v.y, v.z); gc.setXYZ(g++, r * on, G * on, B * on); }
         if (night > .1 && b < 69) this.beam.setMatrixAt(b++, M);
@@ -132,25 +143,6 @@ export class Human {
     this.mx = new THREE.AnimationMixer(o); this.a = {}; for (const k in src.clips) this.a[k] = this.mx.clipAction(src.clips[k]); this.cur = null; this.play('idle', 0);
   }
   play(n, fade = .2, once) { if (this.cur === n || !this.a[n]) return; const a = this.a[n], p = this.a[this.cur]; a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity); a.clampWhenFinished = !!once; a.timeScale = 1; a.play(); if (p) { a.crossFadeFrom(p, fade); } this.cur = n; }
-}
-const TALK = ['בוקר טוב! איזה יום יפה ברחובות.', 'טעמת כבר את הפלאפל ברחוב הרצל?', 'פעם כל האזור הזה היה פרדסים, ילד.', 'ראית את המגדל של מאיץ החלקיקים במכון ויצמן? נראה כמו חללית!', 'אני ממהר לאוטובוס, סליחה!', 'חתולי הרחוב פה הכי חמודים בארץ.', 'בסופר מחפשים קופאי, שמעת?', 'אם אתה רעב, במאפייה יש בורקס חם.', 'יאללה, נתראה!', 'הכלב שלי ברח לי פעם עד הפארק. מאז אני רץ יותר מהר.', 'בפרדס אפשר לקטוף תפוזים ולמכור אותם בשוק.', 'תיזהר בכביש, יש פה מלא מכוניות.', 'הנכד שלי לומד במכון ויצמן. מדען אמיתי!', 'שמעתי שבערב השקיעה פה מדהימה.', 'אחי, בוא לשחק כדורגל במגרש!', 'איזה חום... אני הולכת לקנות גלידה.'];
-export class Peds {
-  constructor(scene, roads, src, n, solids) { this.solids = solids; this.scene = scene; this.roads = roads; this.src = src; this.l = []; const W = ['#fff', '#9fc4e8', '#e8b9a0', '#b9d8a8', '#d8d0ff', '#ffe08a', '#444c58', '#a83a3a']; for (let i = 0; i < n; i++) { const k = ['man', 'woman', 'elder', 'man', 'woman', 'boy'][i % 6], p = new Human(src[k], { hue: Math.random() * 6.28, white: pick(W) }); p.k = k; p.s0 = .93 + Math.random() * .1; p.g.scale.setScalar(p.s0 * (k === 'boy' ? .93 : 1)); p.g.visible = false; p.off = 1; scene.add(p.g); this.l.push(p); } }
-  place(p, x, z, r0, r1) { for (let q = 0; q < 8; q++) { const a = Math.random() * 6.28, r = r0 + Math.random() * (r1 - r0), n = this.roads.near(x + Math.cos(a) * r, z + Math.sin(a) * r, 40, 3); if (!n || !n.e.ok) continue; p.e = n.e; p.s = n.s; p.d = Math.random() < .5 ? 1 : -1; p.sd = Math.random() < .5 ? 1 : -1; p.off = 0; p.sp = p.k === 'elder' ? 1 : 1.25 + Math.random() * .25; const o = this.roads.at(p.e, p.s, p.sd * (p.e.w / 2 + 2), p.d); if (this.solids.inside(o.x, o.z)) { p.off = 1; continue; } p.x = o.x; p.z = o.z; p.yaw = o.yaw; p.g.visible = true; p.wait = 0; return; } }
-  tick(dt, P, cars) {
-    const o = {}; for (const p of this.l) {
-      if (p.off) { this.place(p, P.x, P.z, this.first ? 35 : 12, 75); continue; } const d = Math.hypot(p.x - P.x, p.z - P.z); if (d > 95) { p.off = 1; p.g.visible = false; continue; }
-      if (p.talk > 0) { p.talk -= dt; p.yaw += angDiff(p.yaw, Math.atan2(P.x - p.x, P.z - p.z)) * dt * 6; p.play('talk'); } else {
-        p.s += p.sp * dt; if (p.s > p.e.L) { const nd = p.d > 0 ? p.e.b : p.e.a, opt = []; for (const e of this.roads.grid.get(Math.floor(p.x / 40) + ',' + Math.floor(p.z / 40)) || []) if (e !== p.e && e.cls < 4 && e.ok && (e.a === nd || e.b === nd)) opt.push(e); if (opt.length) { const e = pick(opt); p.d = e.a === nd ? 1 : -1; p.e = e; } else p.d = -p.d, p.sd = -p.sd; p.s = 0; }
-        this.roads.at(p.e, clamp(p.s + 1.5, 4, Math.max(4, p.e.L - 4)), p.sd * (p.e.w / 2 + 1.75), p.d, o); if (this.solids.inside(o.x, o.z)) this.roads.at(p.e, clamp(p.s + 1.5, 4, Math.max(4, p.e.L - 4)), p.sd * (p.e.w / 2 - .5), p.d, o); const dx = o.x - p.x, dz = o.z - p.z, m = Math.hypot(dx, dz); p.cross = m > 5; const near = cars.dyn.some(c => c.v > 2 && Math.hypot(c.x + Math.sin(c.yaw) * 6 - p.x, c.z + Math.cos(c.yaw) * 6 - p.z) < 5);
-        if (p.cross && near) p.play('idle'); else if (m > .2) { const v = p.sp * (m > 3 ? 1.35 : 1) * Math.min(1, m); p.x += dx / m * v * dt; p.z += dz / m * v * dt; p.yaw += angDiff(p.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 6); p.play('walk'); if (p.a.walk) p.a.walk.timeScale = p.sp / 1.25; }
-        if (d < .8 && P.walk) { p.x += (p.x - P.x) * dt * 3; p.z += (p.z - P.z) * dt * 3; }
-      }
-      p.g.position.set(p.x, .13, p.z); p.g.rotation.y = p.yaw; p.acc = (p.acc || 0) + dt; if (p.acc >= (d < 14 ? 0 : d < 32 ? .032 : d < 60 ? .065 : .13)) { p.mx.update(p.acc); p.acc = 0; }
-    } this.first = true;
-  }
-  nearest(x, z, r) { let b = null; for (const p of this.l) if (!p.off) { const d = Math.hypot(p.x - x, p.z - z); if (d < r) { r = d; b = p; } } return b; }
-  say(p) { p.talk = 5; return pick(TALK); }
 }
 export class Pet {
   constructor(scene, glb, kind) { this.kind = kind; this.g = new THREE.Group(); this.m = glb.scene.clone(true); this.m.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material.metalness = 0; o.material.roughness = .9; o.material.metalnessMap = o.material.roughnessMap = null; } }); this.g.add(this.m); scene.add(this.g); this.x = this.z = 0; this.t = Math.random() * 9; this.yaw = 0; }

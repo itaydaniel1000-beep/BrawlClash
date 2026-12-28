@@ -126,7 +126,7 @@ export function tickSignals(C, t) {
 // ---------------------------------------------------------------- sky
 export class Sky {
   constructor(scene, renderer, q) {
-    this.scene = scene; this.u = { sun: { value: new THREE.Vector3() }, top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sc: { value: new THREE.Color() }, night: U.night, time: U.time, cloud: { value: .45 }, env: { value: 0 } };
+    this.scene = scene; this.cheap = !q.ao && q.shadow < 2000; this.u = { sun: { value: new THREE.Vector3() }, top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sc: { value: new THREE.Color() }, night: U.night, time: U.time, cloud: { value: .45 }, env: { value: 0 } };
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: this.u, vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position=p.xyww; }', fragmentShader: `
       varying vec3 d; uniform vec3 sun,top,hor,sc; uniform float night,time,cloud,env;
@@ -149,7 +149,7 @@ export class Sky {
     const C = (x) => new THREE.Color(x); const top = C('#0b1838').lerp(C('#1f5fb4'), day).lerp(C('#39508c'), gold * .6), hor = C('#27344f').lerp(C('#b5d0e6'), day).lerp(C('#f0a05c'), gold * .75), sc = C('#fff3dc').lerp(C('#ff9440'), gold);
     top.lerp(C('#59646f').multiplyScalar(.15 + .85 * day), r * .85); hor.lerp(C('#9aa3ab').multiplyScalar(.15 + .85 * day), r * .85);
     this.u.top.value.copy(top); this.u.hor.value.copy(hor); this.u.sc.value.copy(sc); this.u.cloud.value = lerp(.42, .95, r); this.scene.fog.color.copy(hor).multiplyScalar(.96); this.scene.fog.density = lerp(.00062, .0019, r);
-    const moon = night > .85; this.dir = moon ? new THREE.Vector3(-s.x, .7, -s.z).normalize() : s; this.sun.color.copy(moon ? C('#8fb0ff') : sc); this.sun.intensity = moon ? 1 : 4.1 * smooth(-.02, .3, el) * (1 - r * .86); this.hemi.intensity = lerp(.55, .45, day); this.day = day;
+    const moon = night > .85; this.dir = moon ? new THREE.Vector3(-s.x, .7, -s.z).normalize() : s; this.sun.color.copy(moon ? C('#8fb0ff') : sc); this.sun.intensity = moon ? 1 : 4.1 * smooth(-.02, .3, el) * (1 - r * .86); this.hemi.intensity = lerp(.55, .45, day); if (this.cheap) { const k = Math.PI * lerp(1.5, .78, day); this.hemi.color.set('#bcd4ff').multiplyScalar(.45).add(hor.clone().lerp(top, .5).multiplyScalar(k)); this.hemi.groundColor.set('#8d7a5e').multiplyScalar(.45).add(C('#8f8672').multiplyScalar((.06 + day * .75 * (1 - r * .4)) * k * .8).add(hor.clone().multiplyScalar(.25))); this.hemi.intensity = 1; } this.day = day;
     if (Math.abs(h - this.lastEnv) > (h > 5 && h < 7.5 || h > 16 && h < 19.6 ? .16 : .5) || Math.abs(r - this.lastR) > .2) { this.lastEnv = h; this.lastR = r; this.u.env.value = 1; this.floor.color.set('#8f8672').multiplyScalar(.06 + day * .75 * (1 - r * .4)); const old = this.rt; this.rt = this.pm.fromScene(this.envScene, 0, .1, 20); this.scene.environment = this.rt.texture; this.scene.environmentIntensity = lerp(1.5, .78, day); old && old.dispose(); this.u.env.value = 0; }
   }
   follow(p, cam, dt) {

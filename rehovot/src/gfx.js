@@ -21,9 +21,23 @@ class ScenePass extends Pass {
   setSize(w, h) { this.rt.setSize(w, h); }
   render(r, w, read) { r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.camera); r.setRenderTarget(read); this.q.render(r); }
 }
+// weak computers: same materials, much cheaper light. One sun without the glossy maths, the sky light only as a colour,
+// and reflections only on things that really shine (glass, cars, water)
+function cheapLight() {
+  const S = THREE.ShaderChunk;
+  S.lights_physical_pars_fragment = S.lights_physical_pars_fragment.replace('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', 'if(material.roughness<.45){ vec3 hv=normalize(directLight.direction+geometryViewDir); float n=mix(220.,24.,material.roughness/.45); reflectedLight.directSpecular += irradiance*material.specularColor*pow(saturate(dot(geometryNormal,hv)),n)*n*.04; }');
+  // soft shadow edge from 4 smart samples instead of 17
+  S.shadowmap_pars_fragment = S.shadowmap_pars_fragment.replace(/#if defined\( SHADOWMAP_TYPE_PCF \)[\s\S]*?#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \)/, `#if defined( SHADOWMAP_TYPE_PCF )
+      vec2 ts=vec2(1.)/shadowMapSize, uv=shadowCoord.xy*shadowMapSize-.5, f=fract(uv); uv=(floor(uv)+.5)*ts;
+      shadow=mix(mix(texture2DCompare(shadowMap,uv,shadowCoord.z),texture2DCompare(shadowMap,uv+vec2(ts.x,0.),shadowCoord.z),f.x),mix(texture2DCompare(shadowMap,uv+vec2(0.,ts.y),shadowCoord.z),texture2DCompare(shadowMap,uv+ts,shadowCoord.z),f.x),f.y);
+    #elif defined( SHADOWMAP_TYPE_PCF_SOFT )`);
+  S.lights_fragment_maps = `#if defined(USE_ENVMAP) && defined(STANDARD)
+    if(material.roughness<.45) radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness); else radiance+=irradiance*.2;
+  #endif`;
+}
 export class Gfx {
   constructor(canvas, q) {
-    this.q = q; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.q = q; if (!q.ao && q.shadow < 2000) cheapLight(); const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.shadowMap.enabled = true; r.shadowMap.type = q.ao ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = .82; r.info.autoReset = false;
     this.cam = new THREE.PerspectiveCamera(62, 1, .25, 4200); this.scale = 1;
     if (!q.ao) { this.light(); addEventListener('resize', () => this.size()); return; }
@@ -45,7 +59,7 @@ export class Gfx {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         c=gl_FragColor.rgb; float l=dot(c,vec3(.3,.6,.1)); c=mix(vec3(l),c,1.1); c=mix(c,c*c*(3.-2.*c),.22); vec2 q=u-.5; c*=1.-dot(q,q)*.32; gl_FragColor=vec4(c,1.); }` }));
-    this.direct = true; this.scale = 1; this.size();
+    this.direct = true; this.size(); this.scale = this.q.shadow < 2000 ? Math.min(1, Math.max(.6, Math.sqrt(1.25e6 / (this.w * this.h)))) : 1;
   }
   size() {
     const w = innerWidth, h = innerHeight; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const pr = Math.min(devicePixelRatio, this.q.pr); this.r.setPixelRatio(pr); this.r.setSize(w, h, false);

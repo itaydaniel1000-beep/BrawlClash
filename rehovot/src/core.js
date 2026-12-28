@@ -112,6 +112,12 @@ export class Solids {
       if (c) return o;
     } return null;
   }
+  // highest thing under the feet: a roof or the top of a car
+  floor(x, z, y) {
+    let h = 0; for (const o of this.polys.get(Math.floor(x / 24) * 100003 + Math.floor(z / 24)) || []) { if (o.h > y + .45 || o.h <= h) continue; const p = o.p; let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; if (c) h = o.h; }
+    for (const o of this.g.get(Math.floor(x / CS) * 100003 + Math.floor(z / CS)) || []) if (o.c && !o.off && o.h < 3 && o.h <= y + .3 && o.h > h && Math.hypot(o.x - x, o.z - z) < o.r + .1) h = o.h;
+    return h;
+  }
   // push a circle out of everything; returns true when something was hit
   resolve(P, r, y = 0, skip = null) {
     let hit = false;
