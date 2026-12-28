@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>רחובות | עולם תלת מימד</title>
+<meta name="description" content="העיר רחובות בתלת מימד, לפי המפה האמיתית: לטייל, לנהוג, לעבוד, לקנות ולגור.">
+<meta name="theme-color" content="#1b3a5c">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='36' r='24' fill='%23f58a12'/><path d='M32 14q10-12 22-6-6 12-22 6' fill='%233f8f3a'/></svg>">
+<style>
+:root{--ink:#fff;--glass:rgba(16,26,40,.58);--line:rgba(255,255,255,.14);--or:#ff8a1f}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#0d1a2b;color:var(--ink);font:500 16px/1.4 "Segoe UI","Heebo",Arial,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.glass{background:var(--glass);backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);border:1px solid var(--line)}
+#title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:clamp(24px,6vw,84px);background:linear-gradient(0deg,rgba(8,18,34,.78),rgba(8,18,34,0) 62%);transition:opacity .6s}
+#title h1{font-size:clamp(64px,13vw,176px);line-height:.95;font-weight:900;letter-spacing:-.02em;text-shadow:0 8px 50px rgba(0,0,0,.35)}
+#go{margin-top:26px;font-weight:800;font-size:24px;padding:14px 46px;border-radius:14px;background:var(--or);color:#1d0f00;box-shadow:0 10px 34px rgba(255,120,20,.35);transition:transform .15s,opacity .4s;opacity:0;pointer-events:none}
+#go:hover{transform:translateY(-2px)}.ready #go{opacity:1;pointer-events:auto}
+#load{margin-top:20px;width:260px;height:4px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden}#load i{display:block;height:100%;width:4%;background:var(--or);transition:width .25s}.ready #load{visibility:hidden}
+#osm{position:fixed;left:14px;bottom:10px;font-size:12px;opacity:.75;color:#fff}.play #osm{display:none}
+.play #title{opacity:0;pointer-events:none}
+#hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .5s}.play #hud{opacity:1}.shot #hud{display:none}
+#stat{position:absolute;top:16px;right:16px;border-radius:16px;padding:12px 16px;min-width:190px}
+#stat .top{display:flex;align-items:baseline;gap:12px;justify-content:space-between}#money{font-size:22px;font-weight:800}#clock{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}#day{font-size:13px;opacity:.75}
+#needs{margin-top:8px;display:grid;gap:5px}#needs div{display:flex;align-items:center;gap:8px;font-size:13px}#needs span{width:20px;text-align:center}#needs u{flex:1;height:7px;border-radius:7px;background:rgba(255,255,255,.16);overflow:hidden;text-decoration:none}#needs i{display:block;height:100%;border-radius:7px;transition:width .3s}
+#needs .low u{animation:bl .8s infinite alternate}@keyframes bl{to{background:rgba(255,60,60,.75)}}
+#mm{position:absolute;bottom:18px;left:18px;width:190px;text-align:center}#mini{width:190px;height:190px;border-radius:50%;border:4px solid rgba(255,255,255,.9);box-shadow:0 8px 30px rgba(0,0,0,.35);pointer-events:auto;cursor:pointer;display:block}
+#street{display:inline-block;margin-bottom:8px;padding:4px 14px;border-radius:8px;background:#12489c;border:2px solid #fff;font-weight:700;font-size:15px;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#prompt{position:absolute;left:50%;bottom:15%;transform:translate(-50%,14px);opacity:0;border-radius:14px;padding:10px 18px;display:flex;gap:12px;align-items:center;font-weight:700;font-size:18px;transition:.16s;white-space:nowrap}#prompt.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+kbd{font:800 15px "Segoe UI",Arial;background:#fff;color:#17202c;border-radius:7px;padding:3px 10px}
+#toast{position:absolute;left:50%;top:22px;transform:translate(-50%,-20px);opacity:0;padding:11px 24px;border-radius:14px;font-weight:700;font-size:18px;transition:.22s;max-width:min(620px,60vw);text-align:center;white-space:pre-wrap}#toast.on{opacity:1;transform:translate(-50%,0)}
+#job{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);font-weight:800;font-size:17px;color:#ffd9b0;text-shadow:0 1px 6px #000}
+#speed{position:absolute;right:28px;bottom:20px;font-size:68px;font-weight:900;line-height:1;text-shadow:0 3px 18px rgba(0,0,0,.55);font-variant-numeric:tabular-nums}#speed:not(:empty)::after{content:"קמ״ש";font-size:16px;margin-inline-start:8px;font-weight:700}
+#tp{position:absolute;top:16px;left:16px;width:52px;height:52px;border-radius:16px;font-size:24px;pointer-events:auto}
+#panel{position:fixed;inset:0;display:none;place-items:center;background:rgba(6,12,22,.42)}#panel.on{display:grid}
+#box{width:min(560px,94vw);max-height:86vh;border-radius:22px;padding:20px;display:flex;flex-direction:column;background:rgba(17,28,44,.93);border:1px solid var(--line);box-shadow:0 30px 90px rgba(0,0,0,.5)}
+#box header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}#ptitle{font-size:24px;font-weight:800}#x{width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.1);font-size:19px}
+#pbody{overflow:auto;display:grid;gap:8px;touch-action:pan-y}
+.row{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:13px;background:rgba(255,255,255,.07);font-size:18px;font-weight:600;text-align:right;transition:background .12s}.row:hover{background:rgba(255,138,31,.24)}.row b{margin-inline-start:auto;color:#ffc48a;white-space:nowrap}.row:disabled{opacity:.42}.row small{opacity:.7;font-weight:500;margin-inline-start:6px}.ic{font-size:24px}
+.apps #pbody{grid-template-columns:repeat(4,1fr);gap:12px}.app{padding:16px 6px;border-radius:18px;background:rgba(255,255,255,.08);font-weight:700}.app span{display:block;font-size:36px;margin-bottom:4px}.app:hover{background:rgba(255,138,31,.26)}
+.two #pbody{grid-template-columns:1fr 1fr}.two #box,.map #box{width:min(1000px,95vw)}.task{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:11px;background:rgba(255,255,255,.06)}.task i{width:20px;height:20px;border-radius:6px;border:2px solid rgba(255,255,255,.45);flex:none}.task.ok i{background:#4fce86;border-color:#4fce86}.task.ok{opacity:.62}.task b{margin-inline-start:auto;color:#ffc48a;font-size:14px;white-space:nowrap}
+.map #pbody{height:68vh;overflow:hidden}.map canvas{width:100%;height:68vh;border-radius:14px;cursor:crosshair;touch-action:none}
+.big{font-size:22px;font-weight:700;text-align:center;padding:12px;grid-column:1/-1}.grid #pbody{grid-template-columns:1fr 1fr}.grid p{grid-column:1/-1;text-align:center}.opt{padding:14px;border-radius:13px;background:rgba(255,255,255,.1);font-weight:700;font-size:18px}.opt:hover,.opt.sel{background:var(--or);color:#1d0f00}.danger{margin-top:12px;background:rgba(220,60,60,.25)}
+.tubes #pbody{grid-template-columns:1fr 1fr;gap:14px}.tube{height:120px;border-radius:20px;background:var(--c);opacity:.42;transition:.1s}.tube.lit{opacity:1;box-shadow:0 0 50px var(--c)}
+.sw #pbody{grid-template-columns:repeat(3,1fr)}.swatch{height:96px;border-radius:18px;border:4px solid transparent}.swatch.sel{border-color:#fff}
+.set #pbody{grid-template-columns:repeat(3,1fr)}.set p,.set input,.set .danger{grid-column:1/-1}.set input{width:100%;accent-color:var(--or)}.keys{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px;font-size:14px}.keys kbd{margin-inline-end:6px;font-size:13px}
+.keysb #pbody{display:flex;direction:ltr;gap:4px;height:200px}.key{flex:1;background:#fbfaf5;color:#777;border-radius:0 0 8px 8px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:10px;touch-action:none}.key:active{background:#ffd9ad}
+#fade,#flash{position:fixed;inset:0;background:#05080d;opacity:0;pointer-events:none;transition:opacity .3s}#flash{background:#fff;transition:opacity .08s}#fade.on,#flash.on{opacity:1}
+.tb{display:none}.touch .tb{display:block;position:absolute;pointer-events:auto}#joy{left:24px;bottom:28px;width:130px;height:130px;border-radius:50%}#joy i{position:absolute;inset:36px;border-radius:50%;background:rgba(255,255,255,.75)}#tj,#tk{right:26px;bottom:30px;width:74px;height:74px;border-radius:50%;font-size:28px;text-align:center}#tk{right:112px}
+.touch #mm{bottom:auto;top:16px;left:80px;width:110px}.touch #mini{width:110px;height:110px}.touch #street{font-size:12px;max-width:110px;margin-bottom:4px}.touch #speed{bottom:120px;font-size:44px}.touch #prompt{bottom:24%}.touch #prompt kbd{display:none}
+@media(max-width:640px){.apps #pbody{grid-template-columns:repeat(3,1fr)}.two #pbody{grid-template-columns:1fr}#stat{min-width:140px;padding:8px 12px}#money{font-size:17px}#toast{top:170px;max-width:88vw}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title"><h1>רחובות</h1><button id="go">כניסה לעיר</button><div id="load"><i></i></div></div>
+<div id="osm" dir="ltr">© OpenStreetMap contributors</div>
+<div id="hud">
+  <div id="stat" class="glass"><div class="top"><span id="money"></span><span id="clock"></span><span id="day"></span></div><div id="needs"></div></div>
+  <button id="tp" class="glass" aria-label="טלפון">📱</button>
+  <div id="mm"><div id="street"></div><canvas id="mini" width="380" height="380"></canvas></div>
+  <div id="prompt" class="glass"><kbd>E</kbd><span></span></div>
+  <div id="toast" class="glass" role="status"></div><div id="job"></div><div id="speed"></div>
+  <div id="joy" class="tb glass"><i></i></div><button id="tj" class="tb glass" aria-label="קפיצה">⤴</button><button id="tk" class="tb glass" aria-label="בעיטה">⚽</button>
+</div>
+<div id="fade"></div><div id="flash"></div>
+<div id="panel"><div id="box"><header><span id="ptitle"></span><button id="x" aria-label="סגירה">✕</button></header><div id="pbody"></div></div></div>
+<script type="module" src="game.js"></script>
+</body>
+</html>
