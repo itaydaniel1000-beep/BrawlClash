@@ -70,8 +70,8 @@ export class Cars {
     for (let i = 0; i < st; i++) {
       c.x += Math.sin(c.yaw) * c.v * dt / st; c.z += Math.cos(c.yaw) * c.v * dt / st;
       for (const k of [o, 0, -o]) {
-        const P = { x: c.x + Math.sin(c.yaw) * k, z: c.z + Math.cos(c.yaw) * k }, ox = P.x, oz = P.z; let h = this.solids.resolve(P, .93, .16); for (const d of this.dyn) if (d !== c) for (const q of [-1.3, 0, 1.3]) { const ex = P.x - d.x - Math.sin(d.yaw) * q, ez = P.z - d.z - Math.cos(d.yaw) * q, m = Math.hypot(ex, ez); if (m < 1.85 && m > .01) { P.x += ex / m * (1.85 - m); P.z += ez / m * (1.85 - m); h = true; d.v *= .5; } }
-        if (h) { const dx = P.x - ox, dz = P.z - oz, m = Math.hypot(dx, dz); if (m > 1e-4) { c.x += dx; c.z += dz; const f = Math.sin(c.yaw), q = Math.cos(c.yaw), into = -(dx * f + dz * q) / m * Math.sign(c.v); if (k) c.yaw += (dx * q - dz * f) * Math.sign(k) * .12; if (into > .2) { hit = Math.max(hit, Math.abs(c.v) * into); c.v *= 1 - into * .85; } } }
+        const P = { x: c.x + Math.sin(c.yaw) * k, z: c.z + Math.cos(c.yaw) * k }, ox = P.x, oz = P.z; let h = this.solids.resolve(P, .86, .16); for (const d of this.dyn) if (d !== c) for (const q of [-1.3, 0, 1.3]) { const ex = P.x - d.x - Math.sin(d.yaw) * q, ez = P.z - d.z - Math.cos(d.yaw) * q, m = Math.hypot(ex, ez); if (m < 1.85 && m > .01) { P.x += ex / m * (1.85 - m); P.z += ez / m * (1.85 - m); h = true; d.v *= .5; } }
+        if (h) { const dx = P.x - ox, dz = P.z - oz, m = Math.hypot(dx, dz); if (m > 1e-4) { c.x += dx; c.z += dz; const f = Math.sin(c.yaw), q = Math.cos(c.yaw), into = -(dx * f + dz * q) / m * Math.sign(c.v); if (k) c.yaw += clamp((dx * q - dz * f) * Math.sign(k) * .32, -.05, .05); if (into > .2) { hit = Math.max(hit, Math.abs(c.v) * into); c.v *= 1 - into * into * .8 * (1 - Math.exp(-dt / st * 60)); } } }
       }
     }
     if (hit > 2.5) onHit(hit); const [x0, z0, x1, z1] = this.C.b; if (c.x < x0 + 5 || c.x > x1 - 5 || c.z < z0 + 5 || c.z > z1 - 5) c.v *= -.3; c.x = clamp(c.x, x0 + 5, x1 - 5); c.z = clamp(c.z, z0 + 5, z1 - 5); c.spin += c.v * dt / this.T[c.type].r;
@@ -146,7 +146,7 @@ export class Peds {
         if (p.cross && near) p.play('idle'); else if (m > .2) { const v = p.sp * (m > 3 ? 1.35 : 1) * Math.min(1, m); p.x += dx / m * v * dt; p.z += dz / m * v * dt; p.yaw += angDiff(p.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 6); p.play('walk'); if (p.a.walk) p.a.walk.timeScale = p.sp / 1.25; }
         if (d < .8 && P.walk) { p.x += (p.x - P.x) * dt * 3; p.z += (p.z - P.z) * dt * 3; }
       }
-      p.g.position.set(p.x, .13, p.z); p.g.rotation.y = p.yaw; if (d < 60 || Math.random() < .3) p.mx.update(d < 60 ? dt : dt * 3);
+      p.g.position.set(p.x, .13, p.z); p.g.rotation.y = p.yaw; p.acc = (p.acc || 0) + dt; if (p.acc >= (d < 14 ? 0 : d < 32 ? .032 : d < 60 ? .065 : .13)) { p.mx.update(p.acc); p.acc = 0; }
     } this.first = true;
   }
   nearest(x, z, r) { let b = null; for (const p of this.l) if (!p.off) { const d = Math.hypot(p.x - x, p.z - z); if (d < r) { r = d; b = p; } } return b; }

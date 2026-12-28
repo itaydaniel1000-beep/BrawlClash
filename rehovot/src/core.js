@@ -73,16 +73,18 @@ export class Field {
       const a = this.grid.get(i + ',' + j); if (a) for (const it of a) { const d = Math.hypot(it.x - x, it.z - z); if (d < r && !it.off) f(it, d); }
     }
   }
+  stale(x, z, step) { return !this.last ? 1e9 : Math.hypot(x - this.last[0], z - this.last[1]) - step; }
   update(x, z, step = 10, scale = 1) {
-    if (this.last && Math.hypot(x - this.last[0], z - this.last[1]) < step) return;
-    this.last = [x, z]; const L = this.lods, n = L.map(() => 0);
-    this.near(x, z, L[L.length - 1].r * scale, (it, d) => {
-      let k = 0; while (d > L[k].r * scale) k++;
+    if (this.stale(x, z, step) < 0) return false;
+    this.last = [x, z]; const L = this.lods, n = L.map(() => 0), R = L.map(l => l.r * scale), col = L.some(l => l.mesh.some(m => m.instanceColor));
+    this.near(x, z, R[R.length - 1], (it, d) => {
+      let k = 0; while (d > R[k]) k++;
       const ms = L[k].mesh, i = n[k]; if (i >= ms[0].cap) return; n[k]++;
-      const s = it.s ?? 1; M.compose(V.set(it.x, it.y || 0, it.z), Q.setFromAxisAngle(UP, it.yaw || 0), SC.set(s, it.sy ?? s, s));
-      for (const m of ms) { m.setMatrixAt(i, M); if (m.instanceColor) m.setColorAt(i, COL.set(it.color ?? '#fff')); }
+      if (!it._m || it._y !== it.yaw || it._x !== it.x) { const s = it.s ?? 1; M.compose(V.set(it.x, it.y || 0, it.z), Q.setFromAxisAngle(UP, it.yaw || 0), SC.set(s, it.sy ?? s, s)); it._m = new Float32Array(M.elements); it._y = it.yaw; it._x = it.x; }
+      if (col && !it._c) { COL.set(it.color ?? '#fff'); it._c = [COL.r, COL.g, COL.b]; }
+      for (const m of ms) { m.instanceMatrix.array.set(it._m, i * 16); if (m.instanceColor) m.instanceColor.array.set(it._c, i * 3); }
     });
-    L.forEach((l, k) => l.mesh.forEach(m => { m.count = n[k]; m.visible = n[k] > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }));
+    L.forEach((l, k) => l.mesh.forEach(m => { m.count = n[k]; m.visible = n[k] > 0; if (!n[k]) return; for (const [q, w] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) if (q) { q.clearUpdateRanges(); q.addUpdateRange(0, n[k] * w); q.needsUpdate = true; } })); return true;
   }
   set visible(v) { this.lods.forEach(l => l.mesh.forEach(m => m.material.visible = v)); }
 }

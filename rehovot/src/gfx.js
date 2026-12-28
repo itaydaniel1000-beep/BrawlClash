@@ -9,7 +9,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 export const QUAL = {
   high: { shadow: 4096, shadowR: 125, ao: true, bloom: true, pr: 1.5, dist: 1, msaa: 4 },
   mid: { shadow: 2048, shadowR: 80, ao: false, bloom: false, pr: 1, dist: .72, msaa: 2 },
-  low: { shadow: 1024, shadowR: 60, ao: false, bloom: false, pr: .85, dist: .45, msaa: 0 }
+  low: { shadow: 1024, shadowR: 45, ao: false, bloom: false, pr: 1, dist: .5, msaa: 0 }
 };
 // draws the scene once (with MSAA + depth texture), the depth is reused for ambient occlusion
 class ScenePass extends Pass {
@@ -26,6 +26,7 @@ export class Gfx {
     this.q = q; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.shadowMap.enabled = true; r.shadowMap.type = q.ao ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = .82; r.info.autoReset = false;
     this.cam = new THREE.PerspectiveCamera(62, 1, .25, 4200); this.scale = 1;
+    if (!q.ao) { this.light(); addEventListener('resize', () => this.size()); return; }
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, }); this.c = new EffectComposer(r, rt);
     this.rp = new ScenePass(this.cam, q.msaa); this.c.addPass(this.rp);
     if (q.ao) { this.ao = new GTAOPass(new THREE.Scene(), this.cam, 4, 4); this.ao.setGBuffer(this.rp.rt.depthTexture); this.ao.updateGtaoMaterial({ radius: .9, distanceExponent: 1.4, thickness: 1.2, scale: 1, samples: 16 }); this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 9, rings: 2, samples: 16 }); this.ao.blendIntensity = .85; { const f = this.ao.setSize.bind(this.ao); this.ao.setSize = (w, h) => f(Math.ceil(w * .6), Math.ceil(h * .6)); } this.c.addPass(this.ao); }
@@ -34,6 +35,26 @@ export class Gfx {
     this.grade = new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 u; void main(){u=uv; gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'varying vec2 u; uniform sampler2D tDiffuse; void main(){ vec3 c=texture2D(tDiffuse,u).rgb; float l=dot(c,vec3(.3,.6,.1)); c=mix(vec3(l),c,1.1); c=mix(c,c*c*(3.-2.*c),.22); vec2 q=u-.5; c*=1.-dot(q,q)*.32; gl_FragColor=vec4(c,1.); }' }); this.c.addPass(this.grade);
     this.size(); addEventListener('resize', () => this.size());
   }
-  size() { const w = innerWidth, h = innerHeight; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const pr = Math.min(devicePixelRatio, this.q.pr) * this.scale; this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.c.setPixelRatio(pr); this.c.setSize(w, h); }
-  render(scene) { this.r.shadowMap.autoUpdate = false; if (this.q.ao || scene !== this.last || (this.n = (this.n || 0) + 1) % 2) this.r.shadowMap.needsUpdate = true; this.last = scene; this.r.info.reset(); this.rp.scene = scene; this.c.render(); }
+  // light path: scene into one buffer (only a part of it when the computer is slow, so changing resolution never re-allocates anything), then one full screen pass
+  light() {
+    if (this.direct) return; const d = new THREE.DepthTexture(4, 4); d.type = THREE.UnsignedIntType; this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.q.msaa, depthTexture: d });
+    this.fin = new FullScreenQuad(new THREE.ShaderMaterial({ toneMapped: true, depthTest: false, depthWrite: false, uniforms: { t: { value: this.rt.texture }, s: { value: new THREE.Vector2(1, 1) }, px: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 u; void main(){u=uv; gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader: `varying vec2 u; uniform sampler2D t; uniform vec2 s,px; void main(){ vec2 p=min(u*s,s-px*.6); vec3 c=min(texture2D(t,p).rgb,vec3(30.));
+        if(s.x<.97){ vec3 n=min(texture2D(t,p+vec2(0.,px.y)).rgb,vec3(30.))+min(texture2D(t,p-vec2(px.x,0.)).rgb,vec3(30.))+min(texture2D(t,min(p+vec2(px.x,0.),s-px*.6)).rgb,vec3(30.))+min(texture2D(t,p-vec2(0.,px.y)).rgb,vec3(30.)); vec3 a=n*.25; c=max(c+clamp((c-a)*.35,-.12,.12),0.); }
+        gl_FragColor=vec4(c,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        c=gl_FragColor.rgb; float l=dot(c,vec3(.3,.6,.1)); c=mix(vec3(l),c,1.1); c=mix(c,c*c*(3.-2.*c),.22); vec2 q=u-.5; c*=1.-dot(q,q)*.32; gl_FragColor=vec4(c,1.); }` }));
+    this.direct = true; this.scale = 1; this.size();
+  }
+  size() {
+    const w = innerWidth, h = innerHeight; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const pr = Math.min(devicePixelRatio, this.q.pr); this.r.setPixelRatio(pr); this.r.setSize(w, h, false);
+    if (this.direct) { this.w = Math.floor(w * pr); this.h = Math.floor(h * pr); this.rt.setSize(this.w, this.h); this.fin.material.uniforms.px.value.set(1 / this.w, 1 / this.h); } else { this.c.setPixelRatio(pr); this.c.setSize(w, h); }
+  }
+  render(scene, shadow = true) {
+    const r = this.r; r.shadowMap.autoUpdate = false; if (shadow || scene !== this.last) r.shadowMap.needsUpdate = true; this.last = scene; r.info.reset();
+    if (!this.direct) { this.rp.scene = scene; this.c.render(); return; }
+    const w = Math.max(64, Math.round(this.w * this.scale)), h = Math.max(64, Math.round(this.h * this.scale)); this.rt.viewport.set(0, 0, w, h); this.rt.scissor.set(0, 0, w, h); this.rt.scissorTest = true; this.fin.material.uniforms.s.value.set(w / this.w, h / this.h);
+    r.setRenderTarget(this.rt); r.clear(); r.render(scene, this.cam); r.setRenderTarget(null); this.fin.render(r);
+  }
 }
