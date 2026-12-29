@@ -3,7 +3,7 @@
    מתחברים לשניים במקביל ושולחים לשניהם, כך שאם אחד נופל השני ממשיך. כל הודעה ממוספרת,
    ומי שמקבל אותה פעמיים מתעלם מהעותק. מה שמגיע מבחוץ נבדק ב-app.js לפני שמשתמשים בו. */
 const Net = (() => {
-  const ROOT = 'snails-itay-v1';
+  const ROOT = 'snails-itay-v2';
   const BROKERS = new URLSearchParams(location.search).get('mqtt')?.split(',') // לבדיקות
     || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
   const id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -23,7 +23,7 @@ const Net = (() => {
       c.on('connect', () => c.subscribe(my + '/+', e => { if (!e) { clearTimeout(t); ok(); } }));
       c.on('error', () => {});
       c.on('message', (topic, data) => {
-        const from = topic.slice(my.length + 1); if (from === id || base !== my || data.length > 2000) return;
+        const from = topic.slice(my.length + 1); if (from === id || base !== my || data.length > 3000) return;
         let m; try { m = JSON.parse(data.toString()); } catch { return; }
         if (!m || typeof m !== 'object') return;
         if (!m.bye) { if (!Number.isInteger(m.k)) return; const s = seen.get(from) || new Set(); if (s.has(m.k)) return; s.add(m.k); if (s.size > 60) s.delete(s.values().next().value); seen.set(from, s); if (seen.size > 200) seen.delete(seen.keys().next().value); }
