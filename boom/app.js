@@ -288,7 +288,7 @@ function setMode(m) {
   bg = look.bg; setLook(bg, look.ink);
   mode = m; paint(); over = false; clicks = score = endsAt = 0; lives = LIVES; target = null;
   stopHolds(); clearInterval(tick); cancelAnimationFrame(aimRaf);
-  document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+  setBusy(false);
   for (const id of ['end', 'big', 'target', 'count']) $(id).hidden = true;
   $('name').textContent = '';
   $('hint').replaceChildren(HINTS[m][0], document.createElement('br'), HINTS[m][1]);
@@ -303,12 +303,14 @@ function best(n, fewer) { // השיא נשמר במכשיר, אם הדפדפן �
 function finish(n, text, fewer) {
   over = true; stopHolds(); clearInterval(tick); cancelAnimationFrame(aimRaf);
   $('big').hidden = $('target').hidden = $('count').hidden = true; $('name').textContent = '';
-  const old = best(n, fewer);
+  const old = best(n, fewer); setBusy(false);
   $('endScore').textContent = text;
   $('endBest').textContent = (fewer ? !old || n < old : n > old) ? 'שיא חדש!' : `השיא שלך: ${old}`;
   $('end').hidden = false;
+  $('endBoard').hidden = mode !== 'time'; $('nameForm').hidden = true;
+  if (mode === 'time' && n) Board.played(n);
   // רגע של המתנה, שלא יילחץ בטעות באמצע רצף לחיצות
-  $('again').disabled = true; setTimeout(() => { $('again').disabled = false; if (over) $('again').focus({ preventScroll: true }); }, 800);
+  $('again').disabled = true; setTimeout(() => { $('again').disabled = false; if (over && $('nameForm').hidden && !document.querySelector('dialog[open]')) $('again').focus({ preventScroll: true }); }, 800);
 }
 
 /* לחיצה ארוכה: כל אצבע יורה אפקטים ומאיצה, גם תוך כדי גרירה */
@@ -337,7 +339,7 @@ function tapTime(x, y) {
 
 /* מטרות: המטרה מתכווצת, וכל תפיסה מזרזת את הבאה */
 function placeTarget(first) {
-  const r = clamp(Math.min(W, H) * .13, 40, 80), top = $('bar').offsetHeight + 24, low = H - 80;
+  const r = clamp(Math.min(W, H) * .13, 40, 80), top = 24, low = H - 80;
   target = { r, x: first ? W / 2 : rnd(r + 10, W - r - 10), y: first ? H * .66 : rnd(top + r, Math.max(top + r + 1, low - r)), t0: performance.now(), life: first ? Infinity : Math.max(650, 1900 * .96 ** score) };
   const s = $('target').style; s.width = s.height = r * 2 + 'px'; s.fontSize = r / 4 + 'px'; $('target').hidden = false;
   cancelAnimationFrame(aimRaf); aimStep();
@@ -396,6 +398,7 @@ function tapInk(x, y) {
 
 function press(x, y, id) {
   if (over) return;
+  setBusy(true);
   if (mode === 'hold') startHold(id, x, y);
   else if (mode === 'time') tapTime(x, y);
   else if (mode === 'aim') tapAim(x, y);
@@ -409,7 +412,95 @@ canvas.addEventListener('keyup', () => stopHold('key'));
 canvas.addEventListener('blur', () => stopHold('key'));
 addEventListener('blur', stopHolds);
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopHolds(); });
-$('modes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.mode); });
+
+/* ---------- תפריט ----------
+   בזמן משחק הכפתור שקוף ולחיצות עוברות דרכו. הוא חוזר אחרי שנייה וחצי בלי לחיצות,
+   ובמצבים עם תוצאה רק כשהסיבוב נגמר. */
+let busyTimer = 0;
+function setBusy(on) {
+  clearTimeout(busyTimer); document.body.classList.toggle('busy', on);
+  if (on) busyTimer = setTimeout(function calmDown() { if (holds.size || endsAt || (mode === 'aim' && score)) busyTimer = setTimeout(calmDown, 500); else setBusy(false); }, 1500);
+}
+const plural = { time: n => `${n} לחיצות`, aim: n => `${n} מטרות`, ink: n => `${n} לחיצות` };
+const read = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const write = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+function openMenu() {
+  if (document.querySelector('dialog[open]')) return;
+  stopHolds();
+  if (!over && (endsAt || (mode === 'aim' && score))) setMode(mode); // יצאו באמצע סיבוב
+  document.querySelectorAll('[data-best]').forEach(e => { const n = +read('boom-best-' + e.dataset.best); e.textContent = n ? 'שיא: ' + plural[e.dataset.best](n) : ''; });
+  $('menu').showModal(); $('menu').scrollTop = 0;
+}
+$('menuBtn').addEventListener('click', openMenu);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { e.preventDefault(); openMenu(); } });
+$('packs').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { $('menu').close(); setMode(b.dataset.mode); canvas.focus({ preventScroll: true }); } });
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+
+/* ---------- לוח המובילים ----------
+   שורה אחת לכל מכשיר ב-Firebase, אחת לכל הזמנים ואחת ליום. בלי רשת התוצאה
+   נשמרת במכשיר ונשלחת בפעם הבאה. */
+const Board = (() => {
+  const DB = 'https://monopol-f7039-default-rtdb.firebaseio.com/boom-leaderboard';
+  const MAX = 400, TOP = 20; // יותר מ-400 לחיצות ב-10 שניות זה לא אמיתי
+  let tab = 'day', turn = 0;
+  let id = read('boom-id'); if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); write('boom-id', id); }
+  const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
+  const path = t => t === 'all' ? 'all' : 'day/' + today();
+  const mine = t => t === 'all' ? +read('boom-best-time') || 0 : (([d, n]) => d === today() ? +n : 0)((read('boom-day') || '').split('|'));
+  async function call(where, body) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 8000);
+    try { const r = await fetch(`${DB}/${where}.json`, { signal: c.signal, ...(body ? { method: 'PUT', body: JSON.stringify(body) } : {}) }); if (!r.ok) throw Error(r.status === 401 ? 'closed' : 'net'); return await r.json(); }
+    finally { clearTimeout(t); }
+  }
+  async function sync() {
+    const name = read('boom-name'); if (!name) return;
+    for (const t of ['all', 'day']) {
+      const n = Math.min(MAX, mine(t)), stamp = `${path(t)}|${n}|${name}`;
+      if (n && read('boom-sent-' + t) !== stamp) { await call(`${path(t)}/${id}`, { name, score: n, at: { '.sv': 'timestamp' } }); write('boom-sent-' + t, stamp); }
+    }
+  }
+  async function load() {
+    const my = ++turn, t = tab;
+    document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t));
+    $('rows').replaceChildren(); $('retry').hidden = true; $('rename').hidden = !read('boom-name'); $('boardMsg').textContent = 'טוען…';
+    let data;
+    try { await sync(); data = await call(path(t)); }
+    catch (e) {
+      if (my !== turn) return;
+      const n = mine(t);
+      $('boardMsg').textContent = (e.message === 'closed' ? 'הלוח המשותף עוד לא פתוח.' : 'הלוח לא נטען. בדקו את החיבור לאינטרנט ונסו שוב.') + (n ? ` השיא שלך במכשיר הזה: ${n}.` : '');
+      $('retry').hidden = false; return;
+    }
+    if (my !== turn) return;
+    const all = Object.entries(data || {}).filter(([, v]) => v && Number.isInteger(v.score) && v.score > 0 && v.score <= MAX && typeof v.name === 'string' && v.name.trim())
+      .sort((a, b) => b[1].score - a[1].score || a[1].at - b[1].at);
+    $('boardMsg').textContent = all.length ? '' : t === 'day' ? 'עוד אין תוצאות היום. שחקו 10 שניות ותהיו ראשונים.' : 'עוד אין תוצאות. שחקו 10 שניות ותהיו ראשונים.';
+    $('rows').append(...all.flatMap(([k, v], i) => {
+      if (i >= TOP && k !== id) return [];
+      const li = document.createElement('li'), name = document.createElement('bdi'), n = document.createElement('span');
+      name.textContent = v.name.slice(0, 12); n.textContent = v.score; if (k === id) li.className = 'me';
+      li.append(String(i + 1), name, n); return [li];
+    }));
+  }
+  function open(t) { tab = t || 'day'; $('menu').close(); if (!$('board').open) $('board').showModal(); load(); }
+  async function played(n) {
+    if (n > mine('day')) write('boom-day', today() + '|' + n);
+    if (read('boom-name')) return sync().catch(() => {});
+    try { await call('day/' + today()); } catch { return; } // לא מבקשים כינוי כשאין לאן לשלוח
+    if (over && mode === 'time' && !$('board').open) askName();
+  }
+  function askName() { $('nameForm').hidden = false; $('nick').value = read('boom-name') || ''; }
+  $('nameForm').addEventListener('submit', e => { e.preventDefault(); const v = $('nick').value.replace(/\s+/g, ' ').trim().slice(0, 12); if (!v) return $('nick').focus(); write('boom-name', v); $('nameForm').hidden = true; $('nick').blur(); open(); });
+  $('openBoard').addEventListener('click', () => open()); $('endBoard').addEventListener('click', () => open());
+  $('retry').addEventListener('click', load);
+  $('rename').addEventListener('click', () => {
+    $('board').close(); if (mode !== 'time') setMode('time');
+    if (!over) { const n = mine('all'); over = true; $('hint').classList.add('gone'); $('endScore').textContent = 'שינוי כינוי'; $('endBest').textContent = n ? `השיא שלך: ${n}` : ''; $('endBoard').hidden = false; $('again').disabled = false; $('end').hidden = false; }
+    askName(); $('nick').focus();
+  });
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.tab; load(); } });
+  return { played };
+})();
 $('again').addEventListener('click', () => { setMode(mode); canvas.focus({ preventScroll: true }); });
 // אייפון מרשה צליל רק בסוף נגיעה
 addEventListener('pointerup', wake); addEventListener('touchend', wake);

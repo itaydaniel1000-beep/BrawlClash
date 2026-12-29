@@ -1,0 +1,22 @@
+{
+  "rules": {
+    "boom-leaderboard": {
+      "all": {
+        ".read": true,
+        "$id": {
+          ".write": "newData.exists() && (!data.exists() || newData.child('score').val() >= data.child('score').val())",
+          ".validate": "newData.hasChildren(['name','score','at']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 12 && newData.child('score').isNumber() && newData.child('score').val() > 0 && newData.child('score').val() <= 400 && newData.child('at').val() === now"
+        }
+      },
+      "day": {
+        "$day": {
+          ".read": true,
+          "$id": {
+            ".write": "newData.exists() && (!data.exists() || newData.child('score').val() >= data.child('score').val())",
+            ".validate": "newData.hasChildren(['name','score','at']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 12 && newData.child('score').isNumber() && newData.child('score').val() > 0 && newData.child('score').val() <= 400 && newData.child('at').val() === now"
+          }
+        }
+      }
+    }
+  }
+}
