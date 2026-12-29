@@ -1,5 +1,5 @@
 // כל הצלילים נוצרים בדפדפן, בלי קבצים
-let ac; const A = () => (ac ||= new (window.AudioContext || window.webkitAudioContext)());
+let ac; const A = () => ac || (ac = new (window.AudioContext || window.webkitAudioContext)());
 export const unlock = async () => { try { await A().resume(); } catch {} return ready(); };
 export const ready = () => ac?.state === 'running';
 export const ctx = () => A();

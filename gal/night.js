@@ -1,5 +1,5 @@
 // הלילה: ירח שמטפס, קרן אור שפוגעת בארמון שבים, והשערים שנפתחים
-import { mix, theme, fit, loop, calm } from './sea.js?v=9';
+import { mix, theme, fit, loop, calm } from './sea.js?v=10';
 const ez = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
 const rnd = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 // חלונות הארמון, אחד לכל אורח: [מרכז, תחתית, חצי רוחב, גובה, תור ההדלקה בפתיחה]. הסדר מפוזר כדי שהאור יתפזר בארמון
@@ -10,7 +10,7 @@ export function night(canvas, get) {
   let P = null, H0 = null, n0 = null, ev = null; const still = calm();
   return loop(canvas, t => {
     const [x, w, h] = fit(canvas), o = get(), q = o.q ?? -1, th = theme(), g = th.gold, lite = mix(g, '#fffbe8', .72), mid = mix(g, th.bg, .45);
-    P ??= o.p; H0 ??= o.hz; P += ((q >= 0 ? Math.max(o.p, ez(0, 1.7, q)) : o.p) - P) * (still ? 1 : q >= 0 ? .16 : .05); H0 += (o.hz - H0) * (still ? 1 : .06); if (q >= 1.75) P = 1; if (still) t = 4;
+    P = P ?? o.p; H0 = H0 ?? o.hz; P += ((q >= 0 ? Math.max(o.p, ez(0, 1.7, q)) : o.p) - P) * (still ? 1 : q >= 0 ? .16 : .05); H0 += (o.hz - H0) * (still ? 1 : .06); if (q >= 1.75) P = 1; if (still) t = 4;
     const hz = h * H0, bh = Math.min(h * (o.k || .27), w * .52), cx = w / 2, beam = ez(1.7, 2.5, q), glow = ez(2.4, 3.7, q), doors = ez(3.9, 5.5, q), zoom = 1 + ez(4.6, 7.6, q) * 1.5, lum = .25 + P * .75;
     const r = Math.min(w, h) * .068, zy = Math.max(r * 1.6, Math.min(h * .1, hz - bh * 1.62 - r * 1.5)), a = .06 + P * (Math.PI / 2 - .06), mx = cx + Math.cos(a) * Math.min(w * .43, h * .7), my = hz - Math.sin(a) * (hz - zy);
     x.fillStyle = th.bg; x.fillRect(0, 0, w, h); x.save(); const gy = hz - bh * .12; x.translate(cx, gy); x.scale(zoom, zoom); x.translate(-cx, -gy);

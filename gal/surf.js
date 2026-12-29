@@ -1,5 +1,5 @@
 // גלישה של גל: קופצים מעל סלעים ואוספים שניצלים
-import { mix, theme, fit, loop } from './sea.js?v=9';
+import { mix, theme, fit, loop } from './sea.js?v=10';
 export function surf(canvas, { score, end, hop, eat, off }) {
   let G = null, W = 0, H = 0, acc = 0, last = 0, hold = false;
   const wy = (X, t) => H * .66 + Math.sin(X * .0062) * H * .045 + Math.sin(X * .0021 + 1) * H * .035;
@@ -25,11 +25,12 @@ export function surf(canvas, { score, end, hop, eat, off }) {
     x.fillStyle = th.ink; x.beginPath(); x.ellipse(0, 0, 33, 5.5, 0, 0, 7); x.fill(); l('#c0392b', 3, [-24, 0], [24, 0]); l('#20466b', 7.5, [-13, -4], [-9, -14], [-1, -21 + b]); l('#20466b', 7.5, [12, -4], [10, -15], [1, -21 + b]); l('#ffffff', 13, [0, -24 + b], [3, -37 + b]); l('#f0c39c', 5, [3, -37 + b], [-11, -34 + b], [-20, -41 + b]); l('#f0c39c', 5, [3, -37 + b], [15, -36 + b], [23, -44 + b]);
     x.fillStyle = '#f0c39c'; x.beginPath(); x.arc(5, -51 + b, 9, 0, 7); x.fill(); x.fillStyle = '#4a2c17'; x.beginPath(); x.arc(4.4, -53 + b, 9.4, Math.PI * .92, Math.PI * 1.88); x.lineTo(1, -52 + b); x.closePath(); x.fill(); x.fillStyle = '#2f7fc1'; x.beginPath(); x.ellipse(1.5, -60.5 + b, 6.5, 3.2, -.25, Math.PI, 0); x.fill(); x.fillStyle = '#2a1a10'; x.beginPath(); x.arc(10, -51 + b, 1.3, 0, 7); x.fill(); l('#8a3b22', 1.6, [8, -46.6 + b], [11.5, -47.5 + b]); x.restore(); };
   // מגע: בזמן גלישה כל המסך קופץ. לפני ואחרי, נגיעה קצרה מתחילה והחלקה גוללת את הדף
-  const run = () => G.on && !G.dead, box = canvas.parentElement, free = e => !e.target.closest?.('button,a,input,textarea,select,label,dialog'), idle = e => free(e) && canvas.closest('main').contains(e.target) && !e.target.closest('.board'); let at = null, touched = -9999;
+  const run = () => G.on && !G.dead, box = canvas.parentElement, free = e => !e.target.closest?.('button,a,input,textarea,select,label,dialog'), idle = e => free(e) && canvas.closest('main').contains(e.target) && !e.target.closest('.board'); let at = null;
   const begin = () => { const r = box.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) box.scrollIntoView({ block: 'center' }); tap(); hold = false; };
-  const ts = e => { touched = performance.now(); at = null; if (run()) { if (free(e)) { if (e.cancelable) e.preventDefault(); tap(); } } else if (e.touches.length === 1 && idle(e)) at = [e.touches[0].clientX, e.touches[0].clientY]; };
-  const te = e => { hold = false; touched = performance.now(); const p = e.changedTouches[0], a = at; at = null; if (a && !run() && Math.hypot(p.clientX - a[0], p.clientY - a[1]) < 30) { if (e.cancelable) e.preventDefault(); begin(); } }, tc = () => { hold = false; at = null; };
-  const dn = e => { if (e.pointerType === 'touch' || performance.now() - touched < 700 || e.button) return; if (run() ? free(e) : box.contains(e.target)) { e.preventDefault(); run() ? tap() : begin(); } }, up = () => { hold = false; }, kd = e => { if ([' ', 'ArrowUp'].includes(e.key) && !e.repeat && !e.target.closest?.('button,a,input,select')) { e.preventDefault(); tap(); } };
-  const L = off ? [] : [['touchstart', ts], ['touchend', te], ['touchcancel', tc], ['pointerdown', dn], ['pointerup', up], ['keydown', kd], ['keyup', up], ['blur', up]]; for (const [k, f] of L) addEventListener(k, f, { passive: false }); if (location.hostname === '127.0.0.1') window.__surf = { get: () => G, tap };
+  // כל סוגי המגע (אצבע, עט, עכבר) מגיעים כ-pointer. touch רק לדפדפן שאין בו pointer
+  const down = (e, x, y) => { at = null; if (run()) { if (free(e)) { if (e.cancelable) e.preventDefault(); tap(); } } else if (idle(e)) at = [x, y]; };
+  const lift = (x, y) => { hold = false; const a = at; at = null; if (a && !run() && Math.hypot(x - a[0], y - a[1]) < 30) begin(); }, off2 = () => { hold = false; at = null; };
+  const kd = e => { if ([' ', 'ArrowUp'].includes(e.key) && !e.repeat && !e.target.closest?.('button,a,input,select')) { e.preventDefault(); tap(); } }, still = e => { if (run() && free(e) && e.cancelable) e.preventDefault(); };
+  const L = off ? [] : [...(window.PointerEvent ? [['pointerdown', e => { if (!e.button) down(e, e.clientX, e.clientY); }], ['pointerup', e => lift(e.clientX, e.clientY)], ['pointercancel', off2], ['touchstart', still]] : [['touchstart', e => down(e, e.touches[0].clientX, e.touches[0].clientY)], ['touchend', e => lift(e.changedTouches[0].clientX, e.changedTouches[0].clientY)], ['touchcancel', off2]]), ['keydown', kd], ['keyup', off2], ['blur', off2]]; for (const [k, f] of L) addEventListener(k, f, { passive: false }); if (location.hostname === '127.0.0.1') window.__surf = { get: () => G, tap };
   return () => { kill(); for (const [k, f] of L) removeEventListener(k, f); };
 }
