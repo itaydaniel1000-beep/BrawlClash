@@ -1,5 +1,5 @@
 // גלישה של גל: קופצים מעל סלעים ואוספים שניצלים
-import { mix, theme, fit, loop } from './sea.js?v=11';
+import { mix, theme, fit, loop } from './sea.js?v=12';
 export function surf(canvas, { score, end, hop, eat, off }) {
   let G = null, W = 0, H = 0, acc = 0, last = 0, hold = false;
   const wy = (X, t) => H * .66 + Math.sin(X * .0062) * H * .045 + Math.sin(X * .0021 + 1) * H * .035;
@@ -26,7 +26,8 @@ export function surf(canvas, { score, end, hop, eat, off }) {
     x.fillStyle = '#f0c39c'; x.beginPath(); x.arc(5, -51 + b, 9, 0, 7); x.fill(); x.fillStyle = '#4a2c17'; x.beginPath(); x.arc(4.4, -53 + b, 9.4, Math.PI * .92, Math.PI * 1.88); x.lineTo(1, -52 + b); x.closePath(); x.fill(); x.fillStyle = '#2f7fc1'; x.beginPath(); x.ellipse(1.5, -60.5 + b, 6.5, 3.2, -.25, Math.PI, 0); x.fill(); x.fillStyle = '#2a1a10'; x.beginPath(); x.arc(10, -51 + b, 1.3, 0, 7); x.fill(); l('#8a3b22', 1.6, [8, -46.6 + b], [11.5, -47.5 + b]); x.restore(); };
   // מגע: בזמן גלישה כל המסך קופץ. לפני ואחרי, נגיעה קצרה מתחילה והחלקה גוללת את הדף
   const run = () => G.on && !G.dead, box = canvas.parentElement, free = e => !e.target.closest?.('button,a,input,textarea,select,label,dialog'), idle = e => free(e) && canvas.closest('main').contains(e.target) && !e.target.closest('.board'); let at = null;
-  const begin = () => { const r = box.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) box.scrollIntoView({ block: 'center' }); tap(); hold = false; };
+  const inView = () => { const r = box.getBoundingClientRect(), n = document.querySelector('.admin aside'), low = n && getComputedStyle(n).position === 'fixed' ? n.getBoundingClientRect().top : innerHeight; if (r.top < 0 || r.bottom > low) box.scrollIntoView({ block: 'center' }); }; // בלוח המנהל המשחק לא נשאר מאחורי הפס למטה
+  const begin = () => { inView(); tap(); hold = false; }; if (document.querySelector('.admin')) setTimeout(inView, 120);
   // כל סוגי המגע (אצבע, עט, עכבר) מגיעים כ-pointer. touch רק לדפדפן שאין בו pointer
   const down = (e, x, y) => { at = null; if (run()) { if (free(e)) { if (e.cancelable) e.preventDefault(); tap(); } } else if (idle(e)) at = [x, y]; };
   const lift = (x, y) => { hold = false; const a = at; at = null; if (a && !run() && Math.hypot(x - a[0], y - a[1]) < 30) begin(); }, off2 = () => { hold = false; at = null; };
