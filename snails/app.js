@@ -146,7 +146,7 @@ function resize() {
   const ow = W, oh = H;
   W = innerWidth; H = innerHeight; D = Math.min(devicePixelRatio || 1, 2);
   stage.width = W * D; stage.height = H * D;
-  if (ow) for (const p of pets) for (const q of p.pts) { q.x *= W / ow; q.y *= H / oh; }
+  if (ow) for (const p of [...pets, ...(mine ? [mine] : []), ...[...others.values()].map(o => o.p)]) for (const q of p.pts) { q.x *= W / ow; q.y *= H / oh; }
   couch = document.createElement('canvas'); couch.width = W; couch.height = H;
   const x = couch.getContext('2d'), l = x.createRadialGradient(W * .4, H * .5, 20, W * .45, H * .5, Math.max(W, H) * .75);
   l.addColorStop(0, '#7d5c45'); l.addColorStop(.5, '#523a2b'); l.addColorStop(1, '#24170f');
@@ -168,6 +168,7 @@ function resize() {
 }
 
 /* ---------- snails on the couch ---------- */
+let mine = null; const others = new Map();     // the shared couch
 let pets = [], crumbs = [], held = null, chosen = null;
 const PK = () => clamp(Math.min(W, H) / 560, .72, 1.05);
 function pet(d, px = rnd(W * .12, W * .88), py = rnd(H * .33, H * .72), a = rnd(0, TAU)) {
@@ -225,9 +226,10 @@ function face() {
 }
 
 /* ---------- screens ---------- */
-const SCREENS = ['home', 'order', 'work', 'finish', 'shop'];
+const SCREENS = ['home', 'order', 'work', 'finish', 'shop', 'join', 'net'];
 let mode = 'home', order = null, choice = {}, job = null, prize = null;
 function show(m) {
+  if (mode === 'net' && m !== 'net') closeNet();
   mode = m; SCREENS.forEach(s => $(s).hidden = s !== m);
   $('coinNum').textContent = S.coins; held = null; choosePet(null);
   if (m === 'home') $('goFree').disabled = pets.length >= MAXPETS;
@@ -414,6 +416,132 @@ function openShop() {
   };
 }
 
+/* ---------- shared couch ---------- */
+/* everyone sends their own snail a few times a second; the others just follow it */
+const PHRASES = ['היי!', 'איזה שבלול!', 'מי מביא פירורים?', 'מרוץ!', 'חחח', 'תודה!', 'ביי'];
+const HE = v => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 12) : '';
+const num = (v, a, b) => Number.isFinite(v) ? clamp(v, a, b) : null;
+function cleanSnail(d) {            // never trust what comes from outside
+  if (!d || !CORDS.some(c => c.id === d.c) || !TIPS.some(t => t.id === d.t) || !Array.isArray(d.s) || d.s.length < 1 || d.s.length > 24) return null;
+  const s = d.s.map(v => num(v, .6, 1.8)); if (s.includes(null)) return null;
+  return { c: d.c, t: d.t, s, n: HE(d.n) || 'שבלול', q: num(d.q, 1, 3) === null ? 1 : Math.round(clamp(d.q, 1, 3)) };
+}
+const MAXOTHERS = 11, yTop = () => H * .2, ySpan = () => H - 200 - yTop();
+let room = '', bringing = 0, offer = null, asked = null, saying = { i: -1, n: 0, t: 0 }, sentAt = 0, joinTurn = 0, gone = new Set();
+const note = t => { $('who2').textContent = t; note.until = performance.now() + 3500; };
+function openJoin() {
+  if (!S.snails.length) { openOrder(true); return; }
+  show('join'); $('nick').value = S.nick || ''; $('joinMsg').textContent = ''; $('enter').disabled = false; bringing = clamp(bringing, 0, S.snails.length - 1);
+  if (!$('code').value) $('code').value = HE(new URLSearchParams(location.search).get('couch'));
+  snailButtons($('bring'), S.snails.map((d, i) => i), i => { bringing = i; for (const b of $('bring').children) b.setAttribute('aria-pressed', +b.dataset.i === i); });
+  for (const b of $('bring').children) b.setAttribute('aria-pressed', +b.dataset.i === bringing);
+}
+function snailButtons(box, list, go) {
+  box.replaceChildren(...list.map(i => {
+    const d = S.snails[i], b = document.createElement('button'), sw = document.createElement('i');
+    b.type = 'button'; b.dataset.i = i; sw.className = 'sw'; sw.style.background = swatch(cordOf(d.c)); b.append(sw, d.n); b.onclick = () => go(i); return b;
+  }));
+}
+$('joinForm').onsubmit = async e => {
+  e.preventDefault(); const nick = HE($('nick').value); if (!nick) return $('nick').focus();
+  S.nick = nick; save(); document.activeElement?.blur(); const my = ++joinTurn, code = HE($('code').value).toLowerCase();
+  $('enter').disabled = true; $('joinMsg').textContent = 'מתחברים…'; others.clear(); gone.clear();
+  try { await Net.join(code ? 'c-' + code : 'all', onNet); }
+  catch { if (my === joinTurn && mode === 'join') { $('joinMsg').textContent = 'לא הצלחנו להתחבר. בודקים את האינטרנט ומנסים שוב.'; $('enter').disabled = false; } return; }
+  if (my !== joinTurn || mode !== 'join') { if (my === joinTurn) Net.leave(); return; }
+  room = code; crumbs = []; mine = pet(S.snails[bringing]); saying = { i: -1, n: 0, t: 0 }; note.until = 0; show('net'); cash();
+};
+function closeNet() { Net.leave(); others.clear(); mine = null; crumbs = []; asked = offer = null; $('gift').hidden = true; }
+function pulse() {
+  if (mode !== 'net' || !mine) return; const h = mine.pts[mine.pts.length - 1], d = mine.d; sentAt = performance.now();
+  Net.send({ name: S.nick, d: { c: d.c, t: d.t, s: d.s, n: d.n, q: d.q }, x: +(h.x / W).toFixed(3), y: +((h.y - yTop()) / ySpan()).toFixed(3), a: +mine.a.toFixed(2), si: saying.i, sn: saying.n });
+}
+setInterval(pulse, 350);
+function onNet(from, m) {
+  if (m.bye) { others.delete(from); if (asked?.from === from) closeGift(); return; }
+  if (mode !== 'net' && mode !== 'join') return;
+  if (m.d) {
+    const d = cleanSnail(m.d), name = HE(m.name), x = num(m.x, 0, 1), y = num(m.y, -.2, 1.1), a = num(m.a, -1e4, 1e4); if (!d || !name || x === null || y === null || a === null) return;
+    let o = others.get(from);
+    if (!o) { if (others.size >= MAXOTHERS) return; o = { p: pet(d, x * W, yTop() + y * ySpan(), a), sn: m.sn, say: -1, st: 0 }; others.set(from, o); tone(660, .12, 'sine', .1, 880); }
+    if (JSON.stringify(o.p.d) !== JSON.stringify(d)) o.p = pet(d, x * W, yTop() + y * ySpan(), a);
+    Object.assign(o, { name, x, y, a, at: performance.now() });
+    if (m.sn !== o.sn) { o.sn = m.sn; if (PHRASES[m.si]) { o.say = m.si; o.st = performance.now(); tone(740, .08, 'sine', .1, 900); } }
+  } else if (mode === 'net' && Array.isArray(m.crumb)) {
+    const x = num(m.crumb[0], 0, 1), y = num(m.crumb[1], -.2, 1.1); if (x !== null && y !== null) crumb(x * W, yTop() + y * ySpan());
+  } else if (mode === 'net' && m.to === Net.id && typeof m.g === 'string' && m.g.length < 40) {
+    if (m.d2) {                                   // someone offers me a snail
+      const d = cleanSnail(m.d2), o = others.get(from); if (!d || !o) return;
+      if (gone.has(m.g)) return Net.send({ to: from, g: m.g, ok: gone.yes?.has(m.g) ? 1 : 0 });
+      if (asked || offer) return; if (S.snails.length >= MAXPETS) { gone.add(m.g); return Net.send({ to: from, g: m.g, ok: 0 }); }
+      asked = { from, g: m.g, until: performance.now() + 15000 }; $('gift').hidden = false; $('giftTitle').textContent = `${o.name} רוצה לתת לך את ${d.n} במתנה`; clink();
+      const b = (t, yes) => { const e = document.createElement('button'); e.type = 'button'; e.textContent = t; e.onclick = () => {
+        if (!asked) return; const q = asked; gone.add(q.g); if (yes) { (gone.yes ||= new Set()).add(q.g); S.snails.push(d); pets.push(pet(d)); save(); cash(); note(`${d.n} עבר לגור אצלך`); }
+        Net.send({ to: q.from, g: q.g, ok: yes ? 1 : 0 }); closeGift(); }; return e; };
+      $('giftList').replaceChildren(b('לקבל', true), b('לא, תודה', false));
+    } else if (offer?.g === m.g && offer.to === from) {   // the answer to my gift
+      const i = S.snails.indexOf(offer.d), name = others.get(from)?.name || 'השחקן';
+      if (m.ok === 1 && i >= 0) { S.snails.splice(i, 1); pets.splice(i, 1); bringing = Math.max(0, S.snails.indexOf(mine.d)); save(); cash(); note(`${offer.d.n} עבר אל ${name}`); }
+      else note(`${name} לא לקח את השבלול`);
+      offer = null;
+    }
+  }
+}
+function closeGift() { asked = null; $('gift').hidden = true; }
+function openGift(id) {
+  if (offer || asked) return; const o = others.get(id), list = S.snails.map((d, i) => i).filter(i => S.snails[i] !== mine.d);
+  $('gift').hidden = false;
+  $('giftTitle').textContent = list.length ? `איזה שבלול לתת ל${o.name.match(/^[א-ת]/) ? '' : '־'}${o.name}?` : 'כדי לתת מתנה צריך עוד שבלול חוץ מזה שהבאת.';
+  snailButtons($('giftList'), list, i => {
+    $('gift').hidden = true; if (!others.has(id)) return;
+    offer = { to: id, d: S.snails[i], g: Net.id + '-' + Date.now().toString(36), until: performance.now() + 20000, next: 0 }; note('שלחנו. מחכים לתשובה…');
+  });
+}
+function netDown(x, y) {
+  let best = 36, hit = null, who = null;
+  mine.pts.forEach((q, i) => { const d = Math.hypot(q.x - x, q.y - y); if (d < best) { best = d; hit = i; } });
+  for (const [id, o] of others) for (const q of o.p.pts) { const d = Math.hypot(q.x - x, q.y - y); if (d < best) { best = d; who = id; } }
+  if (who) return openGift(who);
+  if (!asked) $('gift').hidden = true;
+  if (hit !== null) { held = { p: mine, i: hit, x, y, sx: x, sy: y, moved: false }; tone(240, .1, 'sine', .12, 420); return; }
+  crumb(x, y); Net.send({ crumb: [+(x / W).toFixed(3), +((y - yTop()) / ySpan()).toFixed(3)] });
+}
+function label(p, name, say) {
+  const h = p.pts[p.pts.length - 1], x = clamp(h.x, 50, W - 50); g.textAlign = 'center'; g.direction = 'rtl'; g.lineJoin = 'round';
+  g.font = '600 16px Fredoka, Arial'; g.lineWidth = 4; g.strokeStyle = '#24160e'; g.strokeText(name, x, h.y + 46); g.fillStyle = '#fff3df'; g.fillText(name, x, h.y + 46);
+  if (!say) return;
+  g.font = '600 18px Fredoka, Arial'; const w = g.measureText(say).width + 26, cx = clamp(h.x, w / 2 + 6, W - w / 2 - 6), y = h.y - 84;
+  g.fillStyle = '#fff3df'; g.beginPath(); g.roundRect(cx - w / 2, y, w, 34, 17); g.fill(); g.beginPath(); g.moveTo(h.x - 7, y + 32); g.lineTo(h.x + 7, y + 32); g.lineTo(h.x, y + 44); g.fill(); g.fillStyle = '#24160e'; g.fillText(say, cx, y + 23);
+}
+function drawNet(dt, t) {
+  const now = performance.now(), L = 16 * PK();
+  crumbs.forEach(drawCrumb); crawl(mine, dt);
+  for (const [id, o] of others) {
+    if (now - o.at > 9000) { others.delete(id); if (asked?.from === id) closeGift(); continue; }
+    const p = o.p, h = p.pts[p.pts.length - 1], f = 1 - Math.exp(-dt * 7); p.ph += dt;
+    h.x += (o.x * W - h.x) * f; h.y += (yTop() + o.y * ySpan() - h.y) * f; p.a += Math.atan2(Math.sin(o.a - p.a), Math.cos(o.a - p.a)) * f; chain(p, p.pts.length - 1, L);
+    const c = crumbs.findIndex(c => Math.hypot(c.x - h.x, c.y - h.y) < 40 * PK()); if (c >= 0) { crumbs.splice(c, 1); p.food.push(p.pts.length); }
+    p.food = p.food.map(f => f - dt * 6).filter(f => f > -2); petDraw(p, t);
+  }
+  petDraw(mine, t);
+  for (const o of others.values()) label(o.p, o.name, now - o.st < 4000 ? PHRASES[o.say] : '');
+  label(mine, S.nick, now - saying.t < 4000 ? PHRASES[saying.i] : '');
+  if (offer) { if (now > offer.until || !others.has(offer.to)) { offer = null; note('לא הגיעה תשובה, השבלול נשאר אצלך'); } else if (now > offer.next) { offer.next = now + 1500; const d = offer.d; Net.send({ to: offer.to, g: offer.g, d2: { c: d.c, t: d.t, s: d.s, n: d.n, q: d.q } }); } }
+  if (asked && now > asked.until) { gone.add(asked.g); Net.send({ to: asked.from, g: asked.g, ok: 0 }); closeGift(); }
+  if (now > (note.until || 0)) {
+    const where = room ? `ספה ${room}` : 'הספה של כולם', txt = !Net.up() ? 'החיבור נפל, מתחברים שוב…' : others.size ? `${where}: ${others.size + 1} שחקנים. לחיצה על שבלול של מישהו נותנת מתנה.` : `${where}: רק אתם כאן בינתיים. שלחו קישור לחברים.`;
+    if ($('who2').textContent !== txt) $('who2').textContent = txt;
+  }
+}
+$('goNet').onclick = openJoin;
+$('phrases').innerHTML = PHRASES.map((p, i) => `<button type="button" data-i="${i}">${p}</button>`).join('');
+$('phrases').onclick = e => { const b = e.target.closest('button'); if (!b || performance.now() - saying.t < 700) return; saying = { i: +b.dataset.i, n: saying.n + 1, t: performance.now() }; tone(600, .08); pulse(); };
+$('copy').onclick = async () => {
+  const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('couch', room || ''); if (!room) u.search = '?couch';
+  try { await navigator.clipboard.writeText(u.href); note('הקישור הועתק'); } catch { note(u.href); }
+};
+addEventListener('pagehide', () => { if (mode === 'net') show('home'); });
+
 /* ---------- input ---------- */
 function choosePet(p) {
   chosen = p; $('pet').hidden = !p; if (!p) return;
@@ -426,6 +554,7 @@ let finger = null;
 stage.addEventListener('pointerdown', e => {
   if (finger !== null) return;
   const x = e.clientX, y = e.clientY; finger = e.pointerId; try { stage.setPointerCapture(finger); } catch { /* gone */ }
+  if (mode === 'net') return netDown(x, y);
   if (mode === 'home' || mode === 'finish') {
     let best = 34, hit = null;
     for (const p of mode === 'home' ? pets : [prize.pet]) p.pts.forEach((q, i) => { const d = Math.hypot(q.x - x, q.y - y); if (d < best) { best = d; hit = { p, i, x, y, sx: x, sy: y, moved: false }; } });
@@ -448,7 +577,7 @@ stage.addEventListener('pointermove', e => {
 });
 function up(e) {
   if (e.pointerId !== finger) return; finger = null;
-  if (held) { const h = held; held = null; if (!h.moved && mode === 'home') { h.p.hop = 1; tone(500, .14, 'sine', .14, 900); choosePet(h.p); } }
+  if (held) { const h = held; held = null; if (!h.moved && mode === 'home') { h.p.hop = 1; tone(500, .14, 'sine', .14, 900); choosePet(h.p); } if (!h.moved && mode === 'net') h.p.hop = 1; }
   if (mode === 'work' && job?.pull && !job.key) {
     const { cx, R } = geo(), P = job.pull, p = -job.side * (P.x - cx) / R;
     if (e.type === 'pointerup' && P.through && p > .15) tie(p); else job.pull = null;
@@ -457,6 +586,7 @@ function up(e) {
 stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
 const isGo = e => (e.key === ' ' || e.key === 'Enter') && !e.target.closest?.('button');
 addEventListener('keydown', e => {
+  if (e.target.matches?.('input')) return;
   if (e.key === 'Escape' && mode !== 'home' && mode !== 'finish') { job = null; show('home'); return; }
   if (mode !== 'work' || !isGo(e) || e.repeat || !job) return; e.preventDefault();
   if (job.stage === 'tips') clip(job.on[0] ? 1 : 0);
@@ -483,11 +613,12 @@ function frame(ms) {
   g.setTransform(D, 0, 0, D, 0, 0); g.drawImage(couch, 0, 0, W, H);
   if (mode === 'work' && job) return drawWork(dt, t);
   if (mode === 'finish' && prize) { const p = prize.pet; p.ph += dt; if (held) crawl(p, dt); else chain(p, p.pts.length - 1, 16 * PK()); return petDraw(p, t); }
+  if (mode === 'net') return drawNet(dt, t);
   crumbs.forEach(drawCrumb);
   pets.forEach(p => { if (mode === 'home') crawl(p, dt); petDraw(p, t); });
 }
 resize(); addEventListener('resize', resize);
 pets = S.snails.map((d, i) => i ? pet(d) : pet(d, W * .5 + Math.min(W * .3, 150), H * .47, -.35));
 if (!S.done) [[.8, .36], [.84, .385]].forEach(([x, y]) => crumbs.push({ x: W * x, y: H * y, r: 6, a: x * 9, s: [1, .7, 1.1, .8, 1.2, .9, .7] }));
-soundLabel(); show('home'); requestAnimationFrame(frame);
+soundLabel(); show('home'); if (new URLSearchParams(location.search).has('couch')) openJoin(); requestAnimationFrame(frame);
 }

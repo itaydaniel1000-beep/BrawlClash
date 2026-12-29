@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>שבלולי גיימינג</title>
-<meta name="claude:search" content="A Hebrew touch game about making gaming snails, the knotted hoodie-cord fidgets with two metal tips. The player takes orders, picks a cord, pulls loops through a ring knot by knot, clicks on the tips and earns coins for new cords. Finished snails crawl on a brown leather couch and eat crumbs. Crafting and fidget toy workshop game.">
+<meta name="claude:search" content="A Hebrew touch game about making gaming snails, the knotted hoodie-cord fidgets with two metal tips. The player takes orders, picks a cord, pulls loops through a ring knot by knot, clicks on the tips and earns coins for new cords. Finished snails crawl on a brown leather couch and eat crumbs, alone or on a shared couch with other players. Crafting and fidget toy workshop game.">
 <meta name="description" content="קושרים שרוך קשר אחרי קשר, מלבישים שני קצוות מתכת, והשבלול מתחיל לזחול על הספה.">
 <meta property="og:title" content="שבלולי גיימינג">
 <meta property="og:description" content="קושרים שרוך קשר אחרי קשר, מלבישים שני קצוות מתכת, והשבלול מתחיל לזחול על הספה.">
 <meta name="theme-color" content="#2a1c14">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2350382a'/%3E%3Cpath d='M50 90V44M50 46L30 14M50 46L70 14' stroke='%23fff3df' stroke-width='16' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <canvas id="stage" aria-label="שולחן העבודה והספה"></canvas>
@@ -26,6 +26,7 @@
   <div id="pet" hidden><b id="petName"></b><button id="sell" type="button"></button></div>
   <nav>
     <button id="goOrder" class="main" type="button">הזמנה חדשה</button>
+    <button id="goNet" type="button">ספה עם חברים</button>
     <button id="goFree" type="button">שבלול חופשי</button>
     <button id="goShop" type="button">חנות</button>
   </nav>
@@ -55,6 +56,26 @@
   <div id="goods"></div>
   <div class="row"><button class="back" type="button">חזרה לספה</button></div>
 </section>
-<script src="app.js"></script>
+<section id="join" class="sheet" hidden>
+  <h2>ספה עם חברים</h2><p>מביאים שבלול לספה אחת עם שחקנים אחרים. אפשר לזחול ביחד, לפזר פירורים ולתת שבלולים במתנה.</p>
+  <form id="joinForm">
+    <label for="nick">כינוי</label><input id="nick" maxlength="12" autocomplete="off" required>
+    <p class="note">כולם רואים את הכינוי, אז לא כותבים שם מלא.</p>
+    <label for="code">קוד לספה</label><input id="code" maxlength="12" autocomplete="off" placeholder="ריק = הספה של כולם">
+    <p class="note">חברים שכותבים אותו קוד נפגשים באותה ספה.</p>
+    <h3>איזה שבלול מביאים</h3><div id="bring" class="pick" role="group" aria-label="בחירת שבלול"></div>
+    <p id="joinMsg" role="status"></p>
+    <div class="row"><button id="enter" class="main" type="submit">להיכנס לספה</button><button class="back" type="button">חזרה</button></div>
+  </form>
+</section>
+
+<section id="net" hidden>
+  <p id="who2" role="status"></p>
+  <div id="gift" hidden><b id="giftTitle"></b><div id="giftList" class="pick"></div></div>
+  <div class="foot"><div id="phrases" class="pick" role="group" aria-label="להגיד משהו"></div>
+  <div class="row"><button id="copy" type="button">להעתיק קישור לחברים</button><button class="back" type="button">לצאת</button></div></div>
+</section>
+<script src="net.js?v=1"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
