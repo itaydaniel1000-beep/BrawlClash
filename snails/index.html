@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>שבלולי גיימינג</title>
+<meta name="claude:search" content="A Hebrew touch game about making gaming snails, the knotted hoodie-cord fidgets with two metal tips. The player takes orders, picks a cord, pulls loops through a ring knot by knot, clicks on the tips and earns coins for new cords. Finished snails crawl on a brown leather couch and eat crumbs. Crafting and fidget toy workshop game.">
+<meta name="description" content="קושרים שרוך קשר אחרי קשר, מלבישים שני קצוות מתכת, והשבלול מתחיל לזחול על הספה.">
+<meta property="og:title" content="שבלולי גיימינג">
+<meta property="og:description" content="קושרים שרוך קשר אחרי קשר, מלבישים שני קצוות מתכת, והשבלול מתחיל לזחול על הספה.">
+<meta name="theme-color" content="#2a1c14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2350382a'/%3E%3Cpath d='M50 90V44M50 46L30 14M50 46L70 14' stroke='%23fff3df' stroke-width='16' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="stage" aria-label="שולחן העבודה והספה"></canvas>
+
+<header id="top">
+  <p id="coins"><i></i><b id="coinNum">0</b><span class="sr">מטבעות</span></p>
+  <button id="sound" type="button" aria-pressed="true">צליל פועל</button>
+</header>
+
+<section id="home">
+  <div class="title"><h1>שבלולי גיימינג</h1><p id="homeHint">לוחצים על הספה כדי לפזר פירורים, וגוררים שבלול כדי לשחק איתו.</p></div>
+  <div id="pet" hidden><b id="petName"></b><button id="sell" type="button"></button></div>
+  <nav>
+    <button id="goOrder" class="main" type="button">הזמנה חדשה</button>
+    <button id="goFree" type="button">שבלול חופשי</button>
+    <button id="goShop" type="button">חנות</button>
+  </nav>
+</section>
+
+<section id="order" class="sheet" hidden>
+  <div class="ask"><div id="face"></div><div><h2 id="who"></h2><p id="want"></p></div></div>
+  <canvas id="plan" role="img" aria-label="ציור של השבלול שהוזמן"></canvas>
+  <h3>שרוך</h3><div id="cords" class="pick" role="group" aria-label="בחירת שרוך"></div>
+  <h3>קצוות</h3><div id="tips" class="pick" role="group" aria-label="בחירת קצוות"></div>
+  <div class="row"><button id="start" class="main" type="button">מתחילים לקשור</button><button class="back" type="button">חזרה</button></div>
+</section>
+
+<section id="work" hidden>
+  <div class="info"><canvas id="mini" aria-hidden="true"></canvas><p id="prog"></p><div id="time"><i></i></div></div>
+  <p id="say" aria-live="polite"></p>
+  <div class="row"><button id="done" class="main" type="button" hidden>זהו, סיימתי</button><button class="back" type="button">לוותר</button></div>
+</section>
+
+<section id="finish" hidden>
+  <div class="card"><div id="stars" role="img"></div><h2 id="verdict"></h2><p id="detail"></p>
+  <div class="row"><button id="give" class="main" type="button"></button><button id="keep" type="button"></button></div></div>
+</section>
+
+<section id="shop" class="sheet" hidden>
+  <h2>חנות השרוכים</h2><p>מה שקונים כאן יתחיל להופיע בהזמנות, ושרוכים יקרים משתלמים יותר.</p>
+  <div id="goods"></div>
+  <div class="row"><button class="back" type="button">חזרה לספה</button></div>
+</section>
+<script src="app.js"></script>
+</body>
+</html>
