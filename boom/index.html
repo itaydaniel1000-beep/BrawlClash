@@ -9,7 +9,7 @@
 <meta property="og:description" content="לוחצים על המסך, ובכל לחיצה קורה משהו אחר.">
 <meta name="theme-color" content="#ffd23f">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23ef3e36' d='M50 2l11 23 23-11-6 25 21 11-21 11 6 25-23-11-11 23-11-23-23 11 6-25L1 50l21-11-6-25 23 11z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <canvas id="stage" tabindex="0" role="button" aria-label="לחצו בכל מקום כדי להפעיל אפקט. אפשר גם עם מקש רווח"></canvas>
@@ -18,21 +18,55 @@
 <p id="count" hidden></p>
 <div id="big" aria-hidden="true" hidden></div>
 <div id="target" aria-hidden="true" hidden></div>
-<div id="bar">
-  <div id="modes" role="group" aria-label="מצב משחק">
-    <button type="button" data-mode="free" aria-pressed="true">חופשי</button>
-    <button type="button" data-mode="hold" aria-pressed="false">לחיצה ארוכה</button>
-    <button type="button" data-mode="time" aria-pressed="false">10 שניות</button>
-    <button type="button" data-mode="aim" aria-pressed="false">מטרות</button>
-    <button type="button" data-mode="ink" aria-pressed="false">שחור לבן</button>
-  </div>
-  <button id="sound" type="button" aria-pressed="true">צליל פועל</button>
-</div>
-<section id="end" role="dialog" aria-labelledby="endScore" hidden>
+<button id="menuBtn" type="button" aria-label="תפריט"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
+<section id="end" aria-live="polite" hidden>
   <p id="endScore"></p>
   <p id="endBest"></p>
+  <form id="nameForm" hidden>
+    <label for="nick">כינוי ללוח המובילים. כולם יראו אותו</label>
+    <div><input id="nick" maxlength="12" autocomplete="off" enterkeyhint="done"><button type="submit">כניסה ללוח</button></div>
+  </form>
   <button id="again" type="button">עוד פעם</button>
+  <button id="endBoard" type="button" class="quiet" hidden>לוח המובילים</button>
 </section>
-<script src="app.js?v=2"></script>
+<dialog id="menu" aria-labelledby="menuTitle">
+  <header><h2 id="menuTitle">בחרו חבילה</h2><button type="button" class="quiet" data-close>סגירה</button></header>
+  <div id="packs">
+    <button type="button" class="pack free" data-mode="free">
+      <svg viewBox="0 0 100 80" aria-hidden="true"><polygon fill="#ef3e36" points="50.0,3.0 56.3,16.4 68.5,8.0 67.3,22.7 82.0,21.5 73.6,33.7 87.0,40.0 73.6,46.3 82.0,58.5 67.3,57.3 68.5,72.0 56.3,63.6 50.0,77.0 43.7,63.6 31.5,72.0 32.7,57.3 18.0,58.5 26.4,46.3 13.0,40.0 26.4,33.7 18.0,21.5 32.7,22.7 31.5,8.0 43.7,16.4"/><circle cx="50" cy="40" r="13" fill="#fff"/><path fill="#1766d6" d="M8 14l9 4-7 7zM88 60l6 8-10 1z"/><path fill="#0b8f6a" d="M86 10l5 9-9 1zM10 62l10-2-4 9z"/></svg>
+      <b>חופשי</b><span>כל לחיצה משהו אחר</span><i data-best="free"></i>
+    </button>
+    <button type="button" class="pack hold" data-mode="hold">
+      <svg viewBox="0 0 100 80" aria-hidden="true"><g fill="none" stroke-width="6"><circle cx="50" cy="40" r="34" stroke="#ffe066"/><circle cx="50" cy="40" r="24" stroke="#c1121f"/><circle cx="50" cy="40" r="14" stroke="#2b4cc4"/></g><circle cx="50" cy="40" r="7" fill="#3b0a2a"/></svg>
+      <b>לחיצה ארוכה</b><span>מחזיקים, וזה לא נגמר</span><i data-best="hold"></i>
+    </button>
+    <button type="button" class="pack time" data-mode="time">
+      <svg viewBox="0 0 100 80" aria-hidden="true"><circle cx="50" cy="44" r="31" fill="#fff"/><path d="M50 44V13a31 31 0 0 1 27 46z" fill="#ff7a59"/><rect x="44" y="2" width="12" height="9" rx="2" fill="#ffd23f"/><path d="M50 44V22" stroke="#1f2a68" stroke-width="6" stroke-linecap="round"/><circle cx="50" cy="44" r="5" fill="#1f2a68"/></svg>
+      <b>10 שניות</b><span>כמה לחיצות תספיקו?</span><i data-best="time"></i>
+    </button>
+    <button type="button" class="pack aim" data-mode="aim">
+      <svg viewBox="0 0 100 80" aria-hidden="true"><circle cx="50" cy="40" r="36" fill="#fff"/><circle cx="50" cy="40" r="26" fill="#3a0f3d"/><circle cx="50" cy="40" r="16" fill="#fff"/><circle cx="50" cy="40" r="7" fill="#e63922"/></svg>
+      <b>מטרות</b><span>לתפוס לפני שנעלמות</span><i data-best="aim"></i>
+    </button>
+    <button type="button" class="pack ink" data-mode="ink">
+      <svg viewBox="0 0 100 80" aria-hidden="true"><circle cx="30" cy="30" r="23"/><polygon points="66.0,18.0 71.0,27.6 79.9,21.4 79.9,32.3 90.7,31.0 85.6,40.6 95.8,44.4 86.8,50.5 94.1,58.6 83.3,59.9 85.9,70.5 75.8,66.6 73.2,77.1 66.0,69.0 58.8,77.1 56.2,66.6 46.1,70.5 48.7,59.9 37.9,58.6 45.2,50.5 36.2,44.4 46.4,40.6 41.3,31.0 52.1,32.3 52.1,21.4 61.0,27.6"/><circle cx="84" cy="12" r="5"/><circle cx="14" cy="66" r="4"/></svg>
+      <b>שחור לבן</b><span>להשחיר את כל המסך</span><i data-best="ink"></i>
+    </button>
+    <button type="button" id="openBoard">
+      <svg viewBox="0 0 100 80" aria-hidden="true"><path fill="currentColor" d="M36 22h28v56H36zM4 42h28v36H4zM68 52h28v26H68z"/><polygon fill="currentColor" points="50.0,0.0 52.6,6.4 59.5,6.9 54.3,11.4 55.9,18.1 50.0,14.5 44.1,18.1 45.7,11.4 40.5,6.9 47.4,6.4"/></svg>
+      <b>לוח המובילים</b><span>מי הכי מהיר ב-10 שניות</span>
+    </button>
+  </div>
+  <button id="sound" type="button" class="quiet" aria-pressed="true">צליל פועל</button>
+</dialog>
+<dialog id="board" aria-labelledby="boardTitle">
+  <header><h2 id="boardTitle">הכי מהירים ב-10 שניות</h2><button type="button" class="quiet" data-close>סגירה</button></header>
+  <div id="tabs" role="group" aria-label="תקופה"><button type="button" data-tab="day" aria-pressed="true">היום</button><button type="button" data-tab="all" aria-pressed="false">כל הזמנים</button></div>
+  <p id="boardMsg" role="status"></p>
+  <ol id="rows"></ol>
+  <button id="retry" type="button" class="quiet" hidden>לנסות שוב</button>
+  <button id="rename" type="button" class="quiet" hidden>שינוי כינוי</button>
+</dialog>
+<script src="app.js?v=4"></script>
 </body>
 </html>

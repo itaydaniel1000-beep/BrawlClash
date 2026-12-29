@@ -17,23 +17,61 @@ canvas:focus-visible{outline:4px solid var(--ink);outline-offset:-8px}
 #count{left:calc(20px + env(safe-area-inset-left));bottom:calc(16px + env(safe-area-inset-bottom));
   font-size:clamp(26px,6vw,52px);line-height:1;font-variant-numeric:tabular-nums}
 #hint.long{font-size:min(21vw,30vh);line-height:.95}
-#hint.high{place-content:start center;padding-top:calc(130px + env(safe-area-inset-top))}
+#hint.high{place-content:start center;padding-top:calc(76px + env(safe-area-inset-top))}
 #big{position:absolute;inset:0;display:grid;place-content:center;pointer-events:none;font-size:min(60vw,60vh);line-height:1;
   font-variant-numeric:tabular-nums;opacity:.85}
 #target{position:absolute;left:0;top:0;pointer-events:none;border-radius:50%;background:#fff;border:6px solid #16122b;
   box-shadow:inset 0 0 0 1.1em #ef3e36,inset 0 0 0 2.2em #fff,inset 0 0 0 9em #ef3e36}
-#bar{position:absolute;z-index:2;inset:calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) auto calc(12px + env(safe-area-inset-left));
-  display:flex;gap:6px;align-items:start;justify-content:space-between;pointer-events:none}
-#modes{display:flex;flex-wrap:wrap;gap:6px}
 button{font:900 16px Boom,Arial,sans-serif;color:inherit;cursor:pointer;touch-action:manipulation;white-space:nowrap}
-#modes button,#sound{min-height:44px;padding:0 clamp(10px,2.8vw,18px);border:3px solid var(--ink);border-radius:99px;background:var(--bg);font-size:clamp(14px,3.8vw,16px);pointer-events:auto}
-#modes [aria-pressed=true]{background:var(--ink);color:var(--bg)}
-#modes button:focus-visible{outline:3px solid currentColor;outline-offset:-7px;border-radius:99px}
-#sound:focus-visible,#again:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+/* כפתור התפריט: דוהה ונותן ללחיצות לעבור דרכו כל עוד משחקים */
+#menuBtn{position:absolute;z-index:2;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));
+  width:48px;height:48px;padding:9px;border:3px solid var(--ink);border-radius:50%;background:var(--bg);transition:opacity .2s}
+#menuBtn svg{display:block;width:100%}
+.busy #menuBtn{opacity:.12;pointer-events:none}
+button:focus-visible,input:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.quiet{min-height:44px;padding:0 18px;border:3px solid var(--ink);border-radius:99px;background:none}
+dialog{width:100%;height:100%;max-width:none;max-height:none;border:0;background:var(--bg);color:var(--ink);overflow-y:auto;touch-action:pan-y;
+  padding:calc(12px + env(safe-area-inset-top)) max(16px,calc(50vw - 520px)) calc(20px + env(safe-area-inset-bottom))}
+dialog::backdrop{background:var(--bg)}
+dialog header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+h2{font-size:clamp(24px,7vw,40px);line-height:1.05}
+#packs{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:16px}
+@media(min-width:700px){#packs{grid-template-columns:repeat(3,1fr);gap:20px}}
+#packs button{display:grid;justify-items:center;align-content:center;gap:4px;min-height:190px;padding:26px 8px 24px;border:0;text-align:center;white-space:normal;transition:transform .15s}
+#packs button:active{transform:scale(.96)}
+@media(hover:hover){#packs button:hover{transform:translateY(-4px) rotate(-1deg)}}
+#packs svg{width:min(62%,130px);margin-bottom:4px}
+#packs b{font-size:clamp(19px,5.4vw,26px);line-height:1.1}
+#packs span{font-size:14px}
+#packs i{font-style:normal;font-size:14px;opacity:.85}
+#packs i:empty{display:none}
+/* קצוות משוננים, כמו חבילת קלפים */
+.pack{--t:7px;-webkit-mask:conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) top/calc(2*var(--t)) 51% repeat-x,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/calc(2*var(--t)) 51% repeat-x;
+  mask:conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) top/calc(2*var(--t)) 51% repeat-x,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/calc(2*var(--t)) 51% repeat-x}
+.pack.free{background:#ffd23f;color:#1d1a3a}.pack.hold{background:#ff8fab;color:#3b0a2a}.pack.time{background:#1f2a68;color:#fff}
+.pack.aim{background:#e63922;color:#fff}.pack.ink{background:#fff;color:#000}
+#packs .pack{box-shadow:inset 0 16px 0 -2px rgba(0,0,0,.16),inset 0 -16px 0 -2px rgba(0,0,0,.16)}
+#packs .pack:focus-visible{outline-offset:-22px}
+#openBoard{border:3px solid var(--ink)!important;border-radius:18px;background:none}
+#tabs{display:flex;gap:8px;margin-bottom:14px}
+#tabs button{min-height:44px;padding:0 20px;border:3px solid var(--ink);border-radius:99px;background:none}
+#tabs [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#boardMsg{font-size:20px;margin:18px 0}#boardMsg:empty{margin:0}
+#rows{list-style:none;padding:0;margin-bottom:16px}
+#rows li{display:grid;grid-template-columns:2.2em 1fr auto;align-items:center;gap:8px;min-height:44px;padding:2px 14px;font-size:20px;border-radius:12px}
+#rows li:first-child{font-size:30px;min-height:58px}
+#rows li.me{background:var(--ink);color:var(--bg)}
+#rows bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rows span{font-variant-numeric:tabular-nums}
+#nameForm{display:grid;gap:8px;justify-items:center}
+#nameForm label{font-size:16px}
+#nameForm div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#nick{width:190px;min-height:48px;padding:0 14px;border:3px solid var(--ink);border-radius:14px;background:#fff;color:#16122b;font:900 18px Boom,Arial,sans-serif;-webkit-user-select:text;user-select:text}
+#nameForm button{min-height:48px;padding:0 18px;border:0;border-radius:14px;background:var(--ink);color:var(--bg)}
 #big,#name,#count{text-shadow:.04em 0 var(--bg),-.04em 0 var(--bg),0 .04em var(--bg),0 -.04em var(--bg)}
-@media(max-width:350px){#hint.high{padding-top:calc(172px + env(safe-area-inset-top));font-size:17vw}}
+@media(max-width:350px){#hint.high{padding-top:calc(76px + env(safe-area-inset-top));font-size:17vw}}
 .ink #name,.ink #count{text-shadow:none;color:#fff;mix-blend-mode:difference}
-#end{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px;
+#end{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px;overflow-y:auto;
   background:var(--bg)}
 #endScore{font-size:min(17vw,110px);line-height:1}
 #endBest{font-size:clamp(20px,5vw,32px)}
