@@ -9,14 +9,30 @@
 <meta property="og:description" content="לוחצים על המסך, ובכל לחיצה קורה משהו אחר.">
 <meta name="theme-color" content="#ffd23f">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23ef3e36' d='M50 2l11 23 23-11-6 25 21 11-21 11 6 25-23-11-11 23-11-23-23 11 6-25L1 50l21-11-6-25 23 11z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <canvas id="stage" tabindex="0" role="button" aria-label="לחצו בכל מקום כדי להפעיל אפקט. אפשר גם עם מקש רווח"></canvas>
 <h1 id="hint">לחצו<br>פה</h1>
 <p id="name" aria-live="polite"></p>
 <p id="count" hidden></p>
-<button id="sound" type="button" aria-pressed="true">צליל פועל</button>
-<script src="app.js"></script>
+<div id="big" aria-hidden="true" hidden></div>
+<div id="target" aria-hidden="true" hidden></div>
+<div id="bar">
+  <div id="modes" role="group" aria-label="מצב משחק">
+    <button type="button" data-mode="free" aria-pressed="true">חופשי</button>
+    <button type="button" data-mode="hold" aria-pressed="false">לחיצה ארוכה</button>
+    <button type="button" data-mode="time" aria-pressed="false">10 שניות</button>
+    <button type="button" data-mode="aim" aria-pressed="false">מטרות</button>
+    <button type="button" data-mode="ink" aria-pressed="false">שחור לבן</button>
+  </div>
+  <button id="sound" type="button" aria-pressed="true">צליל פועל</button>
+</div>
+<section id="end" role="dialog" aria-labelledby="endScore" hidden>
+  <p id="endScore"></p>
+  <p id="endBest"></p>
+  <button id="again" type="button">עוד פעם</button>
+</section>
+<script src="app.js?v=2"></script>
 </body>
 </html>

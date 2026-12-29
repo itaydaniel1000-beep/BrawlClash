@@ -3,7 +3,8 @@
    כך שאף אפקט לא חוזר לפני שראו את כולם. להוספת אפקט: עוד שורה ב-FX. */
 
 const $ = id => document.getElementById(id);
-const canvas = $('stage'), ctx = canvas.getContext('2d');
+const canvas = $('stage');
+let ctx = canvas.getContext('2d');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const TAU = Math.PI * 2;
 let W = 0, H = 0, U = 0, DPR = 1;
@@ -107,8 +108,9 @@ const FX = [
   ['ברק', 'zap', .9, (x, y, c) => {
     const bolt = (x0, y0, x1, y1, w) => { const n = 14, pts = many(n + 1, i => { const k = i / n, e = i && i < n ? U * w : 0; return [x0 + (x1 - x0) * k + rnd(-e, e), y0 + (y1 - y0) * k + rnd(-e, e) * .4]; }); return pts; };
     const main = bolt(x + rnd(-.3, .3) * U, -10, x, y, .05), arms = many(5, () => { const p = pick(main.slice(2, 12)); return bolt(p[0], p[1], p[0] + rnd(-.35, .35) * U, p[1] + rnd(.1, .3) * U, .02); });
+    const flash = performance.now() - lastFlash > 1000; if (flash) lastFlash = performance.now(); // לא מהבהבים מהר
     const rays = many(12, i => [i / 12 * TAU + rnd(.3), rnd(.08, .2) * U]);
-    return (t, s) => { if (!calm.matches && s < .07) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(0, 0, W, H); }
+    return (t, s) => { if (flash && !calm.matches && s < .07) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(0, 0, W, H); }
       ctx.globalAlpha = fade(t, .35); ctx.lineJoin = ctx.lineCap = 'round';
       for (const [col, m] of [[PALETTES[pal].ink, 2.1], [c[1], 1]]) { ctx.strokeStyle = col; ctx.lineWidth = U * .017 * m; line(main); ctx.stroke(); ctx.lineWidth = U * .007 * m; arms.forEach(a => { line(a); ctx.stroke(); }); rays.forEach(([a, r]) => { const k = out(t * 3); line([[x + Math.cos(a) * r * k * .4, y + Math.sin(a) * r * k * .4], [x + Math.cos(a) * r * k, y + Math.sin(a) * r * k]]); ctx.stroke(); }); } };
   }],
@@ -212,6 +214,7 @@ const FX = [
 ];
 
 /* ---------- הפעלה ---------- */
+let lastFlash = -9e9;
 let live = [], floods = [], bag = [], clicks = 0, shakeT = 0, prev = 0, raf = 0;
 const FLOOD = 2;
 
@@ -229,7 +232,7 @@ function run(i, x, y) {
 function boom(x, y) {
   wake();
   clicks++;
-  $('hint').className = 'gone';
+  $('hint').classList.add('gone');
   let name, snd;
   if (clicks % (FX.length + 1) === 0) { // אחרי שראו את כולם: הפתעה
     name = 'הכול ביחד!'; snd = 'boom'; flood(x, y);
@@ -241,14 +244,15 @@ function boom(x, y) {
   if (snd === 'boom' || snd === 'zap' || snd === 'glass') shakeT = 1;
   if (ac && soundOn) SND[snd](clicks * 3 % 5);
   if (navigator.vibrate) navigator.vibrate(12);
-  $('name').textContent = name;
-  $('count').hidden = false; $('count').textContent = clicks;
-  if (!raf) { prev = performance.now(); raf = requestAnimationFrame(frame); }
+  if (mode !== 'aim') show(name, clicks);
+  wakeFrame();
 }
+function wakeFrame() { if (!raf) { prev = performance.now(); raf = requestAnimationFrame(frame); } }
 function frame(now) {
   const dt = Math.min(.05, (now - prev) / 1000); prev = now;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.globalAlpha = 1; ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  if (mode === 'ink') drawInk(now);
   floods = floods.filter(f => {
     const k = (now - f.t0) / 700; ctx.fillStyle = f.c;
     if (k >= 1) { bg = f.c; ctx.fillRect(0, 0, W, H); document.documentElement.style.setProperty('--bg', bg); document.querySelector('[name=theme-color]').content = bg; return false; }
@@ -260,19 +264,157 @@ function frame(now) {
     const s = Math.max(0, now - e.t0) / 1000; if (s >= e.dur) return false;
     ctx.save(); e.draw(s / e.dur, s); ctx.restore(); return true;
   });
-  raf = live.length || floods.length || shakeT ? requestAnimationFrame(frame) : 0;
+  raf = live.length || floods.length || shakeT || blobs.length ? requestAnimationFrame(frame) : 0;
 }
-function paint() { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); }
+function paint() { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); if (mode === 'ink') drawInk(performance.now()); }
 function resize() {
   DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; U = clamp(Math.min(W, H) * 1.15, 320, 1000);
-  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR); paint();
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  if (mode === 'ink') { const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; c.getContext('2d').drawImage(layer, 0, 0, c.width, c.height); layer.width = c.width; layer.height = c.height; layer.getContext('2d').drawImage(c, 0, 0); }
+  paint();
 }
 
-canvas.addEventListener('pointerdown', e => { if (e.button) return; boom(e.clientX, e.clientY); });
+/* ---------- מצבי משחק ---------- */
+const HINTS = { free: ['לחצו', 'פה'], hold: ['לחצו', 'והחזיקו'], time: ['לחצו', 'הכי מהר'], aim: ['תפסו את', 'המטרה'], ink: ['תשחירו', 'הכול'] };
+const ROUND = 10000, LIVES = 3;
+let mode = 'free', over = false, endsAt = 0, tick = 0, score = 0, lives = 0, target = null, aimRaf = 0;
+
+function show(text, n) { $('name').textContent = text; $('count').hidden = false; $('count').textContent = n; }
+function setLook(b, ink) { const r = document.documentElement.style; r.setProperty('--bg', b); r.setProperty('--ink', ink); document.querySelector('[name=theme-color]').content = b; }
+function setMode(m) {
+  live = []; floods = []; clearInk();
+  document.body.classList.toggle('ink', m === 'ink');
+  const look = m === 'ink' ? { bg: '#ffffff', ink: '#000000' } : PALETTES[pal];
+  bg = look.bg; setLook(bg, look.ink);
+  mode = m; paint(); over = false; clicks = score = endsAt = 0; lives = LIVES; target = null;
+  stopHolds(); clearInterval(tick); cancelAnimationFrame(aimRaf);
+  document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+  for (const id of ['end', 'big', 'target', 'count']) $(id).hidden = true;
+  $('name').textContent = '';
+  $('hint').replaceChildren(HINTS[m][0], document.createElement('br'), HINTS[m][1]);
+  $('hint').className = m === 'free' ? '' : m === 'aim' ? 'long high' : 'long';
+  if (m === 'aim') { show(`נשארו ${lives} טעויות`, 0); placeTarget(true); }
+}
+function best(n, fewer) { // השיא נשמר במכשיר, אם הדפדפן מרשה
+  const key = 'boom-best-' + mode; let old = 0;
+  try { old = +localStorage.getItem(key) || 0; if (!old || (fewer ? n < old : n > old)) localStorage.setItem(key, n); } catch {}
+  return old;
+}
+function finish(n, text, fewer) {
+  over = true; stopHolds(); clearInterval(tick); cancelAnimationFrame(aimRaf);
+  $('big').hidden = $('target').hidden = $('count').hidden = true; $('name').textContent = '';
+  const old = best(n, fewer);
+  $('endScore').textContent = text;
+  $('endBest').textContent = (fewer ? !old || n < old : n > old) ? 'שיא חדש!' : `השיא שלך: ${old}`;
+  $('end').hidden = false;
+  // רגע של המתנה, שלא יילחץ בטעות באמצע רצף לחיצות
+  $('again').disabled = true; setTimeout(() => { $('again').disabled = false; if (over) $('again').focus({ preventScroll: true }); }, 800);
+}
+
+/* לחיצה ארוכה: כל אצבע יורה אפקטים ומאיצה, גם תוך כדי גרירה */
+const holds = new Map();
+function startHold(id, x, y) {
+  stopHold(id);
+  const h = { x, y, wait: 170, timer: 0 }; holds.set(id, h);
+  const fire = first => {
+    const j = first ? 0 : U * .1;
+    boom(clamp(h.x + rnd(-j, j), 0, W), clamp(h.y + rnd(-j, j), 0, H));
+    h.wait = Math.max(70, h.wait * .93); h.timer = setTimeout(fire, h.wait);
+  };
+  fire(true);
+}
+function stopHold(id) { const h = holds.get(id); if (h) { clearTimeout(h.timer); holds.delete(id); } }
+function stopHolds() { [...holds.keys()].forEach(stopHold); }
+
+/* 10 שניות: השעון מתחיל בלחיצה הראשונה */
+function tapTime(x, y) {
+  if (!endsAt) {
+    endsAt = performance.now() + ROUND; $('big').textContent = ROUND / 1000; $('big').hidden = false;
+    tick = setInterval(() => { const left = endsAt - performance.now(); if (left <= 0) finish(clicks, `${clicks} לחיצות`); else $('big').textContent = Math.ceil(left / 1000); }, 50);
+  }
+  if (performance.now() < endsAt) boom(x, y);
+}
+
+/* מטרות: המטרה מתכווצת, וכל תפיסה מזרזת את הבאה */
+function placeTarget(first) {
+  const r = clamp(Math.min(W, H) * .13, 40, 80), top = $('bar').offsetHeight + 24, low = H - 80;
+  target = { r, x: first ? W / 2 : rnd(r + 10, W - r - 10), y: first ? H * .66 : rnd(top + r, Math.max(top + r + 1, low - r)), t0: performance.now(), life: first ? Infinity : Math.max(650, 1900 * .96 ** score) };
+  const s = $('target').style; s.width = s.height = r * 2 + 'px'; s.fontSize = r / 4 + 'px'; $('target').hidden = false;
+  cancelAnimationFrame(aimRaf); aimStep();
+}
+function aimStep() {
+  const k = (performance.now() - target.t0) / target.life;
+  if (k >= 1) return miss();
+  $('target').style.transform = `translate(${target.x - target.r}px,${target.y - target.r}px) scale(${1 - k * .8})`;
+  aimRaf = requestAnimationFrame(aimStep);
+}
+function miss() {
+  lives--; show(lives === 1 ? 'נשארה טעות אחת' : `נשארו ${lives} טעויות`, score);
+  if (soundOn && ac) tone(160, .3, 'square', 70, 0, .2);
+  if (lives) placeTarget(); else finish(score, score === 1 ? 'מטרה אחת' : `${score} מטרות`);
+}
+function tapAim(x, y) {
+  if (Math.hypot(x - target.x, y - target.y) <= target.r * 1.15) { score++; boom(target.x, target.y); show($('name').textContent, score); placeTarget(); }
+  else if (score) { wake(); miss(); } // לפני התפיסה הראשונה לא נענשים
+}
+
+/* שחור לבן: כל לחיצה משאירה צורה שחורה, עד שאין יותר לבן */
+const layer = document.createElement('canvas'), small = document.createElement('canvas'), GRID = 90;
+let blobs = [], lastInk = -1;
+const INK = [
+  (r, q) => { ctx.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU; ctx.lineTo(Math.cos(a) * r * (1 + q[i % 40]), Math.sin(a) * r * (1 + q[i % 40])); } ctx.fill(); q.forEach((v, i) => dot(Math.cos(i * 2.4) * r * (1.25 + v * 3), Math.sin(i * 2.4) * r * (1.25 + v * 3), r * Math.abs(v) * .5)); },
+  r => dot(0, 0, r * 1.1),
+  r => ctx.fillRect(-r, -r, r * 2, r * 2),
+  r => { star(r * 1.6, .6, 5); ctx.fill(); },
+  r => { star(r * 1.4, .72, 14); ctx.fill(); },
+  r => { dot(-r * .45, -r * .3, r * .66); dot(r * .45, -r * .3, r * .66); line([[-r * 1.02, .03 * r], [0, r * 1.3], [r * 1.02, .03 * r], [0, -r * .5]]); ctx.fill(); },
+  r => { for (let i = 0; i < 6; i++) dot(Math.cos(i * TAU / 6) * r * .8, Math.sin(i * TAU / 6) * r * .8, r * .52); dot(0, 0, r * .7); }
+];
+function drawBlob(b, k) { ctx.fillStyle = '#000'; at(b.x, b.y, b.a, k, () => INK[b.i](b.r, b.q)); }
+function clearInk() { blobs = []; layer.width = canvas.width; layer.height = canvas.height; small.width = small.height = GRID; }
+function onto(c, f) { const keep = ctx; ctx = c.getContext('2d', { willReadFrequently: c === small }); ctx.setTransform(c.width / W, 0, 0, c.height / H, 0, 0); f(); ctx = keep; }
+function drawInk(now) { // צורה שסיימה לגדול נשמרת בשכבה, והשאר מצוירות מעליה
+  blobs = blobs.filter(b => { if (now - b.t0 < 350) return true; onto(layer, () => drawBlob(b, 1)); return false; });
+  ctx.drawImage(layer, 0, 0, W, H);
+  blobs.forEach(b => drawBlob(b, Math.max(0, back((now - b.t0) / 350))));
+}
+function tapInk(x, y) {
+  wake(); $('hint').classList.add('gone'); clicks++;
+  let i; do i = Math.random() * INK.length | 0; while (i === lastInk);
+  lastInk = i;
+  const b = { x, y, i, a: rnd(-.5, .5), r: U * rnd(.15, .21), q: many(40, () => rnd(-.13, .13)), t0: performance.now() };
+  blobs.push(b);
+  if (ac && soundOn) { SND.splat(); tone(note(clicks % 5), .25, 'sine', note(clicks % 5), 0, .3); }
+  if (navigator.vibrate) navigator.vibrate(12);
+  // כמה שחור כבר יש: מציירים את אותה צורה גם על עותק קטן וסופרים פיקסלים
+  let d, n = 0; onto(small, () => { drawBlob(b, 1); d = ctx.getImageData(0, 0, GRID, GRID).data; });
+  for (let j = 3; j < d.length; j += 4) if (d[j] > 127) n++;
+  const pc = n / GRID ** 2; show(`${Math.min(99, pc * 100 | 0)}% שחור`, clicks);
+  wakeFrame();
+  if (pc >= .97) { over = true; const c = clicks; setTimeout(() => { if (mode !== 'ink' || !over) return; setLook('#000000', '#ffffff'); finish(c, 'הכול שחור!', true); $('endBest').textContent = `ב-${c} לחיצות. ` + $('endBest').textContent; }, 700); $('name').textContent = '100% שחור'; }
+}
+
+function press(x, y, id) {
+  if (over) return;
+  if (mode === 'hold') startHold(id, x, y);
+  else if (mode === 'time') tapTime(x, y);
+  else if (mode === 'aim') tapAim(x, y);
+  else if (mode === 'ink') tapInk(x, y);
+  else boom(x, y);
+}
+canvas.addEventListener('pointerdown', e => { if (e.button) return; try { canvas.setPointerCapture(e.pointerId); } catch {} press(e.clientX, e.clientY, e.pointerId); });
+canvas.addEventListener('pointermove', e => { const h = holds.get(e.pointerId); if (h) { h.x = e.clientX; h.y = e.clientY; } });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(ev, e => stopHold(e.pointerId));
+canvas.addEventListener('keyup', () => stopHold('key'));
+canvas.addEventListener('blur', () => stopHold('key'));
+addEventListener('blur', stopHolds);
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopHolds(); });
+$('modes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.mode); });
+$('again').addEventListener('click', () => { setMode(mode); canvas.focus({ preventScroll: true }); });
 // אייפון מרשה צליל רק בסוף נגיעה
 addEventListener('pointerup', wake); addEventListener('touchend', wake);
 canvas.addEventListener('contextmenu', e => e.preventDefault());
-canvas.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); boom(rnd(.2, .8) * W, rnd(.25, .75) * H); } });
+canvas.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); if (mode !== 'aim') press(rnd(.2, .8) * W, rnd(.25, .75) * H, 'key'); } });
 $('sound').addEventListener('click', () => {
   soundOn = !soundOn; $('sound').setAttribute('aria-pressed', soundOn); $('sound').textContent = soundOn ? 'צליל פועל' : 'צליל כבוי';
   if (soundOn) wake(); else if (ac) ac.suspend();
