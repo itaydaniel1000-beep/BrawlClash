@@ -437,57 +437,102 @@ $('packs').addEventListener('click', e => { const b = e.target.closest('[data-mo
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
 /* ---------- לוח המובילים ----------
-   שורה אחת לכל מכשיר ב-Firebase, אחת לכל הזמנים ואחת ליום. בלי רשת התוצאה
-   נשמרת במכשיר ונשלחת בפעם הבאה. */
+   בלי שרת משלנו: כל מכשיר משאיר את השיא שלו כהודעה שמורה (MQTT retained) בשרתי
+   הודעות ציבוריים, כמו בעולם הפוקימון. שולחים לכולם וקוראים מכולם, כך שאם שרת אחד
+   נופל או מתנקה הלוח ממשיך. כל מכשיר שולח שוב את השיא שלו בכל פתיחה של הלוח. */
+const ROOT = 'boom-itay-v1';
+const BROKERS = new URLSearchParams(location.search).get('mqtt')?.split(',') // לבדיקות
+  || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+
+/* לקוח MQTT 3.1.1 קטן: מתחבר, שולח הודעות שמורות, קורא את כל מה ששמור תחת sub, ומתנתק */
+function mqttTrade(url, pubs, sub) {
+  return new Promise((ok, fail) => {
+    const enc = new TextEncoder(), dec = new TextDecoder(), got = new Map();
+    let ws, buf = new Uint8Array(0), acks = 0, ready = !sub, quiet = 0, done = false;
+    try { ws = new WebSocket(url, 'mqtt'); } catch (e) { return fail(e); }
+    ws.binaryType = 'arraybuffer';
+    const end = (f, v) => { if (done) return; done = true; clearTimeout(limit); clearTimeout(quiet); try { if (ws.readyState === 1) ws.send(new Uint8Array([0xE0, 0])); ws.close(); } catch {} f(v); };
+    const limit = setTimeout(() => ready && acks >= pubs.length ? end(ok, got) : end(fail, Error('timeout')), 8000);
+    const str = t => { const b = enc.encode(t); return [b.length >> 8, b.length & 255, ...b]; };
+    const send = (head, body) => { const len = []; let n = body.length; do { len.push(n % 128 | (n > 127 ? 128 : 0)); n = n >> 7; } while (n); ws.send(new Uint8Array([head, ...len, ...body])); };
+    const settle = () => { clearTimeout(quiet); if (ready && acks >= pubs.length) quiet = setTimeout(() => end(ok, got), sub ? 700 : 0); };
+    ws.onerror = ws.onclose = () => end(fail, Error('net'));
+    ws.onopen = () => send(0x10, [...str('MQTT'), 4, 2, 0, 30, ...str('boom' + Math.random().toString(36).slice(2, 14))]);
+    ws.onmessage = e => {
+      const more = new Uint8Array(e.data), all = new Uint8Array(buf.length + more.length); all.set(buf); all.set(more, buf.length); buf = all;
+      while (!done && buf.length > 1) {
+        let len = 0, k = 1, shift = 0, b;
+        do { if (k >= buf.length) return; b = buf[k++]; len += (b & 127) << shift; shift += 7; } while (b & 128);
+        if (buf.length < k + len) return;
+        const type = buf[0] >> 4, qos = buf[0] >> 1 & 3, body = buf.slice(k, k + len); buf = buf.slice(k + len);
+        if (type === 2) { // CONNACK
+          if (body[1]) return end(fail, Error('refused'));
+          pubs.forEach(([topic, msg], i) => send(0x33, [...str(topic), 0, i + 1, ...enc.encode(msg)]));
+          if (sub) send(0x82, [0, 99, ...str(sub), 0]);
+        } else if (type === 4) acks++;
+        else if (type === 9) { if (body[2] === 128) return end(fail, Error('refused')); ready = true; }
+        else if (type === 3) { const n = body[0] << 8 | body[1], at = 2 + n + (qos ? 2 : 0); got.set(dec.decode(body.slice(2, 2 + n)), dec.decode(body.slice(at))); }
+        settle();
+      }
+    };
+  });
+}
+
 const Board = (() => {
-  const DB = 'https://monopol-f7039-default-rtdb.firebaseio.com/boom-leaderboard';
   const MAX = 400, TOP = 20; // יותר מ-400 לחיצות ב-10 שניות זה לא אמיתי
   let tab = 'day', turn = 0;
   let id = read('boom-id'); if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); write('boom-id', id); }
-  const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
-  const path = t => t === 'all' ? 'all' : 'day/' + today();
+  const dayOf = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  const today = () => dayOf(new Date());
+  const path = t => `${ROOT}/${t === 'all' ? 'all' : 'day/' + today()}`;
   const mine = t => t === 'all' ? +read('boom-best-time') || 0 : (([d, n]) => d === today() ? +n : 0)((read('boom-day') || '').split('|'));
-  async function call(where, body) {
-    const c = new AbortController(), t = setTimeout(() => c.abort(), 8000);
-    try { const r = await fetch(`${DB}/${where}.json`, { signal: c.signal, ...(body ? { method: 'PUT', body: JSON.stringify(body) } : {}) }); if (!r.ok) throw Error(r.status === 401 ? 'closed' : 'net'); return await r.json(); }
-    finally { clearTimeout(t); }
+  const entry = t => ({ name: read('boom-name'), score: Math.min(MAX, mine(t)) });
+  function outbox() {
+    if (!read('boom-name')) return [];
+    const out = ['all', 'day'].filter(mine).map(t => [`${path(t)}/${id}`, JSON.stringify(entry(t))]);
+    const old = read('boom-posted'); // מנקים את השורה של היום הקודם ששיחקנו בו
+    if (old && old !== today()) out.push([`${ROOT}/day/${old}/${id}`, '']);
+    return out;
   }
-  async function sync() {
-    const name = read('boom-name'); if (!name) return;
-    for (const t of ['all', 'day']) {
-      const n = Math.min(MAX, mine(t)), stamp = `${path(t)}|${n}|${name}`;
-      if (n && read('boom-sent-' + t) !== stamp) { await call(`${path(t)}/${id}`, { name, score: n, at: { '.sv': 'timestamp' } }); write('boom-sent-' + t, stamp); }
-    }
-  }
-  async function load() {
-    const my = ++turn, t = tab;
-    document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t));
-    $('rows').replaceChildren(); $('retry').hidden = true; $('rename').hidden = !read('boom-name'); $('boardMsg').textContent = 'טוען…';
-    let data;
-    try { await sync(); data = await call(path(t)); }
-    catch (e) {
-      if (my !== turn) return;
-      const n = mine(t);
-      $('boardMsg').textContent = (e.message === 'closed' ? 'הלוח המשותף עוד לא פתוח.' : 'הלוח לא נטען. בדקו את החיבור לאינטרנט ונסו שוב.') + (n ? ` השיא שלך במכשיר הזה: ${n}.` : '');
-      $('retry').hidden = false; return;
-    }
-    if (my !== turn) return;
-    const all = Object.entries(data || {}).filter(([, v]) => v && Number.isInteger(v.score) && v.score > 0 && v.score <= MAX && typeof v.name === 'string' && v.name.trim())
-      .sort((a, b) => b[1].score - a[1].score || a[1].at - b[1].at);
-    $('boardMsg').textContent = all.length ? '' : t === 'day' ? 'עוד אין תוצאות היום. שחקו 10 שניות ותהיו ראשונים.' : 'עוד אין תוצאות. שחקו 10 שניות ותהיו ראשונים.';
-    $('rows').append(...all.flatMap(([k, v], i) => {
+  const posted = () => { if (read('boom-name') && mine('day')) write('boom-posted', today()); };
+  const sync = () => { const box = outbox(); return Promise.any(BROKERS.map(b => mqttTrade(b, box))).then(posted); };
+
+  function render(t, seen) {
+    const all = new Map(seen); if (read('boom-name') && mine(t)) all.set(id, entry(t));
+    const list = [...all].sort((a, b) => b[1].score - a[1].score || (a[0] < b[0] ? -1 : 1));
+    $('boardMsg').textContent = list.length ? '' : t === 'day' ? 'עוד אין תוצאות היום. שחקו 10 שניות ותהיו ראשונים.' : 'עוד אין תוצאות. שחקו 10 שניות ותהיו ראשונים.';
+    $('rows').replaceChildren(...list.flatMap(([k, v], i) => {
       if (i >= TOP && k !== id) return [];
       const li = document.createElement('li'), name = document.createElement('bdi'), n = document.createElement('span');
-      name.textContent = v.name.slice(0, 12); n.textContent = v.score; if (k === id) li.className = 'me';
+      name.textContent = v.name; n.textContent = v.score; if (k === id) li.className = 'me';
       li.append(String(i + 1), name, n); return [li];
     }));
   }
+  async function load() {
+    const my = ++turn, t = tab, base = path(t), seen = new Map(), box = outbox();
+    document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t));
+    $('rows').replaceChildren(); $('retry').hidden = true; $('rename').hidden = !read('boom-name'); $('boardMsg').textContent = 'טוען…';
+    let good = 0;
+    await Promise.allSettled(BROKERS.map(b => mqttTrade(b, box, base + '/+').then(got => {
+      good++; posted(); if (my !== turn) return;
+      for (const [topic, msg] of got) {
+        const k = topic.slice(base.length + 1); let v; try { v = JSON.parse(msg); } catch { continue; }
+        const name = typeof v?.name === 'string' ? v.name.trim().slice(0, 12) : '';
+        if (!name || !Number.isInteger(v.score) || v.score < 1 || v.score > MAX) continue;
+        if (!(seen.get(k)?.score >= v.score)) seen.set(k, { name, score: v.score });
+      }
+      render(t, seen);
+    })));
+    if (my !== turn || good) return;
+    const n = mine(t);
+    $('boardMsg').textContent = 'הלוח לא נטען. בדקו את החיבור לאינטרנט ונסו שוב.' + (n ? ` השיא שלך במכשיר הזה: ${n}.` : '');
+    $('retry').hidden = false;
+  }
   function open(t) { tab = t || 'day'; $('menu').close(); if (!$('board').open) $('board').showModal(); load(); }
-  async function played(n) {
+  function played(n) {
     if (n > mine('day')) write('boom-day', today() + '|' + n);
-    if (read('boom-name')) return sync().catch(() => {});
-    try { await call('day/' + today()); } catch { return; } // לא מבקשים כינוי כשאין לאן לשלוח
-    if (over && mode === 'time' && !$('board').open) askName();
+    if (read('boom-name')) return sync().catch(() => {}); // לא הצליח? יישלח בפתיחה הבאה של הלוח
+    askName();
   }
   function askName() { $('nameForm').hidden = false; $('nick').value = read('boom-name') || ''; }
   $('nameForm').addEventListener('submit', e => { e.preventDefault(); const v = $('nick').value.replace(/\s+/g, ' ').trim().slice(0, 12); if (!v) return $('nick').focus(); write('boom-name', v); $('nameForm').hidden = true; $('nick').blur(); open(); });
