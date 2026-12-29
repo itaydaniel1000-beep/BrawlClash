@@ -1,6 +1,6 @@
 // גלישה של גל: קופצים מעל סלעים ואוספים שניצלים
-import { mix, theme, fit, loop } from './sea.js?v=8';
-export function surf(canvas, { score, end, hop, eat }) {
+import { mix, theme, fit, loop } from './sea.js?v=9';
+export function surf(canvas, { score, end, hop, eat, off }) {
   let G = null, W = 0, H = 0, acc = 0, last = 0, hold = false;
   const wy = (X, t) => H * .66 + Math.sin(X * .0062) * H * .045 + Math.sin(X * .0021 + 1) * H * .035;
   const fresh = () => ({ on: false, dead: 0, x: 0, d: 0, y: 0, vy: 0, air: false, jumps: 0, n: 0, eat: 0, next: 900, things: [], bits: [], rot: 0, last: -1 }); G = fresh();
@@ -24,7 +24,12 @@ export function surf(canvas, { score, end, hop, eat }) {
   const rider = (x, X, y, k, rot, th, t) => { x.save(); x.translate(X, y - 3 * k); x.rotate(rot); x.scale(k, k); x.lineCap = 'round'; x.lineJoin = 'round'; const l = (c, w, ...p) => { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); p.forEach(([a, b], i) => x[i ? 'lineTo' : 'moveTo'](a, b)); x.stroke(); }, b = Math.sin(t * 6) * 1.2;
     x.fillStyle = th.ink; x.beginPath(); x.ellipse(0, 0, 33, 5.5, 0, 0, 7); x.fill(); l('#c0392b', 3, [-24, 0], [24, 0]); l('#20466b', 7.5, [-13, -4], [-9, -14], [-1, -21 + b]); l('#20466b', 7.5, [12, -4], [10, -15], [1, -21 + b]); l('#ffffff', 13, [0, -24 + b], [3, -37 + b]); l('#f0c39c', 5, [3, -37 + b], [-11, -34 + b], [-20, -41 + b]); l('#f0c39c', 5, [3, -37 + b], [15, -36 + b], [23, -44 + b]);
     x.fillStyle = '#f0c39c'; x.beginPath(); x.arc(5, -51 + b, 9, 0, 7); x.fill(); x.fillStyle = '#4a2c17'; x.beginPath(); x.arc(4.4, -53 + b, 9.4, Math.PI * .92, Math.PI * 1.88); x.lineTo(1, -52 + b); x.closePath(); x.fill(); x.fillStyle = '#2f7fc1'; x.beginPath(); x.ellipse(1.5, -60.5 + b, 6.5, 3.2, -.25, Math.PI, 0); x.fill(); x.fillStyle = '#2a1a10'; x.beginPath(); x.arc(10, -51 + b, 1.3, 0, 7); x.fill(); l('#8a3b22', 1.6, [8, -46.6 + b], [11.5, -47.5 + b]); x.restore(); };
-  const dn = e => { e.preventDefault(); tap(); }, up = () => { hold = false; }, kd = e => { if ([' ', 'ArrowUp'].includes(e.key) && !e.repeat) { e.preventDefault(); tap(); } };
-  canvas.addEventListener('pointerdown', dn); addEventListener('pointerup', up); addEventListener('keydown', kd); addEventListener('keyup', up); if (location.hostname === '127.0.0.1') window.__surf = { get: () => G, tap };
-  return () => { kill(); canvas.removeEventListener('pointerdown', dn); removeEventListener('pointerup', up); removeEventListener('keydown', kd); removeEventListener('keyup', up); };
+  // מגע: בזמן גלישה כל המסך קופץ. לפני ואחרי, נגיעה קצרה מתחילה והחלקה גוללת את הדף
+  const run = () => G.on && !G.dead, box = canvas.parentElement, free = e => !e.target.closest?.('button,a,input,textarea,select,label,dialog'), idle = e => free(e) && canvas.closest('main').contains(e.target) && !e.target.closest('.board'); let at = null, touched = -9999;
+  const begin = () => { const r = box.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) box.scrollIntoView({ block: 'center' }); tap(); hold = false; };
+  const ts = e => { touched = performance.now(); at = null; if (run()) { if (free(e)) { if (e.cancelable) e.preventDefault(); tap(); } } else if (e.touches.length === 1 && idle(e)) at = [e.touches[0].clientX, e.touches[0].clientY]; };
+  const te = e => { hold = false; touched = performance.now(); const p = e.changedTouches[0], a = at; at = null; if (a && !run() && Math.hypot(p.clientX - a[0], p.clientY - a[1]) < 30) { if (e.cancelable) e.preventDefault(); begin(); } }, tc = () => { hold = false; at = null; };
+  const dn = e => { if (e.pointerType === 'touch' || performance.now() - touched < 700 || e.button) return; if (run() ? free(e) : box.contains(e.target)) { e.preventDefault(); run() ? tap() : begin(); } }, up = () => { hold = false; }, kd = e => { if ([' ', 'ArrowUp'].includes(e.key) && !e.repeat && !e.target.closest?.('button,a,input,select')) { e.preventDefault(); tap(); } };
+  const L = off ? [] : [['touchstart', ts], ['touchend', te], ['touchcancel', tc], ['pointerdown', dn], ['pointerup', up], ['keydown', kd], ['keyup', up], ['blur', up]]; for (const [k, f] of L) addEventListener(k, f, { passive: false }); if (location.hostname === '127.0.0.1') window.__surf = { get: () => G, tap };
+  return () => { kill(); for (const [k, f] of L) removeEventListener(k, f); };
 }

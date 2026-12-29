@@ -1,8 +1,8 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
-import { sea, tide, confetti, breakWave, rising, poster } from './sea.js?v=8';
-import { night } from './night.js?v=8';
-import { surf } from './surf.js?v=8';
-import * as snd from './sound.js?v=8';
+import { sea, tide, confetti, breakWave, rising, poster } from './sea.js?v=9';
+import { night } from './night.js?v=9';
+import { surf } from './surf.js?v=9';
+import * as snd from './sound.js?v=9';
 
 const LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
 const PV = location.hash === '#pv' && parent !== window; // תצוגה חיה בתוך לשונית העריכה
@@ -137,8 +137,8 @@ function ShakeTV() { useTick(200); const k = S.shake, lv = useRef(0), [n, setN] 
 
 // ---------- גלישה ----------
 function Surf({ d, back }) { const T = S.cfg.texts, [n, setN] = useState(0), [st, setSt] = useState('new'), best = useRef(d.best), [rec, setRec] = useState(false); best.current = Math.max(best.current, d.best); const on = S.cfg.vis.sound;
-  return html`<main class="page surfp"><header class="phead"><button class="link back" onClick=${back}>חזרה</button><h1 ...${tx('surfTitle')}>${T.surfTitle}</h1></header>
-    <div class="surf"><${Canvas} label="משחק גלישה. לחיצה כדי לקפוץ" paint=${c => surf(c, { score: v => { setN(v); if (v === 0) { setSt('run'); setRec(false); } }, end: v => { setSt('end'); setN(v); snd.play('splash', on); if (v > best.current) { best.current = v; setRec(true); act('surf', { score: v }); } }, hop: () => { snd.unlock(); snd.play('hop', on); }, eat: () => snd.play('eat', on) })} /><b class="pts">${n}</b>
+  return html`<main class=${'page surfp' + (st === 'run' ? ' run' : '')}><header class="phead"><button class="link back" onClick=${back}>חזרה</button><h1 ...${tx('surfTitle')}>${T.surfTitle}</h1></header>
+    <div class="surf"><${Canvas} label="משחק גלישה. לחיצה כדי לקפוץ" paint=${c => surf(c, { off: PV, score: v => { setN(v); if (v === 0) { setSt('run'); setRec(false); } }, end: v => { setSt('end'); setN(v); snd.play('splash', on); if (v > best.current) { best.current = v; setRec(true); act('surf', { score: v }); } }, hop: () => { snd.unlock(); snd.play('hop', on); }, eat: () => snd.play('eat', on) })} /><b class="pts">${n}</b>
       ${st !== 'run' && html`<div class="over"><b>${st === 'end' ? (rec ? 'שיא חדש!' : 'נפלת למים!') : T.surfHint}</b><span>${st === 'end' ? 'לחיצה כדי לגלוש שוב' : 'לחיצה קופצת, עוד לחיצה באוויר קופצת שוב'}</span></div>`}</div>
     <p class="lead">השיא שלך: ${best.current}</p>${d.top.length > 0 && html`<h2 class="mid">אלופי הגלישה</h2><${Board} rows=${d.top} />`}</main>`; }
 
@@ -292,11 +292,11 @@ function Groom() {
   if (v === 'vote' && S.vote) return html`<${Page} back=${() => setV(null)} title=${T.captionTitle} hint="איזה כיתוב הכי הצחיק אותך?"><${Photo} id=${S.vote.img} /><${VoteList} caps=${S.vote.caps} mine=${S.mine.vote} /><//>`;
   if (v === 'results' && S.results) return html`<${Results} r=${S.results} back=${() => setV(null)} />`;
   if (v === 'surf' && S.surf) return html`<${Surf} d=${S.surf} back=${() => setV(null)} />`;
-  const W = ({ k, t, s, f }) => html`<button class="game" onClick=${() => { setV(k); scrollTo(0, 0); }}><i class="water" style=${`--f:${f}`}><svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 10c25-12 75-12 100 0s75 12 100 0 75-12 100 0 75 12 100 0v12H0z"/></svg></i><span><b>${t}</b><small>${s}</small></span></button>`;
+  const W = (k, t, s, f) => html`<button key=${k} class="game" onClick=${() => { setV(k); scrollTo(0, 0); }}><i class="water" style=${`--f:${f}`}><svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 10c25-12 75-12 100 0s75 12 100 0 75-12 100 0 75 12 100 0v12H0z"/></svg></i><span><b>${t}</b><small>${s}</small></span></button>`;
   return html`<main class="page"><div class="joinsea"><${Sea} word=${T.heroName} size=${.7} /></div><header class="phead"><h1 ...${tx('groomTitle')}>${T.groomTitle}</h1><p ...${tx('groomHint')}>${T.groomHint}</p><${Rule} /></header>
     ${S.live && html`<button class="btn gold big wide" onClick=${() => setHide(false)}>המצגת משודרת עכשיו. לצפייה</button>`}
     ${S.results && html`<button class="btn gold big wide" onClick=${() => setV('results')}>מה כולם ענו</button>`}
-    <nav class="games">${S.quiz.length > 0 && html`<${W} k="quiz" t=${T.quizTitle} s=${`ענית על ${n} מתוך ${S.quiz.length}`} f=${n / S.quiz.length} />`}${S.duo?.length > 0 && html`<${W} k="duo" t=${T.duoTitle} s=${`הצבעת על ${nd} מתוך ${S.duo.length}`} f=${nd / S.duo.length} />`}${S.vote?.caps.length > 0 && html`<${W} k="vote" t=${T.captionTitle} s=${S.mine.vote ? 'הצבעת' : 'להצביע לכיתוב הכי מצחיק'} f=${S.mine.vote ? 1 : 0} />`}${S.surf && html`<${W} k="surf" t=${T.surfTitle} s=${S.surf.best ? `השיא שלך: ${S.surf.best}` : 'לגלוש ולאסוף שניצלים'} f=${Math.min(1, S.surf.best / 300)} />`}</nav></main>`;
+    <nav class="games">${S.quiz.length > 0 && W('quiz', T.quizTitle, `ענית על ${n} מתוך ${S.quiz.length}`, n / S.quiz.length)}${S.duo?.length > 0 && W('duo', T.duoTitle, `הצבעת על ${nd} מתוך ${S.duo.length}`, nd / S.duo.length)}${S.vote?.caps.length > 0 && W('vote', T.captionTitle, S.mine.vote ? 'הצבעת' : 'להצביע לכיתוב הכי מצחיק', S.mine.vote ? 1 : 0)}${S.surf && W('surf', T.surfTitle, S.surf.best ? `השיא שלך: ${S.surf.best}` : 'לגלוש ולאסוף שניצלים', Math.min(1, S.surf.best / 300))}</nav></main>`;
 }
 
 // ---------- מצגת ----------
@@ -376,7 +376,7 @@ function AGuest({ a }) {
 const KillGuest = ({ uid, g }) => html`<button class="btn danger" onClick=${async () => { if (await ask(`למחוק את ${g?.name}?`, 'המשתמש, התשובות, הברכה והתמונות יימחקו לתמיד. אצלו האתר יתחיל מחדש, כאילו לא נכנס.', 'למחוק הכול')) { if (as === uid) { as = null; } if (await adm('guest', { uid, act: 'del' })) toast('נמחק'); } }}>למחוק משתמש</button>`;
 function AMedia({ a }) {
   const w = a.photos.filter(x => !x.ok), k = a.photos.filter(x => x.ok), P = p => adm('wall', p), gr = Object.entries(a.guests).filter(([, g]) => g.greet);
-  const Fig = ({ x }) => html`<figure><img src=${imgUrl(x.id)} alt=${'תמונה של ' + x.name} loading="lazy" /><figcaption>${x.name}</figcaption><div class="row">${x.ok ? html`<button class="btn line" onClick=${() => P({ id: x.id, act: 'hide' })}>להסתיר</button>` : html`<button class="btn gold" onClick=${() => P({ id: x.id, act: 'ok' })}>לאשר</button>`}<button class="link" onClick=${async () => { if (await ask('למחוק את התמונה?', 'אי אפשר לשחזר.', 'למחוק')) P({ id: x.id, act: 'del' }); }}>מחיקה</button></div></figure>`;
+  const Fig = useRef(({ x }) => html`<figure><img src=${imgUrl(x.id)} alt=${'תמונה של ' + x.name} loading="lazy" /><figcaption>${x.name}</figcaption><div class="row">${x.ok ? html`<button class="btn line" onClick=${() => P({ id: x.id, act: 'hide' })}>להסתיר</button>` : html`<button class="btn gold" onClick=${() => P({ id: x.id, act: 'ok' })}>לאשר</button>`}<button class="link" onClick=${async () => { if (await ask('למחוק את התמונה?', 'אי אפשר לשחזר.', 'למחוק')) P({ id: x.id, act: 'del' }); }}>מחיקה</button></div></figure>`).current;
   return html`<h1>תמונות וברכות</h1><${Sec} t="מחכות לאישור">${w.length ? html`${w.length > 1 && html`<button class="btn gold" onClick=${() => P({ act: 'okAll' })}>לאשר את כל ${w.length}</button>`}<div class="snaps">${w.map(x => html`<${Fig} key=${x.id} x=${x} />`)}</div>` : html`<p class="soft">אין תמונות שמחכות.</p>`}<//>
     <${Sec} t="על הקיר בטלוויזיה"><${Switch} on=${S.cfg.vis.wall} set=${v => adm('set', { what: 'vis', key: 'wall', value: v })} label="הקיר מוצג במסך הגדול" sub="כשאין מצגת" />${k.length ? html`<div class="snaps">${k.map(x => html`<${Fig} key=${x.id} x=${x} />`)}</div>` : html`<p class="soft">עוד אין תמונות על הקיר.</p>`}<//>
     <${Sec} t="ברכות מוקלטות">${gr.length ? gr.map(([u, g]) => html`<div class="voice1" key=${u}><b>${g.name}</b><audio controls preload="none" src=${audUrl(g.greet)}></audio><button class="link" onClick=${async () => { if (await ask('למחוק את הברכה?', 'אי אפשר לשחזר.', 'למחוק')) adm('guest', { uid: u, act: 'greet' }); }}>מחיקה</button></div>`) : html`<p class="soft">עוד אין ברכות.</p>`}<//>`;
@@ -501,7 +501,7 @@ function AGames({ a }) {
 }
 function AAnswers({ a }) {
   const G = a.games, L = Object.entries(a.guests).sort((x, y) => y[1].at - x[1].at), del = (uid, act, key) => adm('guest', { uid, act, key });
-  const X = ({ uid, act, k, what }) => html`<button class="link" onClick=${async () => { if (await ask('למחוק את התשובה?', what, 'למחוק')) del(uid, act, k); }}>מחיקה</button>`;
+  const X = useRef(({ uid, act, k, what }) => html`<button class="link" onClick=${async () => { if (await ask('למחוק את התשובה?', what, 'למחוק')) del(uid, act, k); }}>מחיקה</button>`).current;
   return html`<h1>תשובות</h1><${Sec} t="התשובות של גל"><button class="btn line" onClick=${() => { tab = 'guest'; setAs('groom'); }}>להיכנס בתור גל</button>${Object.keys(a.groom.quiz).length ? html`<div class="ans">${G.quiz.questions.filter(q => a.groom.quiz[q.id]).map(q => html`<p><small>${q.q}</small><span>${q.opts.find(o => o.id === a.groom.quiz[q.id])?.t}</span><button class="link" onClick=${() => adm('groomClear', { key: q.id })}>מחיקה</button></p>`)}</div>` : html`<p class="soft">גל עוד לא ענה.</p>`}<//>
     <${Sec} t="האורחים">${!L.length && html`<p class="soft">עוד אף אחד לא נכנס. שלחו את הקישור או את ה-QR.</p>`}
     ${L.map(([uid, g]) => html`<div class="grow" key=${uid}><div class="gacts"><button class="btn line" onClick=${() => { tab = 'guest'; setAs(uid); }}>להיכנס בתור</button><${KillGuest} uid=${uid} g=${g} /></div><details class="gst"><summary><b>${g.name}</b><small>חידון ${Object.keys(g.quiz).length}, עתיד ${Object.keys(g.future).length}, ${S.cfg.texts.duoTitle} ${Object.keys(g.duo || {}).length}, כיתוב ${g.caption ? 'יש' : 'אין'}${g.surf ? `, גלישה ${g.surf}` : ''}${a.votes[uid] ? `, ${a.votes[uid]} קולות` : ''}</small></summary><div class="ans"><${Field} label="שם" value=${g.name} max=${24} save=${v => adm('guest', { uid, act: 'name', value: v })} />
