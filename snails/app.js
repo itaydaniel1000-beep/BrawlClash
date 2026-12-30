@@ -54,7 +54,16 @@ let S = {
 S.album = null; S.place = 'couch'; S.dry = 0;
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && Array.isArray(o.snails)) S = { ...S, ...o }; } catch { /* no storage */ }
 if (!S.album || typeof S.album !== 'object') { S.album = {}; S.snails.forEach(d => S.album[d.r || d.c] = 1); }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* no storage */ } };
+let lastRaw = null; try { lastRaw = localStorage.getItem(KEY); } catch { /* no storage */ }
+S.dev ||= Math.random().toString(36).slice(2, 12);
+const save = () => { try { localStorage.setItem(KEY, lastRaw = JSON.stringify(S)); } catch { /* no storage */ } };
+/* the game may be open in another tab: take what it saved instead of writing our old copy over it */
+function syncStore() {
+  let raw = null, o; try { raw = localStorage.getItem(KEY); if (!raw || raw === lastRaw) return; o = JSON.parse(raw); } catch { return; }
+  if (!o || !Array.isArray(o.snails)) return;
+  const wasNet = mode === 'net'; S = { ...S, ...o }; lastRaw = raw; held = null; if (mode !== 'work' && mode !== 'finish') show('home');
+  pets = S.snails.map(d => pet(d)); show(mode); soundLabel(); if (mode === 'home') repaint(); if (wasNet) toast('המשחק ממשיך בלשונית השנייה');
+}
 
 /* ---------- sound ---------- */
 let ac;
@@ -166,7 +175,7 @@ let mode = 'home', netPlace = { id: 'couch', t: 0 };
 let W = 0, H = 0, D = 1, couch;
 function resize() {
   const ow = W, oh = H;
-  W = innerWidth; H = innerHeight; D = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth || W || 390; H = innerHeight || H || 700;     // a page in the background may report 0 D = Math.min(devicePixelRatio || 1, 2);
   stage.width = W * D; stage.height = H * D;
   if (ow) for (const p of [...pets, ...(mine ? [mine] : []), ...[...others.values()].map(o => o.p)]) for (const q of p.pts) { q.x *= W / ow; q.y *= H / oh; }
   repaint();
@@ -715,7 +724,7 @@ function cleanSnail(d) {            // never trust what comes from outside
 }
 const MAXOTHERS = 11, yTop = () => H * .2, ySpan = () => H - 200 - yTop();
 const pack = d => ({ c: d.c, t: d.t, s: d.s, k: d.k, r: d.r, l: lvl(d), x: d.x || 0, n: d.n, q: d.q });
-let room = '', bringing = 0, deal = null, answered = new Map(), tricked = { i: -1, n: 0 }, saying = { i: -1, n: 0, t: 0 }, sentAt = 0, joinTurn = 0;
+let room = '', bringing = 0, deal = null, tricked = { i: -1, n: 0 }, saying = { i: -1, n: 0, t: 0 }, sentAt = 0, joinTurn = 0;
 const note = t => { $('who2').textContent = t; note.until = performance.now() + 3500; };
 function openJoin() {
   if (!S.snails.length) { openOrder(true); return; }
@@ -735,29 +744,52 @@ function snailButtons(box, list, go) {
 $('joinForm').onsubmit = async e => {
   e.preventDefault(); const nick = HE($('nick').value); if (!nick) return $('nick').focus();
   S.nick = nick; save(); document.activeElement?.blur(); const my = ++joinTurn, code = HE($('code').value).toLowerCase();
-  $('enter').disabled = true; $('joinMsg').textContent = 'מתחברים…'; others.clear(); answered.clear();
-  try { await Net.join(code ? 'c-' + code : 'all', onNet); }
+  $('enter').disabled = true; $('joinMsg').textContent = 'מתחברים…'; others.clear();
+  seat = code ? 'c-' + code : 'all'; away = false;
+  try { await Net.join(seat, onNet); }
   catch { if (my === joinTurn && mode === 'join') { $('joinMsg').textContent = 'לא הצלחנו להתחבר. בודקים את האינטרנט ומנסים שוב.'; $('enter').disabled = false; } return; }
   if (my !== joinTurn || mode !== 'join') { if (my === joinTurn) Net.leave(); return; }
   room = code; crumbs = []; mine = pet(S.snails[bringing]); saying = { i: -1, n: 0, t: 0 }; note.until = 0; netPlace = { id: S.place, t: 0 }; tricked = { i: -1, n: 0 }; show('net'); repaint(); cash();
 };
-function closeNet() { Net.leave(); others.clear(); mine = null; crumbs = []; deal = null; $('gift').hidden = $('placeBox').hidden = true; }
+function closeNet() { joinTurn++; away = false; Net.leave(); others.clear(); mine = null; crumbs = []; deal = null; $('gift').hidden = $('placeBox').hidden = true; }
+let tickAt = performance.now(), settleUntil = 0, hiddenAt = 0, away = false, seat = '';
+const LONG = 15000;
+/* after a sleep everything that piled up arrives at once: skip old positions and wait for fresh ones */
+function tick() {
+  const now = performance.now(); if (now - tickAt > 3000) settleUntil = now + 1200; tickAt = now;
+  if (mode === 'net' && document.hidden && !away && hiddenAt && now - hiddenAt > LONG) { away = true; Net.leave(); }
+  if (!away) { pulse(); if (mode === 'net') askOut(); }
+}
+function woke(gap) { if (deal) { deal.until += gap; deal.next = 0; } const now = performance.now(); for (const o of others.values()) o.at = Math.min(now, Math.max(o.at, now - 2000)); }
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { hiddenAt = performance.now(); return; }
+  const slept = hiddenAt ? performance.now() - hiddenAt : 0; hiddenAt = 0; syncStore(); if (mode !== 'net' || !away && slept < LONG) return;
+  away = false; others.clear(); const my = ++joinTurn; note('חוזרים לספה…');
+  try { await Net.join(seat, onNet); } catch { if (my === joinTurn && mode === 'net') { show('home'); toast('החיבור לספה נותק'); } return; }
+  if (my === joinTurn && mode !== 'net') Net.leave();
+});
+addEventListener('storage', e => { if (e.key === KEY) syncStore(); });
 function pulse() {
   if (mode !== 'net' || !mine) return; const h = mine.pts[mine.pts.length - 1], d = mine.d; sentAt = performance.now();
-  Net.send({ name: S.nick, d: pack(d), pl: netPlace.id, pt: netPlace.t, ti: tricked.i, tn: tricked.n, x: +(h.x / W).toFixed(3), y: +((h.y - yTop()) / ySpan()).toFixed(3), a: +mine.a.toFixed(2), si: saying.i, sn: saying.n });
+  Net.send({ s: Net.session(), dv: S.dev, name: S.nick, d: pack(d), pl: netPlace.id, pt: netPlace.t, ti: tricked.i, tn: tricked.n, x: +(h.x / W).toFixed(3), y: +((h.y - yTop()) / ySpan()).toFixed(3), a: +mine.a.toFixed(2), si: saying.i, sn: saying.n });
 }
-setInterval(pulse, 350);
+setInterval(tick, 350);
 function onNet(from, m) {
-  if (m.bye) { others.delete(from); if (deal?.with === from) endDeal('השחקן יצא, שום דבר לא עבר'); return; }
+  if (m.bye) {
+    const o = others.get(from); if (!o || o.s !== m.s) return;        // a late goodbye from an earlier visit
+    if (m.w) { o.at = Math.min(o.at, performance.now() - 6000); return; }     // one server lost them; the other may still have them
+    others.delete(from); if (deal?.with === from) endDeal('השחקן יצא, שום דבר לא עבר'); return; }
   if (mode !== 'net' && mode !== 'join') return;
+  const old = performance.now() < settleUntil || performance.now() - tickAt > 3000; if (old && !m.op) return;
   if (m.d) {
     const d = cleanSnail(m.d), name = HE(m.name), x = num(m.x, 0, 1), y = num(m.y, -.2, 1.1), a = num(m.a, -1e4, 1e4); if (!d || !name || x === null || y === null || a === null) return;
     let o = others.get(from);
-    if (!o) { if (others.size >= MAXOTHERS) return; o = { p: pet(d, x * W, yTop() + y * ySpan(), a), sn: m.sn, tn: m.tn, say: -1, st: 0 }; others.set(from, o); tone(660, .12, 'sine', .1, 880); }
+    if (!o) { for (const [id, v] of others) if (performance.now() - v.at > (m.dv && v.dv === m.dv ? 1500 : 9000)) others.delete(id);      // the same phone coming back
+      if (others.size >= MAXOTHERS) return; o = { p: pet(d, x * W, yTop() + y * ySpan(), a), sn: m.sn, tn: m.tn, say: -1, st: 0 }; others.set(from, o); tone(660, .12, 'sine', .1, 880); }
     o.p.d = d; sync(o.p);
     if (mode === 'net' && Number.isInteger(m.pt) && m.pt < 1e6 && PLACES.some(p => p.id === m.pl) && (m.pt > netPlace.t || m.pt === netPlace.t && m.pl > netPlace.id)) { netPlace = { id: m.pl, t: m.pt }; repaint(); }
     if (m.tn !== o.tn) { o.tn = m.tn; trick(o.p, [0, 1, 2].includes(m.ti) ? m.ti : undefined); }
-    Object.assign(o, { name, x, y, a, at: performance.now() });
+    Object.assign(o, { name, x, y, a, s: m.s, dv: m.dv, at: performance.now() });
     if (m.sn !== o.sn) { o.sn = m.sn; if (PHRASES[m.si]) { o.say = m.si; o.st = performance.now(); tone(740, .08, 'sine', .1, 900); } }
   } else if (mode === 'net' && Array.isArray(m.crumb)) {
     const x = num(m.crumb[0], 0, 1), y = num(m.crumb[1], -.2, 1.1); if (x !== null && y !== null) crumb(x * W, yTop() + y * ySpan());
@@ -767,7 +799,26 @@ function onNet(from, m) {
    and a finished deal keeps its answer. If the line drops midway both keep what they had */
 const nameOf = id => others.get(id)?.name || 'השחקן';
 const tell = (to, g, op, d) => Net.send({ to, g, op, ...(d ? { d2: pack(d) } : {}) });
-const answer = (id, g, op) => { answered.set(g, op); if (answered.size > 40) answered.delete(answered.keys().next().value); tell(id, g, op); };
+/* both lists are saved with the game, so a sleep, a lost message or a reload cannot leave a snail on both sides:
+   S.ans = what we answered to a deal, S.out = snails we sent off and got no answer about yet */
+const answered = { has: g => (S.ans || []).some(a => a[0] === g), get: g => (S.ans || []).find(a => a[0] === g)?.[1] };
+const answer = (id, g, op) => { S.ans = [...(S.ans || []).filter(a => a[0] !== g), [g, op]].slice(-200); save(); tell(id, g, op); };
+function sendOff(cur) {
+  const dv = others.get(cur.with)?.dv; if (!dv) return; cur.mine.u ||= cur.g;
+  S.out = [...(S.out || []), { g: cur.g, dv, u: cur.mine.u, ...(cur.theirs ? { theirs: cur.theirs } : {}) }].slice(-40); save();
+}
+let askedAt = 0;
+function askOut() {
+  if (!S.out?.length || performance.now() - askedAt < 1500) return; askedAt = performance.now();
+  for (const e of S.out) if (deal?.g !== e.g) for (const [id, o] of others) if (o.dv === e.dv) tell(id, e.g, 'ask');
+}
+function lateDone(e, name) {
+  const d = S.snails.find(d => d.u === e.u); if (!d) return; const inn = e.theirs && cleanSnail(e.theirs);
+  if (inn) { swap(d, inn); return note(`${inn.n} עבר אליך`); }
+  give(d); if (!S.snails.length) { save(); return show('home'); }
+  if (mine.d === d) { const h = mine.pts[mine.pts.length - 1]; mine = pet(S.snails[0], h.x, h.y, mine.a); held = null; }
+  settled(); note(`${d.n} עבר אל ${name}`);
+}
 function endDeal(text) { deal = null; $('gift').hidden = true; if (text) note(text); }
 function panel(title, pics, buttons) {
   $('placeBox').hidden = true; $('gift').hidden = false; $('giftTitle').textContent = title; $('giftPics').replaceChildren(...pics.map(portrait)); shoot($('giftPics'));
@@ -784,7 +835,7 @@ function openDeal(id) {
   if (deal) return note('קודם מסיימים את ההחלפה הנוכחית'); const name = nameOf(id), spare = S.snails.map((d, i) => i).filter(i => S.snails[i] !== mine.d);
   const choose = (kind, list, title) => { panel(title, [], []); snailButtons($('giftList'), list, i => {
     $('gift').hidden = true; if (!others.has(id) || deal) return; const d = S.snails[i];
-    deal = { kind, with: id, g: Net.id + '-' + Date.now().toString(36), mine: d, msg: kind, until: performance.now() + 26000, next: 0 }; note(`שלחנו אל ${name}. מחכים לתשובה…`);
+    deal = { kind, with: id, g: Net.id + '-' + Date.now().toString(36), mine: d, msg: kind, until: performance.now() + 26000, next: 0 }; if (kind === 'gift') sendOff(deal); note(`שלחנו אל ${name}. מחכים לתשובה…`);
   }); };
   panel(`מה עושים עם ${name}?`, [others.get(id).p.d], [
     ['להחליף שבלולים', () => choose('trade', S.snails.map((d, i) => i), 'איזה שבלול מציעים להחלפה?')],
@@ -792,7 +843,11 @@ function openDeal(id) {
 }
 function onDeal(from, m) {
   const now = performance.now(), name = nameOf(from), cur = deal?.g === m.g && deal.with === from ? deal : null;
-  if (m.op === 'gift' || m.op === 'trade') {
+  const out = ['done', 'no', 'busy', 'full'].includes(m.op) && S.out?.find(e => e.g === m.g && e.dv === others.get(from).dv);
+  if (out) { S.out = S.out.filter(e => e !== out); save(); if (!cur) return m.op === 'done' ? lateDone(out, name) : undefined; }
+  if (m.op === 'ask') {                               // they lost track of this deal: what we answered stands, no answer means no
+    if (answered.has(m.g)) return tell(from, m.g, answered.get(m.g)); answer(from, m.g, 'no'); if (cur) endDeal('ההצעה בוטלה');
+  } else if (m.op === 'gift' || m.op === 'trade') {
     if (answered.has(m.g)) return tell(from, m.g, answered.get(m.g)); if (cur) return; if (deal) return answer(from, m.g, 'busy');
     const d = cleanSnail(m.d2); if (!d) return; if (m.op === 'gift' && S.snails.length >= MAXPETS) return answer(from, m.g, 'full');
     deal = { kind: m.op, guest: true, with: from, g: m.g, theirs: d, until: now + 20000 }; clink();
@@ -804,7 +859,7 @@ function onDeal(from, m) {
   } else if (m.op === 'pick') {                       // they chose what to give; the first side approves
     if (answered.has(m.g)) return tell(from, m.g, answered.get(m.g)); if (!cur || cur.guest || cur.theirs) return;
     const d = cleanSnail(m.d2); if (!d) return; Object.assign(cur, { theirs: d, msg: null, until: now + 22000 }); clink();
-    panel(`התשובה של ${name}: ${d.n} תמורת ${cur.mine.n}`, [cur.mine, d], [['להחליף', () => { if (deal !== cur) return; Object.assign(cur, { msg: 'ok', next: 0, until: performance.now() + 9000 }); $('gift').hidden = true; }], ['לא, תודה', () => { answer(from, m.g, 'no'); endDeal(); }]]);
+    panel(`התשובה של ${name}: ${d.n} תמורת ${cur.mine.n}`, [cur.mine, d], [['להחליף', () => { if (deal !== cur) return; Object.assign(cur, { msg: 'ok', next: 0, until: performance.now() + 9000 }); sendOff(cur); $('gift').hidden = true; }], ['לא, תודה', () => { answer(from, m.g, 'no'); endDeal(); }]]);
   } else if (m.op === 'ok') {
     if (cur?.guest && cur.mine && cur.kind === 'trade') { swap(cur.mine, cur.theirs); answer(from, m.g, 'done'); endDeal(`${cur.theirs.n} עבר אליך`); } else tell(from, m.g, answered.get(m.g) || 'no');
   } else if (cur && m.op === 'done' && !cur.guest) {
@@ -921,6 +976,7 @@ $('sound').onclick = () => { S.sound = !S.sound; soundLabel(); save(); tone(700,
 let last = 0;
 function frame(ms) {
   requestAnimationFrame(frame);
+  if (last && ms - last > 1500) woke(ms - last);
   const dt = Math.min(.033, (ms - last) / 1000 || 0), t = calm.matches ? 0 : ms / 1000; last = ms;
   g.setTransform(D, 0, 0, D, 0, 0); g.drawImage(couch, 0, 0, W, H);
   if (mode === 'work' && job) return drawWork(dt, t);
