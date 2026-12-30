@@ -296,20 +296,38 @@ function chain(p, k, L) {
   for (let i = k - 1; i >= 0; i--) tug(s[i + 1], s[i], len(i));
   for (let i = k + 1; i < s.length; i++) tug(s[i - 1], s[i], len(i));
 }
+let lamp = null, threat = null, lastThreat = null, brainPet = null;
+function senses(p, h) {
+  const u = 6.5 * PK(), out = { eyeL: 0, eyeR: 0, antL: 0, antR: 0, loom: 0 };
+  for (const [k, s] of [['antL', -1], ['antR', 1]]) {
+    const x = h.x + (Math.cos(p.a) * 5 + Math.cos(p.a + s * Math.PI / 2) * 4) * u, y = h.y + (Math.sin(p.a) * 5 + Math.sin(p.a + s * Math.PI / 2) * 4) * u;
+    for (const c of crumbs) out[k] = Math.max(out[k], Math.exp(-((x - c.x) ** 2 + (y - c.y) ** 2) / (2 * (24 * u) ** 2)));
+  }
+  if (lamp) { const dx = (lamp.x - h.x) / u, dy = (lamp.y - h.y) / u, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx), l = Math.min(1, 900 / (d * d + 300)) + .25; out.eyeL = Math.max(0, Math.cos(a - p.a + .7)) * l; out.eyeR = Math.max(0, Math.cos(a - p.a - .7)) * l; }
+  if (threat) out.loom = threat.loom * clamp(1.5 - Math.hypot(threat.x - h.x, threat.y - h.y) / (45 * u), 0, 1);
+  return out;
+}
 function crawl(p, dt) {
   sync(p); p.ph += dt; p.hop = Math.max(0, p.hop - dt * 2);
   const n = p.pts.length - 1, h = p.pts[n], L = 16 * PK();
   if (held?.p === p) { p.pts[held.i].x = held.x; p.pts[held.i].y = held.y; chain(p, held.i, L); p.a = Math.atan2(h.y - p.pts[Math.max(0, n - 1)].y, h.x - p.pts[Math.max(0, n - 1)].x); return; }
-  let go = null, best = 1e9;
-  for (const c of crumbs) { const d = Math.hypot(c.x - h.x, c.y - h.y); if (d < best) { best = d; go = c; } }
-  let want = p.a + Math.sin(p.ph * .7 + p.d.s.length) * .6;
-  const top = H * .3, bot = H - 225;
-  if (go) want = Math.atan2(go.y - h.y, go.x - h.x);
-  else if (h.x < 60 || h.x > W - 60 || h.y < top || h.y > bot) want = Math.atan2(H * .52 - h.y, W / 2 - h.x);
-  const diff = Math.atan2(Math.sin(want - p.a), Math.cos(want - p.a));
-  p.a += clamp(diff, -2.4 * dt, 2.4 * dt);
-  const v = (go ? 62 : 24) * (1 + p.hop * 4) * (1 + .5 * Math.sin(p.ph * 4)) * (calm.matches ? (go ? 1 : 0) : 1);
-  h.x += Math.cos(p.a) * v * dt; h.y += Math.sin(p.a) * v * dt;
+  // the fly brain decides: it smells crumbs with the two tips, sees the lamp, and runs from a threat
+  const b = p.brain ||= Brain.make(), sense = senses(p, h), full = p === brainPet && Brain.live();
+  if (p === brainPet) Brain.feel(sense);
+  const out = Brain.step(b, sense, dt, full ? Brain.full.hz : undefined);
+  let go = null, best = 1e9; for (const c of crumbs) { const d = Math.hypot(c.x - h.x, c.y - h.y); if (d < best) { best = d; go = c; } }
+  b.rest = Math.max(0, b.rest - dt); b.dash = Math.max(0, (b.dash || 0) - dt);
+  if (out.escape && !b.rest) {
+    const s = threat || lastThreat; p.a = s ? Math.atan2(h.y - s.y, h.x - s.x) : p.a + Math.PI; b.dash = .55; b.rest = 1.5; b.ran = (b.ran || 0) + 1;
+    p.tr = { i: 0, at: performance.now() }; tone(900, .18, 'sawtooth', .07, 300);
+  }
+  const top = mode === 'brain' ? 120 : H * .3, bot = mode === 'brain' ? H - $('brainBox').offsetHeight - 40 : H - 225;
+  p.a += out.yaw * 4 * dt;
+  if (h.x < 45 || h.x > W - 45 || h.y < top || h.y > bot) {       // touching the edge turns the body, not the brain
+    const want = Math.atan2((top + bot) / 2 - h.y, W / 2 - h.x); p.a += clamp(Math.atan2(Math.sin(want - p.a), Math.cos(want - p.a)), -4 * dt, 4 * dt);
+  }
+  const still = calm.matches && !go && !lamp && !b.dash, v = still ? 0 : (14 + 66 * out.fwd) * PK() * (1 + p.hop * 2) * (1 + .4 * Math.sin(p.ph * 4)) + b.dash * 520;
+  h.x = clamp(h.x + Math.cos(p.a) * v * dt, 8, W - 8); h.y = clamp(h.y + Math.sin(p.a) * v * dt, 60, H - 60);
   chain(p, n, L);
   if (go && best < 40 * PK()) { crumbs.splice(crumbs.indexOf(go), 1); p.food.push(n + 1); feed(p.d); tone(300, .08, 'square', .06, 160); tone(260, .08, 'square', .06, 130, .1); }
   p.food = p.food.map(f => f - dt * 6).filter(f => f > -2);
@@ -347,10 +365,11 @@ function face() {
 }
 
 /* ---------- screens ---------- */
-const SCREENS = ['home', 'order', 'work', 'finish', 'shop', 'join', 'net', 'album', 'places'];
+const SCREENS = ['home', 'order', 'work', 'finish', 'shop', 'join', 'net', 'album', 'places', 'brain'];
 let order = null, choice = {}, job = null, prize = null;
 function show(m) {
   if (mode === 'net' && m !== 'net') closeNet();
+  if (mode === 'brain' && m !== 'brain') closeBrain();
   const was = place(); mode = m; if (place() !== was) repaint(); SCREENS.forEach(s => $(s).hidden = s !== m);
   $('coinNum').textContent = S.coins; held = null; choosePet(null); $('toast').hidden = true;
   if (m === 'home') $('goFree').disabled = pets.length >= MAXPETS;
@@ -612,6 +631,51 @@ function settle(sell) {
 $('give').onclick = () => settle(!prize?.free);
 $('keep').onclick = () => settle(!!prize?.free);
 
+/* ---------- looking into the brain ---------- */
+let tool = 'crumb', pulses = [];
+function openBrain() { const p = chosen || pets[0]; if (!p) return; show('brain'); brainPet = p; pulses = []; setTool('crumb'); fullUI(); $('brainBox').scrollTop = 0;
+  const h = p.pts[p.pts.length - 1], dx = W / 2 - h.x, dy = (110 + H - $('brainBox').offsetHeight) / 2 - h.y; for (const q of p.pts) { q.x += dx; q.y += dy; }     // bring it above the panel
+}
+function closeBrain() { Brain.stop(); lamp = threat = lastThreat = brainPet = null; }
+const SAY = { crumb: 'לוחצים למעלה כדי לשים פירור, והמחושים מריחים אותו.', lamp: 'לוחצים למעלה כדי להדליק פנס, והעיניים נמשכות לאור.', threat: 'לוחצים ליד השבלול. צל שגדל מהר גורם לו לברוח.' };
+function setTool(t) { tool = t; for (const b of $('tools').children) b.setAttribute('aria-pressed', b.dataset.t === t); $('brainSay').textContent = SAY[t]; }
+$('tools').onclick = e => { const b = e.target.closest('button'); if (b) { setTool(b.dataset.t); tone(600, .06); } };
+function fullUI() {
+  const f = Brain.full, on = f.state === 'on'; $('fullBtn').textContent = f.state === 'off' || f.state === 'error' ? 'לחבר את המוח המלא' : 'לנתק את המוח המלא';
+  $('fullSay').textContent = on ? `המוח המלא (138,639 תאי עצב) מחליט מתי לברוח. תא הבריחה: ${Math.round(f.hz)} יריות בשנייה.` : f.text || 'במוח המלא יש 138,639 תאי עצב. ההורדה 21MB, והוא מעמיס על הטלפון.';
+}
+$('fullBtn').onclick = () => { if (['off', 'error'].includes(Brain.full.state)) Brain.start(fullUI); else { Brain.stop(); fullUI(); } };
+$('goBrain').onclick = openBrain;
+function drawWorld(dt, t) {
+  if (lamp) { const r = 150 + Math.sin(t * 3) * 6, l = g.createRadialGradient(lamp.x, lamp.y, 4, lamp.x, lamp.y, r); l.addColorStop(0, 'rgba(255,240,170,.85)'); l.addColorStop(.25, 'rgba(255,225,120,.35)'); l.addColorStop(1, 'rgba(255,225,120,0)'); g.fillStyle = l; g.beginPath(); g.arc(lamp.x, lamp.y, r, 0, TAU); g.fill(); g.fillStyle = '#fffbe0'; g.beginPath(); g.arc(lamp.x, lamp.y, 11, 0, TAU); g.fill(); }
+  if (threat) {
+    threat.age += dt; const f = threat.age / 1.6; threat.loom = clamp(f * f * 2.2, 0, 1); const r = 14 + f ** 3 * 100;
+    g.fillStyle = `rgba(8,3,2,${.35 + f * .4})`; g.beginPath(); g.ellipse(threat.x, threat.y, r, r * .8, 0, 0, TAU); g.fill();
+    for (let i = 0; i < 4; i++) { const a = -2.2 + i * .42; g.beginPath(); g.ellipse(threat.x + Math.cos(a) * r * 1.15, threat.y + Math.sin(a) * r * 1.1, r * .5, r * .2, a, 0, TAU); g.fill(); }
+    if (f >= 1) { lastThreat = threat; threat = null; }
+  }
+}
+function drawBrain(dt) {
+  const c = $('brainMap'), w = c.clientWidth, h = c.clientHeight, d = Math.min(devicePixelRatio || 1, 2), A = brainPet.brain?.A; if (!w || !A) return;
+  if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); }
+  const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h);
+  const at = {}; for (let l = 0; l < 5; l++) { const col = Brain.NODES.filter(n => n.layer === l); col.forEach((n, i) => at[n.id] = { x: w - 38 - l / 4 * (w - 76), y: 14 + (i + .5) / col.length * (h - 34) }); }
+  const curve = (p, q, f) => { const m = (p.x + q.x) / 2, e = 1 - f; return [e ** 3 * p.x + 3 * e * e * f * m + 3 * e * f * f * m + f ** 3 * q.x, e ** 3 * p.y + 3 * e * e * f * p.y + 3 * e * f * f * q.y + f ** 3 * q.y]; };
+  for (const s of Brain.SYN) {
+    const p = at[s[0]], q = at[s[1]], a = A[s[0]], m = (p.x + q.x) / 2; x.strokeStyle = s[2] < 0 ? `rgba(255,95,95,${.1 + a * .55})` : `rgba(255,243,223,${.1 + a * .5})`; x.lineWidth = .7 + Math.abs(s[2]) * a * 1.1;
+    x.beginPath(); x.moveTo(p.x, p.y); x.bezierCurveTo(m, p.y, m, q.y, q.x, q.y); x.stroke();
+    if (!calm.matches && pulses.length < 160 && Math.random() < a * Math.abs(s[2]) * dt * 3) pulses.push({ s, f: 0 });
+  }
+  pulses = pulses.filter(p => (p.f += dt * 1.8) < 1); for (const p of pulses) { const [a, b] = curve(at[p.s[0]], at[p.s[1]], p.f); x.fillStyle = p.s[2] < 0 ? '#ff6b6b' : '#fff'; x.beginPath(); x.arc(a, b, 2, 0, TAU); x.fill(); }
+  x.textAlign = 'center'; x.direction = 'rtl'; x.lineJoin = 'round';
+  for (const n of Brain.NODES) {
+    const p = at[n.id], a = A[n.id], r = 7 + a * 6; if (a > .15) { x.fillStyle = `rgba(255,138,60,${a * .35})`; x.beginPath(); x.arc(p.x, p.y, r + 8, 0, TAU); x.fill(); }
+    x.fillStyle = '#5a4031'; x.beginPath(); x.arc(p.x, p.y, r, 0, TAU); x.fill(); x.globalAlpha = clamp(a * 1.2, 0, 1); x.fillStyle = '#ff8a3c'; x.fill(); x.globalAlpha = 1;
+    x.strokeStyle = n.id === 'gf' && Brain.live() ? '#7ff0ff' : '#fff3df'; x.lineWidth = n.id === 'gf' && Brain.live() ? 3 : 1.5; x.stroke();
+    x.font = '500 13px Fredoka, Arial'; x.lineWidth = 4; x.strokeStyle = '#2a1c14'; x.strokeText(n.name, p.x, p.y + r + 14); x.fillStyle = '#fff3df'; x.fillText(n.name, p.x, p.y + r + 14);
+  }
+}
+
 /* ---------- album ---------- */
 function openAlbum() {
   show('album'); const list = [...CORDS, ...RARES], got = list.filter(c => S.album[c.id]).length;
@@ -796,7 +860,7 @@ addEventListener('pagehide', () => { if (mode === 'net') show('home'); });
 
 /* ---------- input ---------- */
 function choosePet(p) {
-  chosen = p; $('pet').hidden = !p; if (!p) return;
+  chosen = p; $('pet').hidden = !p; $('goBrain').disabled = !pets.length; if (!p) return;
   $('petName').textContent = `${p.d.n}, רמה ${lvl(p.d)}`; $('petXp').textContent = lvl(p.d) >= MAXLVL ? 'הרמה הכי גבוהה' : `עוד ${need(p.d) - (p.d.x || 0)} פירורים לרמה הבאה`; $('sell').textContent = `למכור ב־${worth(p.d)}`;
 }
 $('sell').onclick = () => {
@@ -807,10 +871,15 @@ stage.addEventListener('pointerdown', e => {
   if (finger !== null) return;
   const x = e.clientX, y = e.clientY; finger = e.pointerId; try { stage.setPointerCapture(finger); } catch { /* gone */ }
   if (mode === 'net') return netDown(x, y);
-  if (mode === 'home' || mode === 'finish') {
+  if (mode === 'brain' && tool !== 'crumb') {
+    if (tool === 'lamp') { lamp = lamp && Math.hypot(lamp.x - x, lamp.y - y) < 45 ? null : { x, y }; tone(700, .08, 'sine', .1, lamp ? 1000 : 400); }
+    else if (!threat) { threat = { x, y, age: 0, loom: 0 }; tone(90, 1, 'sawtooth', .07, 160); }
+    return;
+  }
+  if (mode === 'home' || mode === 'finish' || mode === 'brain') {
     let best = 34, hit = null;
-    for (const p of mode === 'home' ? pets : [prize.pet]) p.pts.forEach((q, i) => { const d = Math.hypot(q.x - x, q.y - y); if (d < best) { best = d; hit = { p, i, x, y, sx: x, sy: y, moved: false }; } });
-    if (hit) { held = hit; tone(240, .1, 'sine', .12, 420); } else { choosePet(null); if (mode === 'home') crumb(x, y); }
+    for (const p of mode === 'finish' ? [prize.pet] : pets) p.pts.forEach((q, i) => { const d = Math.hypot(q.x - x, q.y - y); if (d < best) { best = d; hit = { p, i, x, y, sx: x, sy: y, moved: false }; } });
+    if (hit) { held = hit; tone(240, .1, 'sine', .12, 420); } else { choosePet(null); if (mode !== 'finish') crumb(x, y); }
   } else if (mode === 'work') {
     if (job.stage === 'tips') { const i = [0, 1].map(i => { const h = hornAt(i); return Math.hypot(h.x - x, h.y - y); }), k = i[0] < i[1] ? 0 : 1; if (i[k] < 48) clip(k); }
     else if (job.stage === 'knot' && !job.key) { const h = handle(); if (Math.hypot(x - h.x, y - h.y) < 62) { job.pull = { x, y, through: false, leg: 0, turn: 0, half: 0 }; tone(200, .06, 'sine', .1); } }
@@ -823,7 +892,7 @@ stage.addEventListener('pointermove', e => {
 });
 function up(e) {
   if (e.pointerId !== finger) return; finger = null;
-  if (held) { const h = held; held = null; if (!h.moved && mode !== 'finish') { const i = pick(known(h.p.d)); trick(h.p, i); tone(500, .14, 'sine', .14, 900); if (mode === 'home') choosePet(h.p); else { tricked = { i: i ?? -1, n: tricked.n + 1 }; pulse(); } } }
+  if (held) { const h = held; held = null; if (!h.moved && mode !== 'finish') { const i = pick(known(h.p.d)); trick(h.p, i); tone(500, .14, 'sine', .14, 900); if (mode === 'home') choosePet(h.p); else if (mode === 'brain') brainPet = h.p; else { tricked = { i: i ?? -1, n: tricked.n + 1 }; pulse(); } } }
   if (mode === 'work' && job?.pull && !job.key) letGo(e.type === 'pointerup');
 }
 stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
@@ -857,8 +926,9 @@ function frame(ms) {
   if (mode === 'work' && job) return drawWork(dt, t);
   if (mode === 'finish' && prize) { const p = prize.pet; p.ph += dt; if (held) crawl(p, dt); else chain(p, p.pts.length - 1, 16 * PK()); petDraw(p, t); return drawSparks(dt); }
   if (mode === 'net') return drawNet(dt, t);
-  living(pets, t); crumbs.forEach(drawCrumb);
-  pets.forEach(p => { if (mode === 'home') crawl(p, dt); petDraw(p, t); }); drawSparks(dt);
+  living(pets, t); if (mode === 'brain') drawWorld(dt, t); crumbs.forEach(drawCrumb);
+  pets.forEach(p => { if (mode === 'home' || mode === 'brain') crawl(p, dt); petDraw(p, t); }); drawSparks(dt);
+  if (mode === 'brain') { label(brainPet, brainPet.d.n, ''); drawBrain(dt); }
 }
 resize(); addEventListener('resize', resize);
 pets = S.snails.map((d, i) => i ? pet(d) : pet(d, W * .5 + Math.min(W * .3, 150), H * .47, -.35));
