@@ -286,8 +286,8 @@ function drawStar(x, y, r) {
   for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * .5 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
   g.closePath(); g.fillStyle = '#ffc02e'; g.fill(); g.strokeStyle = '#d98a00'; g.lineWidth = 3; g.stroke();
 }
-// Uri: a grown man with a ginger beard, glasses and a blue shirt
-const SKIN = '#f6d3b8', SHIRT = '#2f6fd6', HAIR = '#b5602a';
+// Uri: a grown man with black hair, glasses and a blue shirt
+const SKIN = '#f6d3b8', SHIRT = '#2f6fd6', HAIR = '#1d1d22';
 function drawMe() {
   g.save(); g.translate(me.x, me.y); g.scale(me.face, 1);
   const s = me.ground ? Math.sin(me.walk * 4) * Math.min(1, Math.abs(me.vx) / 2) * 12 : 5;
@@ -297,20 +297,23 @@ function drawMe() {
   g.beginPath(); g.moveTo(-10, -88); g.lineTo(10, -88); g.quadraticCurveTo(17, -86, 16, -76); g.lineTo(14, -45); g.lineTo(-14, -45); g.lineTo(-16, -76); g.quadraticCurveTo(-17, -86, -10, -88); g.closePath(); g.fill(); g.stroke();
   line('#fff', 2, [3, -84], [3, -48]);
   line(SKIN, 9, [1, -92], [1, -87]);
-  g.fillStyle = SKIN; g.lineWidth = 3; g.beginPath(); g.ellipse(2, -104, 13, 15, 0, 0, 7); g.fill(); g.stroke();
-  g.fillStyle = HAIR; // beard, then hair
-  g.beginPath(); g.moveTo(-9, -102); g.quadraticCurveTo(-8, -86, 4, -87); g.quadraticCurveTo(14, -88, 14, -100); g.quadraticCurveTo(6, -97, -2, -99); g.closePath(); g.fill();
-  g.beginPath(); g.moveTo(-12, -101); g.quadraticCurveTo(-17, -122, 2, -122); g.quadraticCurveTo(16, -121, 14, -111); g.quadraticCurveTo(2, -109, -6, -112); g.closePath(); g.fill(); g.stroke();
-  line('#fff', 2, [5, -94], [10, -94]);
+  g.fillStyle = SKIN; g.strokeStyle = DARK; g.lineWidth = 3; g.beginPath(); g.ellipse(2, -104, 13, 15, 0, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = HAIR;
+  g.beginPath(); for (const q of [[-10, -101], [-14, -110], [-11, -118], [-5, -122], [-3, -126], [2, -122], [7, -126], [10, -121], [16, -121], [15, -112], [10, -114], [6, -111], [1, -114], [-4, -111], [-6, -103]]) g.lineTo(...q); g.closePath(); g.fill();
+  g.strokeStyle = DARK; g.lineWidth = 2; g.beginPath(); g.arc(7, -98, 4, .3, 2.6); g.stroke();
   for (const x of [3, 11]) { if (t % 210 < 7) line(DARK, 2, [x - 2, -105], [x + 2, -105]); else dot(x, -105, 1.8, DARK); g.strokeStyle = DARK; g.lineWidth = 1.5; g.beginPath(); g.arc(x, -105, 4, 0, 7); g.stroke(); }
   g.restore();
 }
-// The pen is always in his hand. While he draws, his arm stretches so the tip is at the pointer.
+// The pen is always in his hand and points at the pointer. While he draws, ink sparks fly from its tip to the line.
 function drawArm() {
   const sx = me.x + me.face * 6, sy = me.y - 79, [x, y] = world();
   const a = mouse.on ? Math.atan2(y - sy, x - sx) : me.face > 0 ? .5 : 2.64, PEN = 40;
   const tip = [sx + Math.cos(a) * 72, sy + Math.sin(a) * 72];
-  tip[0] += (x - tip[0]) * reach; tip[1] += (y - tip[1]) * reach;
+  const far = Math.hypot(x - tip[0], y - tip[1]);
+  if (reach > .05 && !erasing && mouse.on) for (let d = t * 3 % 16; d < far; d += 16) {
+    g.globalAlpha = reach * .6; dot(tip[0] + (x - tip[0]) * d / far, tip[1] + (y - tip[1]) * d / far, 2.5, ink);
+  }
+  g.globalAlpha = 1;
   const hand = [tip[0] - Math.cos(a) * PEN, tip[1] - Math.sin(a) * PEN];
   const arm = (c, w) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo((sx + hand[0]) / 2, (sy + hand[1]) / 2 + 8, ...hand); g.stroke(); };
   arm(DARK, 13); arm(SHIRT, 9);
