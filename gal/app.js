@@ -1,8 +1,8 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
-import { mix, frameUrl, framePhoto, sea, tide, confetti, breakWave, rising, poster } from './sea.js?v=19';
-import { night } from './night.js?v=19';
-import { surf } from './surf.js?v=19';
-import * as snd from './sound.js?v=19';
+import { mix, frameUrl, framePhoto, sea, tide, confetti, breakWave, rising, poster } from './sea.js?v=20';
+import { night } from './night.js?v=20';
+import { surf } from './surf.js?v=20';
+import * as snd from './sound.js?v=20';
 
 const LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
 const PV = location.hash === '#pv' && parent !== window; // תצוגה חיה בתוך לשונית העריכה
@@ -599,7 +599,7 @@ function Preview() { // רץ בתוך ה-iframe
   if (k === 'free') return html`<div class="pv">${place === 'guest' ? html`<${Guest} key="g" />` : html`<${Home} key="h" />`}</div><${Dialog} />${toastMsg && html`<div class="toast" role="status">${toastMsg}</div>`}`;
   return html`<div class="pv" key=${k}>${k === 'home' ? html`<${Home} />` : k === 'locked' || k === 'count' ? html`<${Locked} />` : k === 'unlock' || k === 'groom' ? html`<${Groom} />` : k === 'title' || k === 'end' ? html`<main class="livephone"><div class="stage"><${Slide} s=${{ k, key: k }} /></div></main>` : html`<${Guest} />`}</div>`;
 }
-function pvState(r, scr) { const G = r.admin.games, b = { ...r, pv: scr, shake: null, role: null, free: { groom: true, admin: true }, live: null };
+function pvState(r, scr) { const G = r.admin.games, b = { ...r, pv: scr, shake: null, role: null, free: scr === 'free' ? r.free : { groom: true, admin: true }, live: null }; // במצב אורח רואים רק כפתורים שאורח אמיתי רואה
   if (scr === 'locked' || scr === 'count') return { ...b, role: 'groom', openAt: scr === 'count' ? r.admin.openAt || Date.now() + 9e7 : null };
   if (scr === 'unlock' || scr === 'groom') return { ...b, role: 'groom', open: true, quiz: G.quiz.questions, mine: { quiz: {}, vote: null }, vote: { img: r.admin.images.caption, caps: [{ uid: 'a', text: 'כיתוב לדוגמה' }] }, results: null };
   if (scr === 'join' || (scr === 'free' && !pvMe)) return { ...b, guest: undefined };
