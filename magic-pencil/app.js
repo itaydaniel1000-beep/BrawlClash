@@ -2,12 +2,14 @@
 const $ = id => document.getElementById(id);
 const cv = $('c'), g = cv.getContext('2d');
 const INKS = ['#00a99d', '#ff8a1f', '#e8447a', '#2f6fed'];
-const DARK = '#24323a', LINE = 7, STEP = 14, SAVE = 'magicPencil1';
+const DARK = '#24323a', MAN = 120, LINE = 7, STEP = 14, SAVE = 'magicPencil1';
 const touch = matchMedia('(pointer:coarse)').matches;
 
-let W, H, t = 0, ink = INKS[0], magic = false;
+let W, H, t = 0, ink = INKS[0], tool = 'pen';
 let strokes = [];      // {c: color, p: [[x,y]...], box}
-let pals = [];         // drawings that came alive
+let pals = [];         // drawings that became real: {k: kind, c, x, y (bottom), w, h, vx, vy, face, a}
+let learned = [];      // drawings the player named
+let choice = null, riding = null, reach = 0;
 let history = [];      // functions that undo the last actions
 let cur = null, erasing = null, pointerId = null;
 let stars = 0, star = null, sparks = [];
@@ -28,13 +30,13 @@ function measure(s) {
 }
 function save() {
   try {
-    localStorage.setItem(SAVE, JSON.stringify({ stars, strokes: strokes.map(s => ({ c: s.c, p: s.p.map(a => a.map(Math.round)) })) }));
+    localStorage.setItem(SAVE, JSON.stringify({ stars, learned: learned.map(({ k, c }) => ({ k, c })), pals: pals.map(({ k, c, x, y, w, h, face }) => ({ k, c, x, y, w, h, face })), strokes: strokes.map(s => ({ c: s.c, p: s.p.map(a => a.map(Math.round)) })) }));
   } catch (e) { /* storage full or blocked: the game still works */ }
 }
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE));
-    if (d) { stars = d.stars | 0; strokes = d.strokes.map(measure); }
+    if (d) { stars = d.stars | 0; strokes = d.strokes.map(measure); pals = (d.pals || []).filter(p => THINGS[p.k]).map(p => ({ ...p, vx: 0, vy: 0, a: 0 })); learned = d.learned || []; }
   } catch (e) { strokes = []; }
 }
 function hint(text, ms = 5000) {
@@ -56,6 +58,10 @@ function floorAt(x, from, to, linesToo = true) {
       if (y >= from && y <= to && (best === null || y < best)) best = y;
     }
   }
+  if (linesToo) for (const p of pals) {
+    const y = p.y - p.h;
+    if (THINGS[p.k].top && Math.abs(x - p.x) < p.w * .46 && y >= from && y <= to && (best === null || y < best)) best = y;
+  }
   return best;
 }
 
@@ -72,23 +78,53 @@ function endStroke() {
   if (!s) return;
   if (s.p.length < 2) s.p.push([s.p[0][0] + 1, s.p[0][1]]);
   measure(s);
-  const pal = magic && comeAlive(s);
-  if (pal) {
-    pals.push(pal); burst(pal.x, pal.y - pal.h / 2, s.c);
-    remember(() => pals = pals.filter(a => a !== pal));
-  } else {
-    if (magic) hint('כדי שציור יתעורר לחיים, סגרו אותו: סיימו איפה שהתחלתם.');
-    strokes.push(s); remember(() => strokes = strokes.filter(a => a !== s)); save();
-  }
+  strokes.push(s); remember(() => strokes = strokes.filter(a => a !== s)); save();
 }
-function comeAlive(s) {
-  const a = s.p[0], z = s.p[s.p.length - 1], w = s.box[2] - s.box[0], h = s.box[3] - s.box[1];
-  if (Math.min(w, h) < 24 || Math.hypot(a[0] - z[0], a[1] - z[1]) > Math.max(30, (w + h) * .2)) return null;
-  const x = (s.box[0] + s.box[2]) / 2, y = (s.box[1] + s.box[3]) / 2;
-  const radii = s.p.map(q => Math.hypot(q[0] - x, q[1] - y)), r = radii.reduce((m, v) => m + v) / radii.length;
-  const spread = Math.sqrt(radii.reduce((m, v) => m + (v - r) ** 2, 0) / radii.length) / r;
-  const ball = spread < .1;
-  return { ball, c: s.c, p: s.p.map(q => [q[0] - x, q[1] - y]), w, h: ball ? r * 2 : h, r, x, y: y + (ball ? r : h / 2), vx: 0, vy: 0, a: 0, ground: false };
+/* ---------- a drawing becomes the thing ---------- */
+const gapTo = (s, x, y) => s.p.reduce((m, q) => Math.min(m, Math.hypot(q[0] - x, q[1] - y)), 1e9);
+const touching = (a, b) => a.box[0] - 25 < b.box[2] && b.box[0] - 25 < a.box[2] && a.box[1] - 25 < b.box[3] && b.box[1] - 25 < a.box[3]
+  && (a.p.some(q => gapTo(b, ...q) < 25) || inside(a, b) || inside(b, a));
+const inside = (a, b) => a.box[0] > b.box[0] && a.box[1] > b.box[1] && a.box[2] < b.box[2] && a.box[3] < b.box[3];
+const palAt = (x, y) => pals.findLast(p => Math.abs(p.x - x) < p.w / 2 + 8 && y < p.y + 8 && y > p.y - p.h - 8);
+function bringToLife() {
+  const [x, y] = world();
+  const old = palAt(x, y);
+  let seed = strokes.findLast(s => gapTo(s, x, y) < 25);
+  if (!seed && old) return showChoice(old, old.guess || Object.keys(THINGS));
+  seed ||= strokes.findLast(s => x > s.box[0] && x < s.box[2] && y > s.box[1] && y < s.box[3]);
+  if (!seed) return hint('לחצו על ציור כדי להפוך אותו לדבר אמיתי.');
+  const group = [seed];
+  for (const a of group) for (const b of strokes) if (!group.includes(b) && touching(a, b)) group.push(b);
+  const lim = (i, f) => f(...group.map(s => s.box[i]));
+  const x0 = lim(0, Math.min), y0 = lim(1, Math.min), w = lim(2, Math.max) - x0, h = lim(3, Math.max) - y0;
+  if (Math.max(w, h) < 20) return hint('הציור קטן מדי. ציירו אותו גדול יותר.');
+  const lines = group.map(s => s.p), guess = recognize(lines, learned);
+  const p = { k: guess[0], guess, lines, c: seed.c, x: x0 + w / 2, y: y0 + h, w: Math.max(w, 24), h: Math.max(h, 24), vx: 0, vy: 0, a: 0, face: 1, ground: false };
+  p.w0 = p.w; p.h0 = p.h; fit(p);
+  strokes = strokes.filter(s => !group.includes(s)); pals.push(p);
+  burst(p.x, p.y - p.h / 2, p.c); save();
+  remember(() => { pals = pals.filter(a => a !== p); if (riding === p) riding = null; if (choice === p) hideChoice(); strokes.push(...group); });
+  showChoice(p, guess);
+}
+function fit(p) { p.w = p.w0 || p.w; p.h = p.h0 || p.h; if (p.k === 'ball') p.w = p.h = (p.w + p.h) / 2; }
+function hideChoice() { choice = null; $('choice').hidden = true; }
+function showChoice(p, order) {
+  choice = p; $('choice').hidden = false; $('what').textContent = `זה ${THINGS[p.k].he}! ציירתם משהו אחר?`;
+  $('kinds').replaceChildren(...order.filter(k => k !== p.k).map(k => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = THINGS[k].he;
+    b.onclick = () => {
+      if (riding === p) riding = null;
+      p.k = k; p.a = 0; fit(p); burst(p.x, p.y - p.h / 2, p.c);
+      if (p.lines) { // remember this drawing, so the next one like it is recognized
+        learned = learned.filter(l => l.of !== p.lines); learned.push({ k, c: cloudOf(p.lines).map(q => q.map(v => +v.toFixed(3))), of: p.lines });
+        if (learned.length > 40) learned.shift();
+      }
+      save(); hideChoice();
+    };
+    return b;
+  }));
+  $('kinds').scrollLeft = 0;
+  clearTimeout(showChoice.t); showChoice.t = setTimeout(hideChoice, 9000);
 }
 function erase() {
   const [x, y] = world(), R = 16;
@@ -99,6 +135,8 @@ function erase() {
   });
   strokes = strokes.filter(s => !hit(s) || (erasing.s.push(s), false));
   pals = pals.filter(p => !(Math.abs(p.x - x) < p.w / 2 && y < p.y && y > p.y - p.h) || (erasing.p.push(p), false));
+  if (!pals.includes(riding)) riding = null;
+  if (choice && !pals.includes(choice)) hideChoice();
 }
 function endErase() {
   const e = erasing; erasing = null;
@@ -108,8 +146,10 @@ function endErase() {
 const place = e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = true; };
 cv.addEventListener('pointerdown', e => {
   if (pointerId !== null || (e.button !== 0 && e.button !== 2)) return;
-  pointerId = e.pointerId; cv.setPointerCapture(pointerId); place(e);
-  if (e.button === 2) { erasing = { s: [], p: [] }; erase(); return; }
+  place(e);
+  if (e.button === 2 || tool === 'live') { bringToLife(); return; }
+  pointerId = e.pointerId; cv.setPointerCapture(pointerId);
+  if (tool === 'erase') { erasing = { s: [], p: [] }; erase(); return; }
   const [x, y] = world(), q = Math.min(y, 0);
   cur = { c: ink, p: [[x, q]], box: [x, q, x, q] };
 });
@@ -127,29 +167,37 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 const MAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'jump', ArrowUp: 'jump', Space: 'jump', KeyS: 'down', ArrowDown: 'down' };
 addEventListener('keydown', e => {
   if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); return; }
-  if (e.code === 'KeyM' && !e.repeat) toggleMagic();
+  if (e.code === 'KeyE' && !e.repeat) getOn();
   if (MAP[e.code]) { keys[MAP[e.code]] = true; e.preventDefault(); }
 });
 addEventListener('keyup', e => { if (MAP[e.code]) keys[MAP[e.code]] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-for (const b of document.querySelectorAll('#pad button')) {
+for (const b of document.querySelectorAll('#pad [data-k]')) {
   b.onpointerdown = () => keys[b.dataset.k] = true;
   b.onpointerup = b.onpointercancel = b.onpointerleave = () => keys[b.dataset.k] = false;
 }
 function undo() { const f = history.pop(); if (f) { f(); save(); } }
-function toggleMagic() {
-  magic = !magic; $('magic').setAttribute('aria-pressed', magic);
-  hint(magic ? 'ציור סגור מתעורר לחיים: עיגול הופך לכדור, וכל צורה אחרת הופכת לחבר שהולך אחריכם.' : 'הקווים נשארים במקום, ואפשר לטפס עליהם.');
+function pick(name) {
+  tool = tool === name ? 'pen' : name;
+  for (const id of ['live', 'erase']) $(id).setAttribute('aria-pressed', tool === id);
+  hint({ pen: 'חזרתם לציור.', live: 'לחצו על ציור כדי להפוך אותו לדבר אמיתי.', erase: 'גררו על ציור כדי למחוק אותו.' }[tool]);
+}
+const rideable = () => pals.find(p => THINGS[p.k].ride && Math.abs(p.x - me.x) < p.w / 2 + 35 && me.y > p.y - p.h - 20 && me.y - 130 < p.y);
+function getOn() {
+  if (riding) { riding.vx = 0; riding = null; me.vy = -6; me.ground = false; return; }
+  riding = rideable() || null;
+  if (riding) hint({ car: 'נוסעים עם ימינה ושמאלה, יורדים עם E.', plane: 'טסים עם כל החצים, יורדים עם E.', balloon: 'הבלון עולה. S מוריד אותו, E עוזב אותו.' }[riding.k].replace(/E/g, touch ? 'הכפתור' : 'E'));
 }
 function newPage() {
   const s = strokes, p = pals;
   if (!s.length && !p.length) return;
-  strokes = []; pals = []; remember(() => { strokes = s.concat(strokes); pals = p.concat(pals); }); save();
+  strokes = []; pals = []; riding = null; hideChoice(); remember(() => { strokes = s.concat(strokes); pals = p.concat(pals); }); save();
   hint('הדף נקי. "ביטול" מחזיר את הציורים.');
 }
 // Blur after a click, so that Space jumps and does not press the button again
 const click = (b, f) => b.onclick = () => { f(); b.blur(); };
-click($('undo'), undo); click($('clear'), newPage); click($('magic'), toggleMagic);
+click($('undo'), undo); click($('clear'), newPage); click($('live'), () => pick('live')); click($('erase'), () => pick('erase'));
+$('ride').onclick = getOn;
 INKS.forEach((c, i) => {
   const b = document.createElement('button');
   b.type = 'button'; b.style.setProperty('--ink', c);
@@ -173,31 +221,49 @@ function fall(o, linesToo) {
   const f = floorAt(o.x, from - STEP, Math.max(from + o.vy, was ? from + STEP : from), linesToo);
   if (f === null) o.y += o.vy; else { o.y = f; o.ground = true; }
 }
+function walk(dir) {
+  me.vx += (dir * 5 - me.vx) * .2; me.x += me.vx; me.walk += Math.abs(me.vx) * .05;
+  if (keys.down && me.ground) me.drop = 12;
+  if (me.drop) me.drop--;
+  const up = keys.jump && pals.find(p => p.k === 'ladder' && Math.abs(p.x - me.x) < p.w / 2 + 12 && me.y > p.y - p.h + 1 && me.y <= p.y + 6);
+  if (up) { me.y = Math.max(up.y - up.h, me.y - 4); me.vy = 0; me.walk += .08; me.ground = false; me.climbed = true; return; }
+  if (!keys.jump) me.climbed = false;
+  if (keys.jump && me.ground && !me.climbed) { me.vy = -12.5; me.ground = false; }
+  fall(me, !me.drop); if (me.ground) me.vy = 0;
+}
+function ride(dir) {
+  const p = riding, up = (keys.down ? 1 : 0) - (keys.jump ? 1 : 0);
+  if (dir) p.face = dir;
+  p.vx += (dir * (p.k === 'balloon' ? 4 : 9) - p.vx) * .08; p.x += p.vx;
+  if (p.k === 'car') { if (keys.jump && p.ground) { p.vy = -11; p.ground = false; } fall(p, !keys.down); if (p.ground) p.vy = 0; }
+  else { p.vy += ((p.k === 'plane' ? up * 6 : keys.down ? 3 : -2) - p.vy) * .1; p.y = Math.min(p.k === 'balloon' ? -MAN + 15 : 0, p.y + p.vy); }
+  me.x = p.x; me.y = p.k === 'balloon' ? p.y + MAN - 15 : p.y - p.h * .3; me.vx = me.vy = 0; me.ground = true;
+}
+function live(p) {
+  const kind = THINGS[p.k].move, dx = me.x - p.x;
+  if (kind === 'float') { p.bob = (p.bob || 0) + .03; p.y += Math.cos(p.bob) * .15; p.vy = 0; return; }
+  if (kind === 'ball') {
+    if (Math.abs(dx) < p.w / 2 + 18 && me.y > p.y - p.h - 10 && me.y - MAN < p.y) { p.vx = -Math.sign(dx || -me.face) * (4 + Math.abs(me.vx)); if (p.ground) p.vy = -7; }
+    p.vx *= .992; p.a += p.vx / (p.w / 2);
+  } else if (kind === 'walk' || kind === 'swim') {
+    p.vx += ((Math.abs(dx) > p.w / 2 + 70 ? Math.sign(dx) * 3.6 : 0) - p.vx) * .1;
+    if (Math.abs(p.vx) > .3) p.face = Math.sign(p.vx);
+  } else p.vx *= .9;
+  p.x += p.vx;
+  if (kind === 'swim') { p.y += (Math.min(-10, me.y - 60 + Math.sin(t * .04) * 25) - p.y) * .02; return; }
+  const v = p.vy; fall(p, true);
+  if (p.ground) { p.vy = kind === 'ball' && v > 3 ? -v * .6 : 0; if (p.vy < 0) p.ground = false; }
+}
 function step() {
   t++;
   const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-  me.vx += (dir * 5 - me.vx) * .2; if (dir) me.face = dir;
-  me.x += me.vx; me.walk += Math.abs(me.vx) * .05;
-  if (keys.down && me.ground) me.drop = 12;
-  if (me.drop) me.drop--;
-  if (keys.jump && me.ground) { me.vy = -12.5; me.ground = false; }
-  fall(me, !me.drop); if (me.ground) me.vy = 0;
-
-  for (const p of pals) {
-    const dx = me.x - p.x, near = Math.abs(dx) < p.w / 2 + 20 && me.y > p.y - p.h - 10 && me.y - 80 < p.y;
-    if (p.ball) {
-      if (near) { p.vx = -Math.sign(dx || -me.face) * (4 + Math.abs(me.vx)); if (p.ground) p.vy = -7; }
-      p.vx *= .992; p.a += p.vx / p.r;
-    } else {
-      p.vx += ((Math.abs(dx) > p.w / 2 + 70 ? Math.sign(dx) * 3.4 : 0) - p.vx) * .1;
-      if (p.ground && Math.abs(p.vx) > 1) p.vy = -4;
-    }
-    p.x += p.vx;
-    const v = p.vy; fall(p, true);
-    if (p.ground) p.vy = p.ball && v > 3 ? -v * .6 : 0;
-    if (p.vy < 0) p.ground = false;
-  }
-  if (Math.hypot(star.x - me.x, star.y - me.y + 45) < 58) {
+  if (dir) me.face = dir;
+  reach += ((cur || erasing ? 1 : 0) - reach) * .45;
+  if (riding) ride(dir); else walk(dir);
+  for (const p of pals) if (p !== riding) live(p);
+  const r = !!(riding || rideable());
+  if ($('ride').hidden === r) $('ride').hidden = !r;
+  if (Math.hypot(star.x - me.x, star.y - me.y + 60) < 68) {
     stars++; burst(star.x, star.y, '#ffc02e'); newStar(); save(); $('n').textContent = stars;
   }
   for (const s of sparks) { s.x += s.vx; s.y += s.vy; s.vy += .3; s.l--; }
@@ -220,50 +286,50 @@ function drawStar(x, y, r) {
   for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * .5 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
   g.closePath(); g.fillStyle = '#ffc02e'; g.fill(); g.strokeStyle = '#d98a00'; g.lineWidth = 3; g.stroke();
 }
-// Kashkush: a small furry ink creature in a yellow raincoat, with two antennae
+// Uri: a grown man with a ginger beard, glasses and a blue shirt
+const SKIN = '#f6d3b8', SHIRT = '#2f6fd6', HAIR = '#b5602a';
 function drawMe() {
   g.save(); g.translate(me.x, me.y); g.scale(me.face, 1);
-  const s = me.ground ? Math.sin(me.walk * 4) * Math.min(1, Math.abs(me.vx) / 2) * 9 : 6;
-  line('#3c4f8f', 9, [-8, -20], [-8 + s, -4]); line('#3c4f8f', 9, [8, -20], [8 - s, -4]);
-  line('#e2483d', 9, [-9 + s, -4], [-2 + s, -4]); line('#e2483d', 9, [7 - s, -4], [14 - s, -4]);
-  g.fillStyle = '#ffd23e'; g.strokeStyle = DARK; g.lineWidth = 3;
-  g.beginPath(); g.moveTo(-12, -48); g.lineTo(12, -48); g.lineTo(21, -16); g.lineTo(-21, -16); g.closePath(); g.fill(); g.stroke();
-  dot(3, -38, 2.2, DARK); dot(4, -27, 2.2, DARK);
-  const bob = Math.sin(t * .08) * 2;
-  line(DARK, 3, [-8, -82], [-15, -100 + bob]); line(DARK, 3, [8, -82], [15, -100 - bob]);
-  dot(-15, -101 + bob, 5, '#ff8a1f'); dot(15, -101 - bob, 5, '#ff8a1f');
-  g.fillStyle = '#5f78c9'; g.beginPath();
-  for (let i = 0; i <= 28; i++) { const a = i / 28 * Math.PI * 2, r = i % 2 ? 24 : 21; g.lineTo(Math.cos(a) * r, -65 + Math.sin(a) * r * .9); }
-  g.closePath(); g.fill(); g.strokeStyle = DARK; g.lineWidth = 3; g.stroke();
-  const shut = t % 210 < 7;
-  for (const x of [1, 15]) if (shut) line(DARK, 3, [x - 4, -67], [x + 4, -67]); else { dot(x, -67, 6, '#fff'); dot(x + 1.5, -67, 3, DARK); }
-  g.beginPath(); g.arc(8, -58, 5, .2, 2.9); g.stroke();
+  const s = me.ground ? Math.sin(me.walk * 4) * Math.min(1, Math.abs(me.vx) / 2) * 12 : 5;
+  for (const [x, d] of [[-6, s], [6, -s]]) { line(DARK, 14, [x, -48], [x + d, -7]); line('#58616e', 10, [x, -48], [x + d, -7]); line('#7a4a2b', 9, [x + d - 2, -4], [x + d + 7, -4]); }
+  line(DARK, 12, [-11, -80], [-17 - s * .4, -52]); line(SHIRT, 8, [-11, -80], [-17 - s * .4, -56]); dot(-17 - s * .4, -50, 5, SKIN);
+  g.fillStyle = SHIRT; g.strokeStyle = DARK; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(-10, -88); g.lineTo(10, -88); g.quadraticCurveTo(17, -86, 16, -76); g.lineTo(14, -45); g.lineTo(-14, -45); g.lineTo(-16, -76); g.quadraticCurveTo(-17, -86, -10, -88); g.closePath(); g.fill(); g.stroke();
+  line('#fff', 2, [3, -84], [3, -48]);
+  line(SKIN, 9, [1, -92], [1, -87]);
+  g.fillStyle = SKIN; g.lineWidth = 3; g.beginPath(); g.ellipse(2, -104, 13, 15, 0, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = HAIR; // beard, then hair
+  g.beginPath(); g.moveTo(-9, -102); g.quadraticCurveTo(-8, -86, 4, -87); g.quadraticCurveTo(14, -88, 14, -100); g.quadraticCurveTo(6, -97, -2, -99); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(-12, -101); g.quadraticCurveTo(-17, -122, 2, -122); g.quadraticCurveTo(16, -121, 14, -111); g.quadraticCurveTo(2, -109, -6, -112); g.closePath(); g.fill(); g.stroke();
+  line('#fff', 2, [5, -94], [10, -94]);
+  for (const x of [3, 11]) { if (t % 210 < 7) line(DARK, 2, [x - 2, -105], [x + 2, -105]); else dot(x, -105, 1.8, DARK); g.strokeStyle = DARK; g.lineWidth = 1.5; g.beginPath(); g.arc(x, -105, 4, 0, 7); g.stroke(); }
   g.restore();
-  // The arm points to the pen
-  const [x, y] = world(), a = mouse.on ? Math.atan2(y - me.y + 40, x - me.x) : .6;
-  line('#ffd23e', 9, [me.x, me.y - 40], [me.x + Math.cos(a) * 24, me.y - 40 + Math.sin(a) * 24]);
-  dot(me.x + Math.cos(a) * 27, me.y - 40 + Math.sin(a) * 27, 5.5, '#5f78c9');
+}
+// The pen is always in his hand. While he draws, his arm stretches so the tip is at the pointer.
+function drawArm() {
+  const sx = me.x + me.face * 6, sy = me.y - 79, [x, y] = world();
+  const a = mouse.on ? Math.atan2(y - sy, x - sx) : me.face > 0 ? .5 : 2.64, PEN = 40;
+  const tip = [sx + Math.cos(a) * 72, sy + Math.sin(a) * 72];
+  tip[0] += (x - tip[0]) * reach; tip[1] += (y - tip[1]) * reach;
+  const hand = [tip[0] - Math.cos(a) * PEN, tip[1] - Math.sin(a) * PEN];
+  const arm = (c, w) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo((sx + hand[0]) / 2, (sy + hand[1]) / 2 + 8, ...hand); g.stroke(); };
+  arm(DARK, 13); arm(SHIRT, 9);
+  g.save(); g.translate(...tip); g.rotate(a + Math.PI / 2);
+  g.fillStyle = ink; g.beginPath(); g.moveTo(0, 0); g.lineTo(-4, -2 + 12); g.lineTo(4, 10); g.fill();
+  g.fillStyle = DARK; g.fillRect(-6, 10, 12, 7);
+  g.fillStyle = '#fff'; g.strokeStyle = DARK; g.lineWidth = 2.5; g.fillRect(-6, 17, 12, 36); g.strokeRect(-6, 17, 12, 36);
+  g.fillStyle = ink; g.fillRect(-5, 22, 10, 6);
+  g.restore();
+  dot(...hand, 8.5, DARK); dot(...hand, 6, SKIN);
 }
 function drawPal(p) {
-  g.save(); g.translate(p.x, p.y - (p.ball ? p.r : p.h / 2)); if (p.ball) g.rotate(p.a);
-  path(p.p, true); g.globalAlpha = .22; g.fillStyle = p.c; g.fill(); g.globalAlpha = 1;
-  g.strokeStyle = p.c; g.lineWidth = LINE; g.stroke();
-  if (!p.ball) {
-    const e = Math.max(4, Math.min(p.w, p.h) * .1), look = Math.sign(me.x - p.x) * e * .3;
-    for (const k of [-1, 1]) { dot(k * e * 1.4, -e * .5, e, '#fff'); g.strokeStyle = DARK; g.lineWidth = 2; g.stroke(); dot(k * e * 1.4 + look, -e * .5, e * .5, DARK); }
-    g.beginPath(); g.arc(0, e * 1.1, e * .8, .2, 2.9); g.stroke();
-  }
-  g.restore();
+  g.save(); g.translate(p.x, p.y);
+  if (p.k === 'ball') { g.translate(0, -p.h / 2); g.rotate(p.a); g.translate(0, p.h / 2); } else g.scale(p.face || 1, 1);
+  picture(g, p, t); g.restore();
 }
-function drawPen() {
-  g.save(); g.translate(mouse.x, mouse.y);
-  if (erasing) { g.strokeStyle = DARK; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 16, 0, 7); g.stroke(); g.restore(); return; }
-  g.rotate(.6); // a chunky marker, tip at the pointer
-  g.fillStyle = ink; g.beginPath(); g.moveTo(0, 0); g.lineTo(-6, -14); g.lineTo(6, -14); g.fill();
-  g.fillStyle = DARK; g.fillRect(-9, -24, 18, 11);
-  g.fillStyle = '#fff'; g.strokeStyle = DARK; g.lineWidth = 3; g.fillRect(-9, -66, 18, 42); g.strokeRect(-9, -66, 18, 42);
-  g.fillStyle = ink; g.fillRect(-7.5, -52, 15, 10);
-  g.restore();
+function drawPointer() {
+  g.strokeStyle = tool === 'pen' ? ink : DARK; g.lineWidth = 2.5; g.beginPath();
+  g.arc(mouse.x, mouse.y, erasing || tool === 'erase' ? 16 : 6, 0, 7); g.stroke();
 }
 function draw() {
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
@@ -273,9 +339,11 @@ function draw() {
     if (s.box[2] < cam.x - W || s.box[0] > cam.x + W) continue;
     path(s.p); g.strokeStyle = s.c; g.lineWidth = LINE; g.stroke();
   }
-  pals.forEach(drawPal);
+  for (const p of pals) if (p !== riding) drawPal(p);
   drawStar(star.x, star.y + Math.sin(t * .05) * 5, 22);
-  drawMe();
+  drawMe(); if (riding) drawPal(riding); drawArm();
+  const near = !touch && !riding && rideable();
+  if (near) { g.font = '600 18px Fredoka,sans-serif'; g.textAlign = 'center'; g.fillStyle = DARK; g.fillText('E כדי לעלות', near.x, near.y - near.h - 14); }
   for (const s of sparks) { g.globalAlpha = s.l / 40; dot(s.x, s.y, 4, s.c); } g.globalAlpha = 1;
   g.restore();
   // An arrow at the edge when the star is off the screen
@@ -286,7 +354,7 @@ function draw() {
     drawStar(x, y, 12);
     line('#d98a00', 4, [x + Math.cos(a - .5) * 18, y + Math.sin(a - .5) * 18], [x + Math.cos(a) * 26, y + Math.sin(a) * 26], [x + Math.cos(a + .5) * 18, y + Math.sin(a + .5) * 18]);
   }
-  if (mouse.on && (!touch || pointerId !== null)) drawPen();
+  if (mouse.on && !touch && !cur) drawPointer();
 }
 
 let last = 0, acc = 0;
@@ -297,5 +365,5 @@ function frame(now) {
 }
 addEventListener('resize', resize);
 resize(); load(); newStar(); $('n').textContent = stars;
-hint(touch ? 'ציירו עם האצבע, וטפסו על הקווים עד הכוכב.' : 'לחיצה שמאלית מציירת, ימנית מוחקת. הולכים עם A ו-D, קופצים עם רווח, יורדים מקו עם S.', 12000);
+hint(touch ? 'ציירו עם האצבע, ואז בחרו "להחיות" ולחצו על הציור.' : 'לחיצה שמאלית מציירת, לחיצה ימנית על ציור הופכת אותו לדבר אמיתי. הולכים עם A ו-D, קופצים עם רווח, יורדים מקו עם S.', 12000);
 requestAnimationFrame(frame);
