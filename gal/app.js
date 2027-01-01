@@ -1,8 +1,8 @@
 import { html, render, useState, useEffect, useRef } from './preact.js';
-import { mix, frameUrl, framePhoto, sea, tide, confetti, breakWave, rising, poster } from './sea.js?v=20';
-import { night } from './night.js?v=20';
-import { surf } from './surf.js?v=20';
-import * as snd from './sound.js?v=20';
+import { mix, frameUrl, framePhoto, sea, tide, confetti, breakWave, rising, poster } from './sea.js?v=21';
+import { night } from './night.js?v=21';
+import { surf } from './surf.js?v=21';
+import * as snd from './sound.js?v=21';
 
 const LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
 const PV = location.hash === '#pv' && parent !== window; // תצוגה חיה בתוך לשונית העריכה
