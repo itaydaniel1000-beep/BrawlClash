@@ -207,3 +207,7 @@ html:not(.pved) .pv [data-k],html:not(.pved) .pv [data-el]{cursor:auto;outline:0
 @media(max-width:760px){.admin.all aside nav{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-snap-type:x proximity}.admin.all aside nav button{flex:0 0 18.2vw;min-height:56px}.admin.all .ln{display:none}}
 .ppl td:nth-child(2),.ppl th:nth-child(2),.ppl td:last-child{white-space:nowrap;overflow-wrap:normal}
 .ppl td:nth-child(3){color:var(--soft);font-size:1rem}
+.tord{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;max-width:520px}
+.tord>div{border:1.5px solid var(--gold);border-radius:16px;padding:.8rem .3rem .5rem;display:grid;gap:.4rem;justify-items:center;background:var(--lift)}
+.tord span{display:flex}.tord button{width:clamp(28px,9vw,40px);padding:0;height:48px;display:grid;place-items:center;color:var(--gold)}.tord button:disabled{opacity:.25}
+.tord svg{width:1.5rem;height:1.5rem;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}

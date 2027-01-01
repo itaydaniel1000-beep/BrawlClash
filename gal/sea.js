@@ -62,10 +62,10 @@ export function sea(canvas, opt) {
 export function tide(canvas, get) {
   const lv = [0, 0, 0, 0], still = calm();
   return loop(canvas, t => {
-    const [x, w, h] = fit(canvas), th = theme(), { parts, fill } = get(), gap = w * .035, bw = (w - gap * 3) / 4, bh = h - 24;
+    const [x, w, h] = fit(canvas), th = theme(), { parts, fill, order = [3, 2, 1, 0] } = get(), gap = w * .035, bw = (w - gap * 3) / 4, bh = h - 24;
     x.clearRect(0, 0, w, h);
     ['ימים', 'שעות', 'דקות', 'שניות'].forEach((lab, i) => {
-      const c = [0, 2, 1, 3][i], X = w - (c + 1) * bw - c * gap; /* מימין לשמאל: ימים, דקות, שעות, שניות */ lv[i] += (fill[i] - lv[i]) * (still ? 1 : .06);
+      const c = order.indexOf(i), X = w - (c + 1) * bw - c * gap; /* order: מימין לשמאל, לפי מה שהמנהל סידר */ lv[i] += (fill[i] - lv[i]) * (still ? 1 : .06);
       const arch = () => { x.beginPath(); x.moveTo(X + 1, bh); x.lineTo(X + 1, bw / 2 + 1); x.arc(X + bw / 2, bw / 2 + 1, bw / 2 - 1, Math.PI, 0); x.lineTo(X + bw - 1, bh); x.closePath(); };
       const fs = Math.min(bw * .46, 54), num = c => { x.fillStyle = c; x.font = `400 ${fs}px "Suez One"`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(parts[i]).padStart(2, '0'), X + bw / 2, bh * .6); };
       num(th.ink);
