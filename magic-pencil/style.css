@@ -20,3 +20,5 @@ button:focus-visible{outline:3px solid #ff9d2e;outline-offset:2px}
 #kinds{display:flex;gap:8px;overflow-x:auto;padding:8px 12px;pointer-events:auto;width:fit-content;max-width:100%;margin:auto}
 #kinds button{flex:none}
 @media (pointer:coarse){#pad{display:flex}#hint{bottom:96px}#choice{bottom:136px}header button{padding:0 11px}}
+#name{font:400 16px Fredoka,system-ui,sans-serif;color:inherit;background:#fff;border:2px solid #24323a;border-radius:12px;height:44px;width:220px;padding:0 14px;pointer-events:auto;text-align:center}
+#name:focus-visible{outline:3px solid #ff9d2e;outline-offset:2px}

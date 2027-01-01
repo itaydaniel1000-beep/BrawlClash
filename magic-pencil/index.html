@@ -20,7 +20,7 @@
   <button id="clear" type="button">דף חדש</button>
 </header>
 <p id="hint"></p>
-<section id="choice" hidden><p id="what" aria-live="polite"></p><div id="kinds"></div></section>
+<section id="choice" hidden><p id="what" aria-live="polite"></p><div id="kinds"></div><input id="name" type="text" maxlength="24" autocomplete="off" placeholder="או כתבו מה זה" aria-label="מה ציירתם?"></section>
 <div id="pad" dir="ltr">
   <button data-k="left" type="button" aria-label="שמאלה">◀</button>
   <button data-k="right" type="button" aria-label="ימינה">▶</button>
@@ -28,6 +28,8 @@
   <button data-k="jump" type="button" aria-label="קפיצה">▲</button>
 </div>
 <script src="things.js"></script>
+<script src="catalog.js"></script>
+<script src="model.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -30,7 +30,7 @@ function measure(s) {
 }
 function save() {
   try {
-    localStorage.setItem(SAVE, JSON.stringify({ stars, learned: learned.map(({ k, c }) => ({ k, c })), pals: pals.map(({ k, c, x, y, w, h, face }) => ({ k, c, x, y, w, h, face })), strokes: strokes.map(s => ({ c: s.c, p: s.p.map(a => a.map(Math.round)) })) }));
+    localStorage.setItem(SAVE, JSON.stringify({ stars, learned: learned.map(({ k, c }) => ({ k, c })), pals: pals.map(({ k, c, x, y, w, h, face, name, shape }) => ({ k, c, x, y, w, h, face, name, shape })), strokes: strokes.map(s => ({ c: s.c, p: s.p.map(a => a.map(Math.round)) })) }));
   } catch (e) { /* storage full or blocked: the game still works */ }
 }
 function load() {
@@ -90,7 +90,7 @@ function bringToLife() {
   const [x, y] = world();
   const old = palAt(x, y);
   let seed = strokes.findLast(s => gapTo(s, x, y) < 25);
-  if (!seed && old) return showChoice(old, old.guess || Object.keys(THINGS));
+  if (!seed && old) return showChoice(old, old.guess || ['dog', 'car', 'house', 'tree', 'bird', 'ball']);
   seed ||= strokes.findLast(s => x > s.box[0] && x < s.box[2] && y > s.box[1] && y < s.box[3]);
   if (!seed) return hint('לחצו על ציור כדי להפוך אותו לדבר אמיתי.');
   const group = [seed];
@@ -100,32 +100,48 @@ function bringToLife() {
   if (Math.max(w, h) < 20) return hint('הציור קטן מדי. ציירו אותו גדול יותר.');
   const lines = group.map(s => s.p), guess = recognize(lines, learned);
   const p = { k: guess[0], guess, lines, c: seed.c, x: x0 + w / 2, y: y0 + h, w: Math.max(w, 24), h: Math.max(h, 24), vx: 0, vy: 0, a: 0, face: 1, ground: false };
+  const every = Math.ceil(lines.flat().length / 200);
+  p.shape = lines.map(l => l.filter((_, i) => i % every === 0 || i === l.length - 1).map(q => [Math.round((q[0] - p.x) / p.w * 1000) / 10, Math.round((q[1] - p.y) / p.h * 1000) / 10]));
   p.w0 = p.w; p.h0 = p.h; fit(p);
   strokes = strokes.filter(s => !group.includes(s)); pals.push(p);
   burst(p.x, p.y - p.h / 2, p.c); save();
   remember(() => { pals = pals.filter(a => a !== p); if (riding === p) riding = null; if (choice === p) hideChoice(); strokes.push(...group); });
   showChoice(p, guess);
 }
-function fit(p) { p.w = p.w0 || p.w; p.h = p.h0 || p.h; if (p.k === 'ball') p.w = p.h = (p.w + p.h) / 2; }
-function hideChoice() { choice = null; $('choice').hidden = true; }
-function showChoice(p, order) {
-  choice = p; $('choice').hidden = false; $('what').textContent = `זה ${THINGS[p.k].he}! ציירתם משהו אחר?`;
-  $('kinds').replaceChildren(...order.filter(k => k !== p.k).map(k => {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = THINGS[k].he;
-    b.onclick = () => {
-      if (riding === p) riding = null;
-      p.k = k; p.a = 0; fit(p); burst(p.x, p.y - p.h / 2, p.c);
-      if (p.lines) { // remember this drawing, so the next one like it is recognized
-        learned = learned.filter(l => l.of !== p.lines); learned.push({ k, c: cloudOf(p.lines).map(q => q.map(v => +v.toFixed(3))), of: p.lines });
-        if (learned.length > 40) learned.shift();
-      }
-      save(); hideChoice();
-    };
-    return b;
-  }));
-  $('kinds').scrollLeft = 0;
-  clearTimeout(showChoice.t); showChoice.t = setTimeout(hideChoice, 9000);
+function fit(p) {
+  p.w = p.w0 ||= p.w; p.h = p.h0 ||= p.h;
+  if (p.k === 'ball') p.w = p.h = (p.w + p.h) / 2;
+  const img = THINGS[p.k].emoji && sprite(p.k);
+  if (img) { const size = Math.max(p.w, p.h, 40) / Math.max(img.width, img.height); p.w = img.width * size; p.h = img.height * size; }
 }
+function hideChoice() { choice = null; $('choice').hidden = true; $('name').value = ''; $('name').blur(); }
+function become(p, k, name) {
+  if (riding === p) riding = null;
+  p.k = k; p.name = name; p.a = 0; fit(p); burst(p.x, p.y - p.h / 2, p.c);
+  if (p.lines && k !== 'own') { // remember this drawing, so the next one like it is recognized
+    learned = learned.filter(l => l.of !== p.lines); learned.push({ k, c: cloudOf(p.lines).map(q => q.map(v => +v.toFixed(3))), of: p.lines });
+    if (learned.length > 40) learned.shift();
+  }
+  save(); hideChoice();
+}
+function showChoice(p, order) {
+  choice = p; $('choice').hidden = false; $('name').value = '';
+  $('what').textContent = `זה ${p.name || THINGS[p.k].he}! ציירתם משהו אחר?`;
+  const chip = (text, f) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = f; return b; };
+  const list = () => {
+    const q = $('name').value.trim(), all = Object.keys(THINGS).filter(k => k !== 'own');
+    const rank = k => { const h = THINGS[k].he; return h === q ? 0 : h.startsWith(q) ? 1 : 2; };
+    const found = (q ? all.filter(k => THINGS[k].he.includes(q)).sort((a, b) => rank(a) - rank(b)) : order.filter(k => k !== p.k)).slice(0, q ? 12 : 6);
+    const chips = found.map(k => chip(THINGS[k].he, () => become(p, k)));
+    if (q && !found.some(k => THINGS[k].he === q)) chips.push(chip(`הציור שלי: ${q}`, () => become(p, 'own', q)));
+    $('kinds').replaceChildren(...chips); $('kinds').scrollLeft = 0;
+  };
+  list(); wait();
+  $('name').oninput = () => { list(); clearTimeout(showChoice.t); };
+  $('name').onfocus = () => clearTimeout(showChoice.t);
+  $('name').onkeydown = e => { if (e.key === 'Enter') $('kinds').firstChild?.click(); if (e.key === 'Escape') hideChoice(); };
+}
+function wait() { clearTimeout(showChoice.t); showChoice.t = setTimeout(hideChoice, 9000); }
 function erase() {
   const [x, y] = world(), R = 16;
   const hit = s => s.p.some((b, i) => {
@@ -146,7 +162,7 @@ function endErase() {
 const place = e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = true; };
 cv.addEventListener('pointerdown', e => {
   if (pointerId !== null || (e.button !== 0 && e.button !== 2)) return;
-  place(e);
+  place(e); $('name').blur();
   if (e.button === 2 || tool === 'live') { bringToLife(); return; }
   pointerId = e.pointerId; cv.setPointerCapture(pointerId);
   if (tool === 'erase') { erasing = { s: [], p: [] }; erase(); return; }
@@ -166,6 +182,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 /* ---------- controls ---------- */
 const MAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'jump', ArrowUp: 'jump', Space: 'jump', KeyS: 'down', ArrowDown: 'down' };
 addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
   if (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); return; }
   if (e.code === 'KeyE' && !e.repeat) getOn();
   if (MAP[e.code]) { keys[MAP[e.code]] = true; e.preventDefault(); }
@@ -186,7 +203,7 @@ const rideable = () => pals.find(p => THINGS[p.k].ride && Math.abs(p.x - me.x) <
 function getOn() {
   if (riding) { riding.vx = 0; riding = null; me.vy = -6; me.ground = false; return; }
   riding = rideable() || null;
-  if (riding) hint({ car: 'נוסעים עם ימינה ושמאלה, יורדים עם E.', plane: 'טסים עם כל החצים, יורדים עם E.', balloon: 'הבלון עולה. S מוריד אותו, E עוזב אותו.' }[riding.k].replace(/E/g, touch ? 'הכפתור' : 'E'));
+  if (riding) hint({ car: 'נוסעים עם ימינה ושמאלה, יורדים עם E.', air: 'טסים עם כל החצים, יורדים עם E.', balloon: 'הבלון עולה. S מוריד אותו, E עוזב אותו.' }[THINGS[riding.k].go].replace(/E/g, touch ? 'הכפתור' : 'E'));
 }
 function newPage() {
   const s = strokes, p = pals;
@@ -232,12 +249,12 @@ function walk(dir) {
   fall(me, !me.drop); if (me.ground) me.vy = 0;
 }
 function ride(dir) {
-  const p = riding, up = (keys.down ? 1 : 0) - (keys.jump ? 1 : 0);
+  const p = riding, go = THINGS[p.k].go, up = (keys.down ? 1 : 0) - (keys.jump ? 1 : 0);
   if (dir) p.face = dir;
-  p.vx += (dir * (p.k === 'balloon' ? 4 : 9) - p.vx) * .08; p.x += p.vx;
-  if (p.k === 'car') { if (keys.jump && p.ground) { p.vy = -11; p.ground = false; } fall(p, !keys.down); if (p.ground) p.vy = 0; }
-  else { p.vy += ((p.k === 'plane' ? up * 6 : keys.down ? 3 : -2) - p.vy) * .1; p.y = Math.min(p.k === 'balloon' ? -MAN + 15 : 0, p.y + p.vy); }
-  me.x = p.x; me.y = p.k === 'balloon' ? p.y + MAN - 15 : p.y - p.h * .3; me.vx = me.vy = 0; me.ground = true;
+  p.vx += (dir * (go === 'balloon' ? 4 : 9) - p.vx) * .08; p.x += p.vx;
+  if (go === 'car') { if (keys.jump && p.ground) { p.vy = -11; p.ground = false; } fall(p, !keys.down); if (p.ground) p.vy = 0; }
+  else { p.vy += ((go === 'air' ? up * 6 : keys.down ? 3 : -2) - p.vy) * .1; p.y = Math.min(go === 'balloon' ? -MAN + 15 : 0, p.y + p.vy); }
+  me.x = p.x; me.y = go === 'balloon' ? p.y + MAN - 15 : p.y - p.h * .3; me.vx = me.vy = 0; me.ground = true;
 }
 function live(p) {
   const kind = THINGS[p.k].move, dx = me.x - p.x;
@@ -245,12 +262,12 @@ function live(p) {
   if (kind === 'ball') {
     if (Math.abs(dx) < p.w / 2 + 18 && me.y > p.y - p.h - 10 && me.y - MAN < p.y) { p.vx = -Math.sign(dx || -me.face) * (4 + Math.abs(me.vx)); if (p.ground) p.vy = -7; }
     p.vx *= .992; p.a += p.vx / (p.w / 2);
-  } else if (kind === 'walk' || kind === 'swim') {
+  } else if (kind === 'walk' || kind === 'swim' || kind === 'fly') {
     p.vx += ((Math.abs(dx) > p.w / 2 + 70 ? Math.sign(dx) * 3.6 : 0) - p.vx) * .1;
     if (Math.abs(p.vx) > .3) p.face = Math.sign(p.vx);
   } else p.vx *= .9;
   p.x += p.vx;
-  if (kind === 'swim') { p.y += (Math.min(-10, me.y - 60 + Math.sin(t * .04) * 25) - p.y) * .02; return; }
+  if (kind === 'swim' || kind === 'fly') { p.y += (Math.min(-10, me.y - (kind === 'fly' ? 150 : 60) + Math.sin(t * .04) * 25) - p.y) * .02; return; }
   const v = p.vy; fall(p, true);
   if (p.ground) { p.vy = kind === 'ball' && v > 3 ? -v * .6 : 0; if (p.vy < 0) p.ground = false; }
 }
@@ -326,9 +343,13 @@ function drawArm() {
   dot(...hand, 8.5, DARK); dot(...hand, 6, SKIN);
 }
 function drawPal(p) {
+  const kind = THINGS[p.k], moves = ['walk', 'swim', 'fly', 'drive'].includes(kind.move);
   g.save(); g.translate(p.x, p.y);
-  if (p.k === 'ball') { g.translate(0, -p.h / 2); g.rotate(p.a); g.translate(0, p.h / 2); } else g.scale(p.face || 1, 1);
+  if (kind.move === 'ball') { g.translate(0, -p.h / 2); g.rotate(p.a); g.translate(0, p.h / 2); }
+  else if (kind.emoji) { if (moves && sprite(p.k)) g.scale(-(p.face || 1), 1); } // animals and vehicles in emoji look left
+  else g.scale(p.face || 1, 1);
   picture(g, p, t); g.restore();
+  if (p.name) { g.font = '600 16px Fredoka,sans-serif'; g.textAlign = 'center'; g.fillStyle = DARK; g.fillText(p.name, p.x, p.y - p.h - 12); }
 }
 function drawPointer() {
   g.strokeStyle = tool === 'pen' ? ink : DARK; g.lineWidth = 2.5; g.beginPath();

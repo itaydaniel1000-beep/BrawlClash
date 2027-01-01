@@ -1,5 +1,5 @@
 'use strict';
-/* What a drawing can become: recognition (point clouds compared with sample drawings) and the finished pictures. */
+/* What a drawing can become: the hand-made things, and comparing two drawings. The rest of the things are in catalog.js. */
 const circ = (x, y, rx, ry = rx, a = 0, b = 6.283) => Array.from({ length: 25 }, (_, i) => [x + Math.cos(a + (b - a) * i / 24) * rx, y + Math.sin(a + (b - a) * i / 24) * ry]);
 const box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]];
 const rays = (x, y, a, b, n) => Array.from({ length: n }, (_, i) => { const q = i * 6.283 / n; return [[x + Math.cos(q) * a, y + Math.sin(q) * a], [x + Math.cos(q) * b, y + Math.sin(q) * b]]; });
@@ -43,32 +43,17 @@ function cloudOf(strokes) {
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), k = Math.max(x1 - x0, y1 - y0) || 1;
   return out.map(p => [(p[0] - (x0 + x1) / 2) / k, (p[1] - (y0 + y1) / 2) / k]);
 }
-// Average distance when every point is paired with the closest free point, tried both ways
+// Average distance when every point is paired with the closest free point
 function distance(a, b) {
-  const one = (p, q) => {
-    const pairs = [];
-    p.forEach((u, i) => q.forEach((v, j) => pairs.push([Math.hypot(u[0] - v[0], u[1] - v[1]), i, j])));
+  const pairs = [];
+    a.forEach((u, i) => b.forEach((v, j) => pairs.push([Math.hypot(u[0] - v[0], u[1] - v[1]), i, j])));
     pairs.sort((m, n) => m[0] - n[0]);
     const ui = new Set(), uj = new Set(); let sum = 0;
     for (const [d, i, j] of pairs) if (!ui.has(i) && !uj.has(j)) { ui.add(i); uj.add(j); sum += d; }
     return sum / N;
-  };
-  return one(a, b);
 }
-const samples = [];
-for (const k in THINGS) for (const s of THINGS[k].s) {
-  const c = cloudOf(s); samples.push({ k, c });
-  if (['car', 'plane', 'fish', 'cat'].includes(k)) samples.push({ k, c: c.map(p => [-p[0], p[1]]) });
-}
-// Returns all kinds, best match first
-function recognize(strokes, learned = []) {
-  const c = cloudOf(strokes), best = {};
-  for (const s of [...samples, ...learned]) best[s.k] = Math.min(best[s.k] ?? 9, distance(c, s.c));
-  return Object.keys(best).sort((a, b) => best[a] - best[b]);
-}
-
 /* ---------- pictures: each is drawn in a 100x100 box, x from -50 to 50, y from -100 up to 0 ---------- */
-function picture(g, o, time) {
+let picture = function (g, o, time) {
   const OUT = '#24323a', kx = o.w / 100, ky = o.h / 100;
   const shape = (pts, fill, close = true, lw = 3, col = OUT) => {
     g.beginPath(); pts.forEach(p => g.lineTo(p[0] * kx, p[1] * ky)); if (close) g.closePath();
@@ -109,4 +94,4 @@ function picture(g, o, time) {
       shape([[-18, -68], [18, -68], [22, -28], [-22, -28]], c); round(0, -83, 16, '#c98d62'); eye(-5, -84, 2); eye(6, -84, 2); shape(circ(0, -80, 7, 4, .3, 2.84), null, false, 2);
     },
   })[o.k]();
-}
+};
