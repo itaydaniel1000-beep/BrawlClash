@@ -1,5 +1,5 @@
 // הלילה: ירח שמטפס, קרן אור שפוגעת בארמון שבים, והשערים שנפתחים
-import { mix, theme, fit, loop, calm } from './sea.js?v=16';
+import { mix, theme, fit, loop, calm } from './sea.js?v=17';
 const ez = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
 const rnd = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 // חלונות הארמון, אחד לכל אורח: [מרכז, תחתית, חצי רוחב, גובה, תור ההדלקה בפתיחה]. הסדר מפוזר כדי שהאור יתפזר בארמון

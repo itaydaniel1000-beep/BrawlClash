@@ -13,9 +13,10 @@ export const FX = {
   fanfare() { [[523, 0], [523, .16], [523, .32], [698, .48], [880, .8], [784, 1.1], [1047, 1.35]].forEach(([f, t], i) => { tone(f, t, i === 6 ? 1.5 : .32, .17, 'sawtooth'); tone(f / 2, t, i === 6 ? 1.5 : .32, .13); }); setTimeout(FX.hit, 1350); },
   moon() { [220, 330, 440, 554, 659].forEach((f, i) => { const g = env([[1.7, .05], [3.6, .07], [7.4, 0]]), o = A().createOscillator(); o.type = 'sine'; o.frequency.value = f; o.detune.value = i * 4 - 8; o.connect(g); o.start(); o.stop(A().currentTime + 7.5); }); [1319, 1568, 2093, 2637].forEach((f, i) => tone(f, 2.45 + i * .09, 1.6, .1, 'sine')); for (let i = 0; i < 6; i++) tone(880 * 2 ** (i / 6), 2.9 + i * .16, .5, .05, 'sine'); const n = noise(1.9), f = A().createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 130; n.connect(f).connect(env([[.3, .8], [1.4, .7], [1.8, 0]], A().currentTime + 3.9)); n.start(A().currentTime + 3.9); setTimeout(FX.wave, 5200); },
   hop() { tone(420, 0, .12, .07, 'sine'); tone(640, .05, .12, .06, 'sine'); }, eat() { tone(988, 0, .09, .08); tone(1319, .07, .14, .08); }, splash() { const n = noise(.7), f = A().createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; n.connect(f).connect(env([[.02, .4], [.65, 0]])); n.start(); },
+  pop(i = 0) { const f = 392 * 2 ** ([0, 2, 4, 7, 9][i % 5] / 12 + Math.min(2, Math.floor(i / 5)) * .5); tone(f, 0, .22, .3, 'sine'); tone(f * 2, .03, .3, .16); tone(f * 3, .05, .18, .05, 'sine'); },
   chime() { [784, 1175, 1568].forEach((f, i) => tone(f, i * .12, .9, .12, 'sine')); },
 };
-export const play = (k, on = true) => { if (on && ready()) try { FX[k](); } catch {} };
+export const play = (k, on = true, x) => { if (on && ready()) try { FX[k](x); } catch {} };
 // הקלטה -> WAV מונו 24kHz, שמתנגן בכל מכשיר
 export async function toWav(blob, max = 15) {
   const src = await A().decodeAudioData(await blob.arrayBuffer()), sr = 24000, len = Math.min(src.duration, max), O = window.OfflineAudioContext || window.webkitOfflineAudioContext, o = new O(1, Math.ceil(len * sr), sr), n = o.createBufferSource(); n.buffer = src; n.connect(o.destination); n.start();
