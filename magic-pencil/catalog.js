@@ -133,7 +133,7 @@ basketball|🏀|כדורסל|ball|basketball
 football|⚽|כדורגל|ball|soccer ball
 baseball|⚾|כדור בייסבול|ball|baseball
 tennis|🎾|טניס|ball|tennis racquet
-dumbbell|🏋️|משקולת|still|dumbbell
+dumbbell|🏋️|מרים משקולות|still|dumbbell
 guitar|🎸|גיטרה|still|guitar
 violin|🎻|כינור|still|violin,cello
 piano|🎹|פסנתר|top|piano
